@@ -1,0 +1,11 @@
+[package]
+name = "amber-web"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+amber-engine = { path = "../amber-engine" }

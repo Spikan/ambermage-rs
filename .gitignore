@@ -2,5 +2,6 @@
 *.exe
 *.pdb
 *.log
+web/*.wasm
 .DS_Store
 Thumbs.db

@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#090612" />
+  <title>Amber Mage — Arcane Relics</title>
+  <style>
+    :root {
+      --bg: #090612;
+      --accent: #ffb042;
+      --cyan: #7cf3ff;
+      --panel: rgba(16, 12, 28, 0.78);
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #1d1633 0%, var(--bg) 72%);
+      color: #f4ecff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      touch-action: none;
+    }
+    .stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    canvas#game {
+      width: min(100vw, calc(100dvh * 16 / 9));
+      height: min(100dvh, calc(100vw * 9 / 16));
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      box-shadow: 0 0 0 2px #2c2345, 0 18px 60px rgba(0, 0, 0, 0.65);
+      background: #090612;
+      display: block;
+    }
+    .topbar {
+      position: fixed;
+      top: max(8px, env(safe-area-inset-top));
+      right: max(10px, env(safe-area-inset-right));
+      display: flex;
+      gap: 6px;
+      z-index: 20;
+    }
+    .pill {
+      background: var(--panel);
+      color: #e8e0ff;
+      border: 1px solid rgba(255, 176, 66, 0.45);
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-family: inherit;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+    .pill.on {
+      border-color: var(--cyan);
+      color: var(--cyan);
+    }
+    #touch {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      z-index: 15;
+    }
+    #touch.show { display: block; }
+    .dpad {
+      position: absolute;
+      left: max(18px, env(safe-area-inset-left));
+      bottom: max(18px, env(safe-area-inset-bottom));
+      width: 156px;
+      height: 156px;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .dpad-btn {
+      position: absolute;
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      background: rgba(20, 14, 34, 0.52);
+      border: 2px solid rgba(255, 176, 66, 0.42);
+      color: rgba(255, 226, 106, 0.9);
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .dpad-btn.active {
+      background: rgba(255, 176, 66, 0.42);
+      border-color: #fff2a6;
+    }
+    .d-up    { left: 52px; top: 0; }
+    .d-down  { left: 52px; bottom: 0; }
+    .d-left  { left: 0; top: 52px; }
+    .d-right { right: 0; top: 52px; }
+    .actions {
+      position: absolute;
+      right: max(18px, env(safe-area-inset-right));
+      bottom: max(18px, env(safe-area-inset-bottom));
+      width: 182px;
+      height: 156px;
+      pointer-events: none;
+    }
+    .abtn {
+      position: absolute;
+      border-radius: 999px;
+      background: rgba(20, 14, 34, 0.56);
+      border: 2px solid rgba(124, 243, 255, 0.55);
+      color: #ecfcff;
+      font-size: 12px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .abtn.active {
+      transform: scale(0.94);
+      background: rgba(124, 243, 255, 0.35);
+    }
+    #btn-jump { width: 68px; height: 68px; right: 6px; bottom: 4px; border-color: #ffb042; color: #fff2a6; }
+    #btn-cast { width: 64px; height: 64px; right: 86px; bottom: 26px; border-color: #7cf3ff; }
+    #btn-dash { width: 56px; height: 56px; right: 20px; bottom: 82px; border-color: #57e37a; color: #b8ffca; }
+    #btn-rew  { width: 50px; height: 34px; border-radius: 8px; right: 108px; bottom: 98px; border-color: #c69cff; color: #ede0ff; font-size: 10px; }
+    #loading {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: var(--accent);
+      z-index: 30;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">
+    <div style="font-size:20px;letter-spacing:2px;">AMBER MAGE</div>
+    <div style="font-size:12px;color:#7cf3ff;">Loading Arcane WASM...</div>
+  </div>
+
+  <div class="stage">
+    <canvas id="game" width="480" height="270"></canvas>
+  </div>
+
+  <div class="topbar">
+    <button class="pill" id="tog-touch">Touch</button>
+    <button class="pill on" id="tog-music">Music</button>
+    <button class="pill" id="tog-dbg">F8 Box</button>
+    <button class="pill" id="btn-new">New Run</button>
+  </div>
+
+  <div id="touch">
+    <div class="dpad" id="dpad">
+      <div class="dpad-btn d-up" id="du">▲</div>
+      <div class="dpad-btn d-down" id="dd">▼</div>
+      <div class="dpad-btn d-left" id="dl">◀</div>
+      <div class="dpad-btn d-right" id="dr">▶</div>
+    </div>
+    <div class="actions">
+      <div class="abtn" id="btn-jump">JUMP</div>
+      <div class="abtn" id="btn-cast">CAST</div>
+      <div class="abtn" id="btn-dash">DASH</div>
+      <div class="abtn" id="btn-rew">REW</div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    const BTN = { A: 1, B: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128 };
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const loading = document.getElementById('loading');
+
+    let musicEnabled = true;
+    let showDebug = false;
+    let stereoWarm = true;
+
+    const togTouch = document.getElementById('tog-touch');
+    const togMusic = document.getElementById('tog-music');
+    const togDbg = document.getElementById('tog-dbg');
+    const touchRoot = document.getElementById('touch');
+
+    const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    if (isTouchDevice) {
+      touchRoot.classList.add('show');
+      togTouch.classList.add('on');
+    }
+
+    // --- Input state ---
+    const keys = new Set();
+    let touchMask = 0, touchDash = false, touchRew = false;
+
+    const ensureAudio = (() => {
+      let ac = null, ringL = new Float32Array(32768), ringR = new Float32Array(32768);
+      let rIdx = 0, wIdx = 0;
+      const MASK = 32767;
+      return {
+        get sampleRate() { return ac ? ac.sampleRate : 48000; },
+        unlock() {
+          if (ac) {
+            if (ac.state === 'suspended') ac.resume().catch(() => {});
+            return;
+          }
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          ac = new AC({ latencyHint: 'interactive' });
+          const node = ac.createScriptProcessor(1024, 0, 2);
+          node.onaudioprocess = (ev) => {
+            const outL = ev.outputBuffer.getChannelData(0);
+            const outR = ev.outputBuffer.getChannelData(1);
+            for (let i = 0; i < outL.length; i++) {
+              if (rIdx !== wIdx) {
+                outL[i] = ringL[rIdx];
+                outR[i] = ringR[rIdx];
+                rIdx = (rIdx + 1) & MASK;
+              } else {
+                outL[i] = 0;
+                outR[i] = 0;
+              }
+            }
+          };
+          node.connect(ac.destination);
+        },
+        push(l, r) {
+          if (!ac) return;
+          const n = l.length;
+          for (let i = 0; i < n; i++) {
+            const next = (wIdx + 1) & MASK;
+            if (next === rIdx) { rIdx = (rIdx + 1) & MASK; }
+            ringL[wIdx] = l[i];
+            ringR[wIdx] = r[i];
+            wIdx = next;
+          }
+        }
+      };
+    })();
+
+    const unlockOnce = () => ensureAudio.unlock();
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('keydown', unlockOnce, { passive: true });
+
+    togTouch.addEventListener('click', () => {
+      const on = touchRoot.classList.toggle('show');
+      togTouch.classList.toggle('on', on);
+    });
+    togMusic.addEventListener('click', () => {
+      musicEnabled = !musicEnabled;
+      togMusic.classList.toggle('on', musicEnabled);
+    });
+    togDbg.addEventListener('click', () => {
+      showDebug = !showDebug;
+      togDbg.classList.toggle('on', showDebug);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space',' '].includes(e.key)) e.preventDefault();
+      if (!e.repeat) {
+        if (e.code === 'KeyM') { musicEnabled = !musicEnabled; togMusic.classList.toggle('on', musicEnabled); }
+        if (e.code === 'F8') { showDebug = !showDebug; togDbg.classList.toggle('on', showDebug); }
+        if (e.code === 'F6') { stereoWarm = !stereoWarm; }
+        if (e.code === 'KeyR' && wasmRestart) { wasmRestart(); }
+      }
+      keys.add(e.code);
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+    // Multi-touch D-pad with seamless thumb sliding
+    const dpad = document.getElementById('dpad');
+    const du = document.getElementById('du'), dd = document.getElementById('dd');
+    const dl = document.getElementById('dl'), dr = document.getElementById('dr');
+    let dpadTouchId = null;
+    function updateDpad(clientX, clientY) {
+      const r = dpad.getBoundingClientRect();
+      const dx = clientX - (r.left + r.width / 2);
+      const dy = clientY - (r.top + r.height / 2);
+      touchMask &= ~(BTN.UP | BTN.DOWN | BTN.LEFT | BTN.RIGHT);
+      const dead = 14;
+      if (dx < -dead) touchMask |= BTN.LEFT;
+      if (dx > dead) touchMask |= BTN.RIGHT;
+      if (dy < -dead) touchMask |= BTN.UP;
+      if (dy > dead) touchMask |= BTN.DOWN;
+      du.classList.toggle('active', !!(touchMask & BTN.UP));
+      dd.classList.toggle('active', !!(touchMask & BTN.DOWN));
+      dl.classList.toggle('active', !!(touchMask & BTN.LEFT));
+      dr.classList.toggle('active', !!(touchMask & BTN.RIGHT));
+    }
+    dpad.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); ensureAudio.unlock();
+      dpadTouchId = e.pointerId; dpad.setPointerCapture(e.pointerId);
+      updateDpad(e.clientX, e.clientY);
+    });
+    dpad.addEventListener('pointermove', (e) => {
+      if (e.pointerId === dpadTouchId) updateDpad(e.clientX, e.clientY);
+    });
+    const clearDpad = (e) => {
+      if (e.pointerId === dpadTouchId) {
+        dpadTouchId = null;
+        touchMask &= ~(BTN.UP | BTN.DOWN | BTN.LEFT | BTN.RIGHT);
+        du.classList.remove('active'); dd.classList.remove('active');
+        dl.classList.remove('active'); dr.classList.remove('active');
+      }
+    };
+    dpad.addEventListener('pointerup', clearDpad);
+    dpad.addEventListener('pointercancel', clearDpad);
+
+    function bindTouchBtn(id, onSet) {
+      const el = document.getElementById(id);
+      const set = (v) => { el.classList.toggle('active', v); onSet(v); };
+      el.addEventListener('pointerdown', (e) => { e.preventDefault(); ensureAudio.unlock(); el.setPointerCapture(e.pointerId); set(true); });
+      el.addEventListener('pointerup', () => set(false));
+      el.addEventListener('pointercancel', () => set(false));
+    }
+    bindTouchBtn('btn-jump', (v) => { if (v) touchMask |= BTN.A; else touchMask &= ~BTN.A; });
+    bindTouchBtn('btn-cast', (v) => { if (v) touchMask |= BTN.B; else touchMask &= ~BTN.B; });
+    bindTouchBtn('btn-dash', (v) => { touchDash = v; });
+    bindTouchBtn('btn-rew',  (v) => { touchRew = v; });
+
+    function readInputs() {
+      let m = touchMask;
+      if (keys.has('ArrowLeft') || keys.has('KeyA')) m |= BTN.LEFT;
+      if (keys.has('ArrowRight') || keys.has('KeyD')) m |= BTN.RIGHT;
+      if (keys.has('ArrowUp') || keys.has('KeyW')) m |= BTN.UP;
+      if (keys.has('ArrowDown') || keys.has('KeyS')) m |= BTN.DOWN;
+      if (keys.has('KeyZ') || keys.has('Space')) m |= BTN.A;
+      if (keys.has('KeyX') || keys.has('KeyJ')) m |= BTN.B;
+      if (keys.has('Enter')) m |= BTN.START;
+      let dash = touchDash || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK');
+      let rew = touchRew || keys.has('Backspace');
+
+      // Standard Browser Gamepad API (PS5 DualSense / Xbox!)
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const gp of pads) {
+        if (!gp) continue;
+        const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+        if (gp.buttons[14]?.pressed || ax < -0.35) m |= BTN.LEFT;
+        if (gp.buttons[15]?.pressed || ax > 0.35) m |= BTN.RIGHT;
+        if (gp.buttons[12]?.pressed || ay < -0.35) m |= BTN.UP;
+        if (gp.buttons[13]?.pressed || ay > 0.35) m |= BTN.DOWN;
+        if (gp.buttons[0]?.pressed || gp.buttons[1]?.pressed) m |= BTN.A;
+        if (gp.buttons[2]?.pressed) m |= BTN.B;
+        if (gp.buttons[9]?.pressed) m |= BTN.START;
+        if (gp.buttons[5]?.pressed) dash = true;
+        if (gp.buttons[6]?.pressed || (gp.buttons[6]?.value || 0) > 0.35) rew = true;
+      }
+      return { mask: m, dash, rew };
+    }
+
+    let wasmRestart = null;
+
+    async function start() {
+      let res = await fetch('./amber_web.wasm');
+      let instance;
+      if (WebAssembly.instantiateStreaming) {
+        try {
+          ({ instance } = await WebAssembly.instantiateStreaming(res, {}));
+        } catch {
+          res = await fetch('./amber_web.wasm');
+          ({ instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {}));
+        }
+      } else {
+        ({ instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {}));
+      }
+      const ex = instance.exports;
+      const W = ex.screen_w();
+      const H = ex.screen_h();
+      canvas.width = W;
+      canvas.height = H;
+      const img = ctx.createImageData(W, H);
+
+      const randSeed = () => [((Math.random() * 0xFFFFFFFF) >>> 0), ((Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0)];
+      const [sLo, sHi] = randSeed();
+      ex.init(sLo, sHi, 48000);
+
+      wasmRestart = () => {
+        ensureAudio.unlock();
+        const [a, b] = randSeed();
+        ex.restart(a, b);
+      };
+      document.getElementById('btn-new').addEventListener('click', wasmRestart);
+
+      loading.style.display = 'none';
+
+      let last = performance.now();
+      let acc = 0;
+      const FRAME_MS = 1000 / 60;
+
+      function tick(now) {
+        const dt = Math.min(now - last, 50);
+        last = now;
+        acc += dt;
+        while (acc >= FRAME_MS) {
+          acc -= FRAME_MS;
+          const { mask, dash, rew } = readInputs();
+          ex.step(mask, dash ? 1 : 0, rew ? 1 : 0, musicEnabled ? 1 : 0, showDebug ? 1 : 0, stereoWarm ? 1 : 0);
+          const aLen = ex.audio_len();
+          if (aLen > 0) {
+            const memF32 = new Float32Array(ex.memory.buffer);
+            const lp = ex.audio_l_ptr() / 4;
+            const rp = ex.audio_r_ptr() / 4;
+            ensureAudio.push(memF32.subarray(lp, lp + aLen), memF32.subarray(rp, rp + aLen));
+          }
+        }
+        const fbPtr = ex.fb_ptr();
+        const fbLen = ex.fb_len();
+        img.data.set(new Uint8ClampedArray(ex.memory.buffer, fbPtr, fbLen));
+        ctx.putImageData(img, 0, 0);
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    start().catch((e) => {
+      loading.innerHTML = `<div style="color:#ff6b6b">Failed to load WASM</div><div style="font-size:11px;color:#ccc">${e}</div>`;
+    });
+  })();
+  </script>
+</body>
+</html>

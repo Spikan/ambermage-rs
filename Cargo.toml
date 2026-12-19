@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/amber-engine",
     "crates/amber-app",
+    "crates/amber-web",
 ]
 
 [workspace.package]
