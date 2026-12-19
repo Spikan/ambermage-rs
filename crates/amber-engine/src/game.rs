@@ -560,13 +560,16 @@ impl AmberGame {
             self.check_doors(down_now);
         }
 
-        // Pedestals: Free (walk over) vs Shop/Altar (press UP to buy/accept!)
+        // ALL Pedestals (Starter, Treasure, Boss drop, Shop, Sun Altar) require pressing UP to confirm!
         let mut claimed = None;
         for (i, p) in self.world.rooms[self.world.cur_room].pedestals.iter().enumerate() {
-            if !p.taken && (self.world.px - p.x).abs() < 18.0 && (self.world.py - p.y).abs() < 28.0 {
+            if !p.taken && (self.world.px - p.x).abs() < 20.0 && (self.world.py - p.y).abs() < 30.0 {
+                if !up_edge {
+                    continue;
+                }
                 match p.kind {
                     PedestalKind::AltarDeal(_) => {
-                        if up_edge && self.world.hp > 2 {
+                        if self.world.hp > 2 {
                             claimed = Some((i, p.kind, 0));
                             break;
                         }
@@ -575,7 +578,7 @@ impl AmberGame {
                         claimed = Some((i, p.kind, 0));
                         break;
                     }
-                    _ if up_edge && self.world.gold >= p.price => {
+                    _ if self.world.gold >= p.price => {
                         claimed = Some((i, p.kind, p.price));
                         break;
                     }
@@ -627,10 +630,11 @@ impl AmberGame {
             }
         }
 
-        // Floor exit portal after boss defeat
+        // Floor exit portal after boss defeat — requires pressing UP to confirm!
         if self.world.rooms[self.world.cur_room].floor_portal
-            && (self.world.px - 240.0).abs() < 18.0
-            && (self.world.py - 240.0).abs() < 34.0
+            && up_edge
+            && (self.world.px - 240.0).abs() < 22.0
+            && (self.world.py - 240.0).abs() < 36.0
         {
             self.next_floor();
             return self.audio.step_frame_stereo(true, false);
@@ -1542,6 +1546,10 @@ impl AmberGame {
                 fill_rect(fb, cx - 11, by - 38 + dy, 22, 1, c);
             }
             stroke_rect(fb, cx - 12, by - 38, 24, 38, 0xFFE26A);
+            if (self.world.px - 240.0).abs() < 44.0 && (self.world.py - 240.0).abs() < 44.0 {
+                let ptxt = "UP: NEXT FLOOR";
+                draw_text_shadow(fb, cx - (ptxt.len() as i32 * 3), by - 54, ptxt, 0xFFF2A6, 1);
+            }
         }
 
         // Pedestals
@@ -1565,6 +1573,9 @@ impl AmberGame {
                         draw_text_shadow(fb, p.x as i32 - (hint.len() as i32 * 3) + sx_off, p.y as i32 - 66 + sy_off, hint, 0xFF6B6B, 1);
                     } else if p.price > 0 {
                         let hint = if self.world.gold >= p.price { "UP: BUY" } else { "NEED GOLD" };
+                        draw_text_shadow(fb, p.x as i32 - (hint.len() as i32 * 3) + sx_off, p.y as i32 - 66 + sy_off, hint, 0xECFCFF, 1);
+                    } else {
+                        let hint = "UP: TAKE";
                         draw_text_shadow(fb, p.x as i32 - (hint.len() as i32 * 3) + sx_off, p.y as i32 - 66 + sy_off, hint, 0xECFCFF, 1);
                     }
                 }

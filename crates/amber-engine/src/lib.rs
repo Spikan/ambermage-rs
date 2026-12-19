@@ -141,4 +141,28 @@ mod tests {
         assert!(g.world.rooms[boss_idx].cleared);
         assert!(g.world.rooms[boss_idx].pedestals.iter().any(|p| matches!(p.kind, PedestalKind::AltarDeal(_))));
     }
+
+    #[test]
+    fn pedestals_and_floor_portal_require_up_confirm() {
+        let mut g = AmberGame::new(48_000, 123);
+        g.restart(123, true);
+        // Start room has a starter relic at x=240, y=240. Standing on it without UP must NOT take it!
+        assert_eq!(g.world.items.len(), 0);
+        g.world.px = 240.0;
+        g.world.py = 240.0;
+        let _ = g.step_frame(InputState::default(), false);
+        assert_eq!(g.world.items.len(), 0, "Walking over pedestal must NOT auto-take!");
+        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false);
+        assert_eq!(g.world.items.len(), 1, "Pressing UP must take the pedestal!");
+
+        // Floor portal must also require UP
+        g.world.rooms[0].floor_portal = true;
+        g.world.px = 240.0;
+        g.world.py = 240.0;
+        let _ = g.step_frame(InputState::default(), false); // release UP
+        let _ = g.step_frame(InputState::default(), false);
+        assert_eq!(g.world.floor, 1, "Walking onto portal must NOT auto-advance!");
+        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false);
+        assert_eq!(g.world.floor, 2, "Pressing UP on portal must advance to Floor 2!");
+    }
 }
