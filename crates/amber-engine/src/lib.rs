@@ -23,10 +23,10 @@ mod tests {
     fn dungeon_generates_start_shop_treasure_boss_and_clear_doors() {
         for seed in 1..=25u64 {
             let g = AmberGame::new(48_000, seed * 997);
-            assert!(g.world.rooms.len() >= 7);
+            assert!(g.world.rooms.len() >= 10, "floor should have >= 10 rooms for real pacing");
             assert_eq!(g.world.rooms[0].kind, RoomKind::Start);
             assert!(g.world.rooms.iter().any(|r| r.kind == RoomKind::Boss));
-            assert!(g.world.rooms.iter().any(|r| r.kind == RoomKind::Treasure));
+            assert_eq!(g.world.rooms.iter().filter(|r| r.kind == RoomKind::Treasure).count(), 1, "Isaac economy: exactly 1 Treasure room per floor");
             let shop = g.world.rooms.iter().find(|r| r.kind == RoomKind::Shop).expect("shop room missing");
             assert_eq!(shop.pedestals.len(), 3);
             assert!(shop.pedestals.iter().all(|p| p.price > 0));
@@ -76,7 +76,7 @@ mod tests {
         assert_eq!(g.world.stats.pierce, 2);
         assert_eq!(g.world.stats.bounces, 2);
         assert_eq!(g.world.stats.shield_orbs, 2);
-        assert_eq!(g.world.stats.max_hp, 10);
+        assert_eq!(g.world.stats.max_hp, 8);
 
         // Shredder Storm synergy upgrades the volley to a 5-blade razor fan!
         let stereo = g.step_frame(InputState { p1: btn::B, p2: 0 }, false, false);
@@ -250,12 +250,13 @@ mod tests {
 
         // Verify Shop prices start balanced and scale up per floor
         let shop_f1 = g.world.rooms.iter().find(|r| r.kind == RoomKind::Shop).unwrap();
-        assert_eq!(shop_f1.pedestals[0].price, 15);
+        assert_eq!(shop_f1.pedestals[0].price, 18);
         assert!(g.world.gold < shop_f1.pedestals[0].price, "Player shouldn't afford shop relic on frame 0!");
         let mut rng = rooms::Rng::new(99);
         let f3 = rooms::generate_floor(3, 99, &mut rng);
         let shop_f3 = f3.iter().find(|r| r.kind == RoomKind::Shop).unwrap();
-        assert_eq!(shop_f3.pedestals[0].price, 23);
+        assert_eq!(shop_f3.pedestals[0].price, 28);
+        assert!(f3.iter().any(|r| r.kind == RoomKind::Combat && !r.wave2_spawns.is_empty()), "Floor 3 combat rooms must have Wave 2 reinforcements!");
     }
 
     #[test]
@@ -305,7 +306,7 @@ mod tests {
         // 3. Active Spell clears nearby bullets and launches 12-shard golden nova
         let mut g = AmberGame::new(48_000, 555);
         g.restart(555, true);
-        assert_eq!(g.world.spell_charges, 2);
+        assert_eq!(g.world.spell_charges, 1);
         g.world.projectiles.push(game::Projectile {
             x: g.world.px + 20.0, y: g.world.py - 12.0,
             vx: -1.0, vy: 0.0, damage: 1, size: 5, color: 0xFF3377,
@@ -313,7 +314,7 @@ mod tests {
             cluster: 0, homing: 0, charged: false, life: 50, hit_ids: Vec::new(),
         });
         let _ = g.step_frame(InputState::default(), false, true);
-        assert_eq!(g.world.spell_charges, 1);
+        assert_eq!(g.world.spell_charges, 0);
         assert!(g.world.projectiles.iter().all(|p| p.friendly), "Active Spell must purge nearby enemy bullets!");
         assert_eq!(g.world.projectiles.len(), 12, "Solar Nova must fire 12 shards!");
 

@@ -173,6 +173,7 @@ pub struct RoomData {
     pub cleared: bool,
     pub visited: bool,
     pub spawns: Vec<EnemySpawn>,
+    pub wave2_spawns: Vec<EnemySpawn>,
     pub pedestals: Vec<Pedestal>,
     pub urns: Vec<Urn>,
     pub floor_portal: bool,
@@ -204,17 +205,18 @@ impl Rng {
 }
 
 pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
-    let target = (8 + (floor as usize).min(2)).min(10);
+    // Richer Isaac-style floor size: 11 rooms on Floor 1 scaling up to 14 rooms on Floors 4-5!
+    let target = (10 + (floor as usize).min(4)).min(14);
     let mut coords: Vec<(i32, i32)> = vec![(0, 0)];
     let dirs = [(1, 0), (-1, 0), (0, -1), (0, 1)];
 
     let mut guard = 0;
-    while coords.len() < target && guard < 250 {
+    while coords.len() < target && guard < 360 {
         guard += 1;
         let base = coords[rng.range(coords.len())];
         let (dx, dy) = dirs[rng.range(4)];
         let nc = (base.0 + dx, base.1 + dy);
-        if nc.0.abs() > 3 || nc.1.abs() > 2 || coords.contains(&nc) {
+        if nc.0.abs() > 3 || nc.1.abs() > 3 || coords.contains(&nc) {
             continue;
         }
         let adj = dirs.iter().filter(|&&(ax, ay)| coords.contains(&(nc.0 + ax, nc.1 + ay))).count();
@@ -249,10 +251,11 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
         }
     }
 
+    // Classic Isaac economy: 1 Shop + 1 Treasure room per floor (so every relic feels earned!)
     let shop_idx = special_candidates.first().copied();
     let mut treasure_idxs = Vec::new();
     for &ci in special_candidates.iter().skip(1) {
-        if treasure_idxs.len() < 2 {
+        if treasure_idxs.is_empty() {
             treasure_idxs.push(ci);
         }
     }
@@ -307,6 +310,7 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
 
         let tiles = build_room_tiles(floor, kind, door_l, door_r, door_u, door_d, rng.range(3));
         let mut spawns = Vec::new();
+        let mut wave2_spawns = Vec::new();
         let mut pedestals = Vec::new();
         let mut urns = Vec::new();
 
@@ -341,27 +345,27 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                 });
             }
             RoomKind::Shop => {
-                // Balanced per-floor pricing so shops feel like a real risk-reward decision!
-                let f = (floor as u32).saturating_sub(1);
+                // Tight risk-reward Shop pricing so coins are meaningful choices every floor!
+                let f = floor.saturating_sub(1);
                 pedestals.push(Pedestal {
                     kind: PedestalKind::Relic(pick_item(rng)),
                     x: 132.0,
                     y: 15.0 * 16.0,
-                    price: 15 + f * 4,
+                    price: 18 + f * 5,
                     taken: false,
                 });
                 pedestals.push(Pedestal {
                     kind: PedestalKind::SoulOrb,
                     x: 240.0,
                     y: 15.0 * 16.0,
-                    price: 8 + f * 2,
+                    price: 10 + f * 3,
                     taken: false,
                 });
                 pedestals.push(Pedestal {
                     kind: PedestalKind::HeartPotion,
                     x: 348.0,
                     y: 15.0 * 16.0,
-                    price: 6 + f,
+                    price: 8 + f * 2,
                     taken: false,
                 });
             }
@@ -389,8 +393,23 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                     for (ek, ex, ey) in lineup {
                         spawns.push(EnemySpawn { kind: ek, x: ex, y: ey, is_elite: false });
                     }
+                    // Late Floor-1 rooms introduce a crisp 2nd wave!
+                    if combat_order >= 2 {
+                        wave2_spawns.push(EnemySpawn {
+                            kind: EnemyKind::HardHat,
+                            x: 150.0,
+                            y: 15.0 * 16.0,
+                            is_elite: false,
+                        });
+                        wave2_spawns.push(EnemySpawn {
+                            kind: EnemyKind::FlutterWisp,
+                            x: 320.0,
+                            y: 102.0,
+                            is_elite: false,
+                        });
+                    }
                 } else {
-                    let count = (3 + (floor as usize) + rng.range(2)).min(7);
+                    let count = (4 + (floor as usize) + rng.range(2)).min(8);
                     let choices = [
                         EnemyKind::HardHat,
                         EnemyKind::Gargoyle,
@@ -398,7 +417,7 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                         EnemyKind::HopSlime,
                     ];
                     let xs = [108.0, 165.0, 315.0, 372.0, 136.0, 344.0, 240.0];
-                    let elite_chance = if floor <= 1 { 0 } else { (18 + floor as usize * 12).min(60) };
+                    let elite_chance = if floor <= 1 { 10 } else { (24 + floor as usize * 14).min(68) };
                     for k in 0..count {
                         let ek = choices[rng.range(choices.len())];
                         let ex = xs[(k + rng.range(xs.len())) % xs.len()];
@@ -408,6 +427,20 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                         };
                         let is_elite = rng.range(100) < elite_chance;
                         spawns.push(EnemySpawn { kind: ek, x: ex, y: ey, is_elite });
+                    }
+                    // Every Floor 2+ combat room spawns a real 2nd wave so rooms can't be 1-shot!
+                    if floor >= 2 {
+                        let w2 = (2 + (floor as usize) / 2 + rng.range(2)).min(5);
+                        for k in 0..w2 {
+                            let ek = choices[rng.range(choices.len())];
+                            let ex = xs[(k * 2 + rng.range(xs.len())) % xs.len()];
+                            let ey = match ek {
+                                EnemyKind::FlutterWisp => 84.0 + (k as f32 % 3.0) * 28.0,
+                                _ => 15.0 * 16.0,
+                            };
+                            let is_elite = rng.range(100) < elite_chance;
+                            wave2_spawns.push(EnemySpawn { kind: ek, x: ex, y: ey, is_elite });
+                        }
                     }
                 }
                 combat_order += 1;
@@ -445,6 +478,7 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
             cleared,
             visited: i == 0,
             spawns,
+            wave2_spawns,
             pedestals,
             urns,
             floor_portal: false,

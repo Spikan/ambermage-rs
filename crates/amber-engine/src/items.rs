@@ -240,11 +240,11 @@ impl Stats {
     pub fn from_items(items: &[ItemId]) -> Self {
         let mut s = Self {
             damage: 1,
-            fire_cooldown: 11,
+            fire_cooldown: 13,
             shot_speed: 5.8,
             shot_size: 4,
             move_speed: 2.45,
-            dash_cd: 24,
+            dash_cd: 34,
             extra_shots: 0,
             bounces: 0,
             pierce: 0,
@@ -265,7 +265,7 @@ impl Stats {
             arcane_bloom: false,
             void_siphon: 0,
             air_jumps: 0,
-            max_hp: 8,
+            max_hp: 6,
         };
         for &it in items {
             match it {
@@ -285,8 +285,8 @@ impl Stats {
                 }
                 ItemId::ClusterEmber => s.cluster_level = s.cluster_level.saturating_add(1),
                 ItemId::TwinFocus => {
-                    s.fire_cooldown = s.fire_cooldown.saturating_sub(2).max(6);
-                    s.shot_speed = (s.shot_speed + 0.8).min(9.2);
+                    s.fire_cooldown = s.fire_cooldown.saturating_sub(2).max(8);
+                    s.shot_speed = (s.shot_speed + 0.7).min(9.0);
                 }
                 ItemId::GiantGrimoire => {
                     s.shot_size = (s.shot_size + 2).min(11);
@@ -297,19 +297,19 @@ impl Stats {
                 ItemId::VitalChalice => s.max_hp += 2,
                 ItemId::ChainSpark => s.chain_level = s.chain_level.saturating_add(1),
                 ItemId::GlassLantern => {
-                    s.damage += 3;
+                    s.damage += 2;
                     s.max_hp = (s.max_hp - 2).max(2);
                 }
                 ItemId::GildedCoin => s.gilded_level = s.gilded_level.saturating_add(1),
                 ItemId::VampChalice => s.vamp_level = s.vamp_level.saturating_add(1),
                 ItemId::EmberDash => s.ember_dash = s.ember_dash.saturating_add(1),
                 ItemId::SwiftMantle => {
-                    s.move_speed = (s.move_speed + 0.45).min(3.8);
-                    s.dash_cd = s.dash_cd.saturating_sub(6).max(10);
+                    s.move_speed = (s.move_speed + 0.42).min(3.8);
+                    s.dash_cd = s.dash_cd.saturating_sub(6).max(16);
                 }
                 ItemId::IronBuckler => {} // grants +2 soul_hp on pickup!
                 ItemId::HeavyBoulder => {
-                    s.damage += 2;
+                    s.damage += 1;
                     s.pierce = s.pierce.saturating_add(2);
                     s.shot_size = (s.shot_size + 4).min(14);
                     s.shot_speed = (s.shot_speed - 0.8).max(3.6);
@@ -321,7 +321,7 @@ impl Stats {
                 ItemId::VoidSiphon => s.void_siphon = s.void_siphon.saturating_add(1),
                 ItemId::StormCrown => {
                     s.damage += 1;
-                    s.fire_cooldown = s.fire_cooldown.saturating_sub(2).max(6);
+                    s.fire_cooldown = s.fire_cooldown.saturating_sub(1).max(8);
                     s.air_jumps = s.air_jumps.saturating_add(1);
                     s.bounces = s.bounces.saturating_add(1);
                 }

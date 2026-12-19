@@ -286,6 +286,9 @@ pub struct WorldState {
     pub endless: bool,
     pub run_ticks: u32,
     pub spell_charges: u8,
+    pub spell_progress: u8,
+    pub room_wave: u8,
+    pub boss_dps_bucket: f32,
     pub tick: u32,
     pub floor: u32,
     pub seed: u64,
@@ -442,7 +445,10 @@ impl AmberGame {
             mage_class,
             endless: false,
             run_ticks: 0,
-            spell_charges: 2,
+            spell_charges: 1,
+            spell_progress: 0,
+            room_wave: 0,
+            boss_dps_bucket: 0.0,
             tick: 0,
             floor: 1,
             seed,
@@ -515,11 +521,13 @@ impl AmberGame {
         self.world.arcs.clear();
         self.world.coals.clear();
         self.world.room_grace = 18;
+        self.world.room_wave = 0;
+        self.world.boss_dps_bucket = 0.0;
 
         let floor_idx = (self.world.floor as i32 - 1).max(0);
-        let enemy_scale = 1.40f32.powi(floor_idx);
-        // Bosses scale faster to keep pace with stacking synergies & multi-shot builds!
-        let boss_scale = 1.62f32.powi(floor_idx);
+        let enemy_scale = 1.68f32.powi(floor_idx);
+        // Bosses scale aggressively + have boss armor so stacked synergies feel earned, never trivial!
+        let boss_scale = 1.90f32.powi(floor_idx);
         let room = &mut self.world.rooms[room_idx];
         room.visited = true;
         if room.kind == RoomKind::Boss && !room.cleared {
@@ -528,17 +536,17 @@ impl AmberGame {
         if !room.cleared {
             for (ei, sp) in room.spawns.iter().enumerate() {
                 let (base_hp, is_boss) = match sp.kind {
-                    EnemyKind::HardHat => (4.0, false),
-                    EnemyKind::Gargoyle => (5.0, false),
-                    EnemyKind::FlutterWisp => (3.0, false),
-                    EnemyKind::HopSlime => (4.0, false),
-                    EnemyKind::IronSentinel => (28.0, true),
-                    EnemyKind::PyroArchon => (34.0, true),
-                    EnemyKind::SolarSovereign => (44.0, true),
+                    EnemyKind::HardHat => (6.0, false),
+                    EnemyKind::Gargoyle => (7.0, false),
+                    EnemyKind::FlutterWisp => (5.0, false),
+                    EnemyKind::HopSlime => (6.0, false),
+                    EnemyKind::IronSentinel => (44.0, true),
+                    EnemyKind::PyroArchon => (52.0, true),
+                    EnemyKind::SolarSovereign => (76.0, true),
                 };
-                let elite_mult = if sp.is_elite { 1.65 } else { 1.0 };
+                let elite_mult = if sp.is_elite { 1.75 } else { 1.0 };
                 let scale = if is_boss { boss_scale } else { enemy_scale };
-                let hp = (base_hp * scale * elite_mult).round().max(3.0) as i32;
+                let hp = (base_hp * scale * elite_mult).round().max(4.0) as i32;
                 self.world.enemies.push(Enemy {
                     kind: sp.kind,
                     x: sp.x,
@@ -550,8 +558,8 @@ impl AmberGame {
                     max_hp: hp,
                     alive: true,
                     // Stagger initial timers so enemies NEVER fire simultaneously!
-                    timer: (ei as u16 * 35) % 90,
-                    spawn_in: 48,
+                    timer: (ei as u16 * 30) % 75,
+                    spawn_in: 36,
                     is_elite: sp.is_elite,
                     shielded: false,
                     telegraph: false,
@@ -560,6 +568,49 @@ impl AmberGame {
                 });
             }
         }
+    }
+
+    fn spawn_wave2(&mut self, room_idx: usize) {
+        let floor_idx = (self.world.floor as i32 - 1).max(0);
+        let enemy_scale = 1.68f32.powi(floor_idx);
+        let wave2 = self.world.rooms[room_idx].wave2_spawns.clone();
+        self.world.room_wave = 1;
+        for (ei, sp) in wave2.iter().enumerate() {
+            let base_hp = match sp.kind {
+                EnemyKind::HardHat => 6.0,
+                EnemyKind::Gargoyle => 7.0,
+                EnemyKind::FlutterWisp => 5.0,
+                EnemyKind::HopSlime => 6.0,
+                _ => 10.0,
+            };
+            let elite_mult = if sp.is_elite { 1.75 } else { 1.0 };
+            let hp = (base_hp * enemy_scale * elite_mult).round().max(4.0) as i32;
+            self.world.enemies.push(Enemy {
+                kind: sp.kind,
+                x: sp.x,
+                y: sp.y,
+                vx: 0.0,
+                vy: 0.0,
+                hp,
+                max_hp: hp,
+                alive: true,
+                timer: (ei as u16 * 28) % 65,
+                spawn_in: 34,
+                is_elite: sp.is_elite,
+                shielded: false,
+                telegraph: false,
+                chill: 0,
+                hurt_flash: 0,
+            });
+        }
+        self.world.dmg_pops.push(DamagePop {
+            x: 240.0,
+            y: 72.0,
+            text: "WAVE 2!".into(),
+            color: 0xFFD23F,
+            life: 52,
+        });
+        self.audio.trigger(Sfx::DoorOpen);
     }
 
     fn next_floor(&mut self) {
@@ -810,7 +861,8 @@ impl AmberGame {
 
         self.world.tick = self.world.tick.wrapping_add(1);
         self.world.run_ticks = self.world.run_ticks.wrapping_add(1);
-        if self.world.room_grace > 0 { self.world.room_grace -= 1; }
+        self.world.room_grace = self.world.room_grace.saturating_sub(1);
+        self.world.boss_dps_bucket = (self.world.boss_dps_bucket - 0.14 - self.world.floor as f32 * 0.04).max(0.0);
         if self.world.chrono_slow > 0 { self.world.chrono_slow -= 1; }
         if self.world.shake > 0 { self.world.shake -= 1; }
         if let Some((_, _, _, ref mut f)) = self.world.banner {
@@ -845,7 +897,7 @@ impl AmberGame {
         if dash_edge && self.world.dash_timer == 0 && self.world.dash_cd == 0 {
             if right { self.world.facing_right = true; }
             if left { self.world.facing_right = false; }
-            self.world.dash_timer = 11;
+            self.world.dash_timer = 9;
             self.world.dash_cd = self.world.stats.dash_cd;
             self.world.vy = 0.0;
             self.audio.trigger(Sfx::Dash);
@@ -1029,12 +1081,20 @@ impl AmberGame {
             if a.3 > 1 { a.3 -= 1; true } else { false }
         });
 
-        // Clear room check
+        // Clear room check (triggers Wave 2 first if this room has a reinforcement wave!)
         let cur = self.world.cur_room;
         if !self.world.rooms[cur].cleared && self.world.enemies.iter().all(|e| !e.alive) {
+            if self.world.room_wave == 0 && !self.world.rooms[cur].wave2_spawns.is_empty() {
+                self.spawn_wave2(cur);
+                return self.audio.step_frame_stereo_floor(true, in_boss, self.world.floor);
+            }
             self.world.rooms[cur].cleared = true;
-            // Charge Active Spell (+1 pip per cleared room, max 3)!
-            self.world.spell_charges = (self.world.spell_charges + 1).min(3);
+            // Charge Active Spell slowly (1 pip every 3 cleared rooms, max 3) so Nova is a clutch button!
+            self.world.spell_progress = self.world.spell_progress.saturating_add(1);
+            if self.world.spell_progress >= 3 {
+                self.world.spell_progress = 0;
+                self.world.spell_charges = (self.world.spell_charges + 1).min(3);
+            }
             if self.world.rooms[cur].kind == RoomKind::Boss {
                 self.world.rooms[cur].floor_portal = true;
                 self.world.score += 1000 * self.world.floor;
@@ -1086,15 +1146,18 @@ impl AmberGame {
                 self.audio.trigger(Sfx::BossWin);
             } else {
                 self.audio.trigger(Sfx::DoorOpen);
-                // Reward room clear with a gleaming bonus coin (+ occasional heart)
-                self.world.pickups.push(Pickup {
-                    kind: if self.world.rng.range(100) < 35 { PickupKind::Heart } else { PickupKind::Coin },
-                    x: 240.0,
-                    y: 180.0,
-                    vx: 0.0,
-                    vy: -2.4,
-                    life: 600,
-                });
+                // Tighter room-clear drops: 50% coin, 15% heart, 35% none (shops & dodging matter!)
+                let roll = self.world.rng.range(100);
+                if roll < 65 {
+                    self.world.pickups.push(Pickup {
+                        kind: if roll < 15 { PickupKind::Heart } else { PickupKind::Coin },
+                        x: 240.0,
+                        y: 180.0,
+                        vx: 0.0,
+                        vy: -2.4,
+                        life: 600,
+                    });
+                }
             }
         }
 
@@ -1107,11 +1170,11 @@ impl AmberGame {
         let guided = self.has_synergy(Synergy::GuidedBuzzsaw);
 
         self.world.fire_cd = if charged {
-            8
+            10
         } else if shredder {
-            s.fire_cooldown.saturating_sub(1).max(6)
+            s.fire_cooldown.saturating_sub(1).max(8)
         } else {
-            s.fire_cooldown.max(6)
+            s.fire_cooldown.max(8)
         };
         self.world.cast_anim = 7;
 
@@ -1139,9 +1202,17 @@ impl AmberGame {
             0
         };
         let sun_bonus = if charged { 2 + s.sunfire_level as i32 * 2 } else { 0 };
-        // Keep big multishot fans juicy without turning into infinite exponential deletes
+        // Real Isaac-style multishot tradeoff: spread shots dominate rooms without 5x boss-melting!
         let raw_dmg = s.damage + gold_bonus + sun_bonus;
-        let dmg = if count >= 5 && !charged { (raw_dmg - 1).max(1) } else { raw_dmg };
+        let dmg = if charged {
+            raw_dmg
+        } else if count >= 4 {
+            ((raw_dmg as f32 * 0.55).round() as i32).max(1)
+        } else if count >= 2 {
+            ((raw_dmg as f32 * 0.72).round() as i32).max(1)
+        } else {
+            raw_dmg
+        };
         let size = (s.shot_size + if charged { 6 } else { 0 }).min(16);
         let spd = s.shot_speed + if charged { 1.4 } else { 0.0 };
         let col = if charged {
@@ -1443,8 +1514,8 @@ impl AmberGame {
             1.0
         };
         let cryo_lock = self.has_synergy(Synergy::CryoLock);
-        // Gentle early bullets on Floor 1, escalating smoothly each floor!
-        let b_spd_base = (1.65 + (self.world.floor as f32 - 1.0) * 0.18).min(3.25);
+        // Escalating enemy bullet speed from Floor 1 -> Floor 5+!
+        let b_spd_base = (1.85 + (self.world.floor as f32 - 1.0) * 0.28).min(3.85);
         let px = self.world.px;
         let py = self.world.py;
         let mut shots = Vec::new();
@@ -1458,9 +1529,13 @@ impl AmberGame {
             }
             if e.hurt_flash > 0 { e.hurt_flash -= 1; }
             if e.chill > 0 { e.chill -= 1; }
-            let elite_spd = if e.is_elite { 1.25 } else { 1.0 };
-            let enrage = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign) && e.hp <= e.max_hp / 2;
-            let spd = slow_mult * elite_spd * if enrage { 1.32 } else { 1.0 } * if e.chill > 0 { if cryo_lock { 0.25 } else { 0.5 } } else { 1.0 };
+            let is_boss = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign);
+            let elite_spd = if e.is_elite { 1.28 } else { 1.0 };
+            let enrage = is_boss && e.hp <= e.max_hp / 2;
+            let raw_slow: f32 = slow_mult * if e.chill > 0 { if cryo_lock { 0.30 } else { 0.52 } } else { 1.0 };
+            // Bosses resist permanent Frost/Chrono freeze (never slower than 0.68x!)
+            let eff_slow = if is_boss { raw_slow.max(0.68) } else { raw_slow };
+            let spd = eff_slow * elite_spd * if enrage { 1.35 } else { 1.0 };
             e.telegraph = false;
 
             match e.kind {
@@ -1819,10 +1894,13 @@ impl AmberGame {
         if let Some(e) = self.world.enemies.get_mut(idx) {
             if !e.alive { return; }
             let is_boss = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign);
-            // Soft boss damage cap per hit so late-floor bosses stay exciting even against god builds!
+            // Isaac-style boss armor: caps per-hit spikes AND gently throttles bullet-spam melts!
             let eff_dmg = if is_boss {
-                let cap = 5 + self.world.floor as i32;
-                dmg.min(cap)
+                let cap = 4 + self.world.floor as i32;
+                let armor_div = 1.0 + (self.world.boss_dps_bucket / (10.0 + self.world.floor as f32 * 4.0)).min(2.6);
+                let d = ((dmg.min(cap) as f32) / armor_div).round().max(1.0) as i32;
+                self.world.boss_dps_bucket += d as f32;
+                d
             } else {
                 dmg
             };
@@ -2412,6 +2490,10 @@ impl AmberGame {
                 let filled = k < self.world.spell_charges;
                 let c = if filled { if sp_ready { 0xFFF7B8 } else { 0xFFD23F } } else { 0x2A203A };
                 fill_rect(fb, px, 10, 6, 9, c);
+                if !filled && k == self.world.spell_charges && self.world.spell_progress > 0 {
+                    let ph = (self.world.spell_progress as i32 * 2).min(6);
+                    fill_rect(fb, px + 1, 18 - ph, 4, ph, 0x9E7A2A);
+                }
                 stroke_rect(fb, px, 10, 6, 9, if filled { 0xFFE26A } else { 0x4A4169 });
             }
 
