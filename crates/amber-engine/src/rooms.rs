@@ -1,5 +1,6 @@
 //! Seeded roguelike floor generator (Binding of Isaac grid layout) with crisp
-//! 1-screen Mega Man-style platform arenas (30x17 tiles = 480x270).
+//! 1-screen Mega Man-style arenas (30x17 tiles = 480x270), guaranteed clear doors,
+//! Treasure rooms, a Merchant Shop room, and the Iron Sentinel Boss room.
 
 use crate::items::ItemId;
 
@@ -11,7 +12,7 @@ pub const TILE: i32 = 16;
 pub enum RoomTile {
     Air,
     Solid,
-    Platform, // one-way jump-through ledge
+    Platform, // one-way jump-through ledge (hold Down to drop!)
     Spike,
 }
 
@@ -20,20 +21,21 @@ pub enum RoomKind {
     Start,
     Combat,
     Treasure,
+    Shop,
     Boss,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnemyKind {
-    /// Metool homage: walks, briefly ducks in shell deflecting normal hits, pops up & shoots!
+    /// Metool homage: walks, briefly ducks in shell deflecting weak hits, pops up & telegraphs!
     HardHat,
-    /// Grounded stone turret shooting crisp aimed orbs
+    /// Grounded stone turret with bright eye telegraph before shooting
     Gargoyle,
-    /// Floating arcane wisp drifting toward the mage
+    /// Floating arcane wisp drifting on a readable sine path
     FlutterWisp,
-    /// Bouncing slime jumper
+    /// Bouncing slime jumper with crouch telegraph
     HopSlime,
-    /// Floor boss! Hopping cannon colossus with spread shots & charge dashes
+    /// Floor boss! Hopping cannon colossus with clear crouch/flash telegraphs
     IronSentinel,
 }
 
@@ -44,11 +46,18 @@ pub struct EnemySpawn {
     pub y: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PedestalKind {
+    Relic(ItemId),
+    HeartPotion, // heals +4 HP (sold in Shop!)
+}
+
 #[derive(Debug, Clone)]
 pub struct Pedestal {
-    pub item: ItemId,
+    pub kind: PedestalKind,
     pub x: f32,
     pub y: f32,
+    pub price: u32, // 0 = free (Starter/Treasure/Boss drop), >0 = Shop!
     pub taken: bool,
 }
 
@@ -94,15 +103,13 @@ impl Rng {
     }
 }
 
-pub fn generate_floor(floor: u32, seed: u64, rng: &mut Rng) -> Vec<RoomData> {
-    let target = (7 + (floor as usize).min(3)).min(10);
+pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
+    let target = (8 + (floor as usize).min(2)).min(10);
     let mut coords: Vec<(i32, i32)> = vec![(0, 0)];
-    let mut _s = seed;
     let dirs = [(1, 0), (-1, 0), (0, -1), (0, 1)];
 
-    // Walk out a connected grid of rooms
     let mut guard = 0;
-    while coords.len() < target && guard < 200 {
+    while coords.len() < target && guard < 250 {
         guard += 1;
         let base = coords[rng.range(coords.len())];
         let (dx, dy) = dirs[rng.range(4)];
@@ -110,14 +117,13 @@ pub fn generate_floor(floor: u32, seed: u64, rng: &mut Rng) -> Vec<RoomData> {
         if nc.0.abs() > 3 || nc.1.abs() > 2 || coords.contains(&nc) {
             continue;
         }
-        // Keep layout branching like Isaac rather than a dense square
         let adj = dirs.iter().filter(|&&(ax, ay)| coords.contains(&(nc.0 + ax, nc.1 + ay))).count();
         if adj <= 2 {
             coords.push(nc);
         }
     }
 
-    // Pick Boss room farthest from (0,0), and up to 2 Treasure rooms!
+    // Pick Boss room farthest from (0,0)
     let boss_idx = coords
         .iter()
         .enumerate()
@@ -126,14 +132,8 @@ pub fn generate_floor(floor: u32, seed: u64, rng: &mut Rng) -> Vec<RoomData> {
         .map(|(i, _)| i)
         .unwrap_or(1.min(coords.len() - 1));
 
-    let mut treasure_idxs = Vec::new();
-    for i in 1..coords.len() {
-        if i != boss_idx && treasure_idxs.len() < 2 {
-            treasure_idxs.push(i);
-        }
-    }
-    // Prefer leaf rooms for treasures when available
-    let leaves: Vec<usize> = (1..coords.len())
+    // Prefer leaf rooms for Shop + 2 Treasure rooms
+    let mut special_candidates: Vec<usize> = (1..coords.len())
         .filter(|&i| {
             i != boss_idx
                 && dirs
@@ -143,28 +143,32 @@ pub fn generate_floor(floor: u32, seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                     == 1
         })
         .collect();
-    if !leaves.is_empty() {
-        treasure_idxs.clear();
-        for &li in leaves.iter().take(2) {
-            treasure_idxs.push(li);
-        }
-        if treasure_idxs.len() < 2 {
-            for i in 1..coords.len() {
-                if i != boss_idx && !treasure_idxs.contains(&i) {
-                    treasure_idxs.push(i);
-                    break;
-                }
-            }
+    for i in 1..coords.len() {
+        if i != boss_idx && !special_candidates.contains(&i) {
+            special_candidates.push(i);
         }
     }
 
-    // Shuffle item pool so every run feels wildly different!
+    let shop_idx = special_candidates.first().copied();
+    let mut treasure_idxs = Vec::new();
+    for &ci in special_candidates.iter().skip(1) {
+        if treasure_idxs.len() < 2 {
+            treasure_idxs.push(ci);
+        }
+    }
+
+    // Shuffle item pool
     let mut pool = ItemId::ALL.to_vec();
     for i in (1..pool.len()).rev() {
         let j = rng.range(i + 1);
         pool.swap(i, j);
     }
     let mut pool_cursor = 0usize;
+    let mut next_item = || {
+        let it = pool[pool_cursor % pool.len()];
+        pool_cursor += 1;
+        it
+    };
 
     let mut rooms = Vec::with_capacity(coords.len());
     for (i, &(gx, gy)) in coords.iter().enumerate() {
@@ -177,33 +181,69 @@ pub fn generate_floor(floor: u32, seed: u64, rng: &mut Rng) -> Vec<RoomData> {
             RoomKind::Start
         } else if i == boss_idx {
             RoomKind::Boss
+        } else if shop_idx == Some(i) {
+            RoomKind::Shop
         } else if treasure_idxs.contains(&i) {
             RoomKind::Treasure
         } else {
             RoomKind::Combat
         };
 
-        let mut tiles = build_room_tiles(kind, door_l, door_r, door_u, door_d, rng.range(3));
+        let tiles = build_room_tiles(kind, door_l, door_r, door_u, door_d, rng.range(3));
         let mut spawns = Vec::new();
         let mut pedestals = Vec::new();
 
         match kind {
             RoomKind::Start => {
-                // Gift one free starter relic on Floor 1? Even cooler: let players immediately grab a Treasure room or keep pure 1st room with a glowing pillar!
                 if floor == 1 {
-                    let it = pool[pool_cursor % pool.len()];
-                    pool_cursor += 1;
-                    pedestals.push(Pedestal { item: it, x: 240.0, y: 15.0 * 16.0, taken: false });
+                    pedestals.push(Pedestal {
+                        kind: PedestalKind::Relic(next_item()),
+                        x: 240.0,
+                        y: 15.0 * 16.0,
+                        price: 0,
+                        taken: false,
+                    });
                 }
             }
             RoomKind::Treasure => {
-                // 2 glowing choice pedestals — pick 1 (Isaac style!)
-                let a = pool[pool_cursor % pool.len()];
-                pool_cursor += 1;
-                let b = pool[pool_cursor % pool.len()];
-                pool_cursor += 1;
-                pedestals.push(Pedestal { item: a, x: 180.0, y: 15.0 * 16.0, taken: false });
-                pedestals.push(Pedestal { item: b, x: 300.0, y: 15.0 * 16.0, taken: false });
+                pedestals.push(Pedestal {
+                    kind: PedestalKind::Relic(next_item()),
+                    x: 180.0,
+                    y: 15.0 * 16.0,
+                    price: 0,
+                    taken: false,
+                });
+                pedestals.push(Pedestal {
+                    kind: PedestalKind::Relic(next_item()),
+                    x: 300.0,
+                    y: 15.0 * 16.0,
+                    price: 0,
+                    taken: false,
+                });
+            }
+            RoomKind::Shop => {
+                // Cozy merchant shop: 2 discounted Relics + 1 Heart Potion!
+                pedestals.push(Pedestal {
+                    kind: PedestalKind::Relic(next_item()),
+                    x: 144.0,
+                    y: 15.0 * 16.0,
+                    price: 12,
+                    taken: false,
+                });
+                pedestals.push(Pedestal {
+                    kind: PedestalKind::Relic(next_item()),
+                    x: 240.0,
+                    y: 15.0 * 16.0,
+                    price: 15,
+                    taken: false,
+                });
+                pedestals.push(Pedestal {
+                    kind: PedestalKind::HeartPotion,
+                    x: 336.0,
+                    y: 15.0 * 16.0,
+                    price: 5,
+                    taken: false,
+                });
             }
             RoomKind::Combat => {
                 let count = 3 + (floor as usize).min(2) + rng.range(2);
@@ -213,22 +253,18 @@ pub fn generate_floor(floor: u32, seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                     EnemyKind::FlutterWisp,
                     EnemyKind::HopSlime,
                 ];
-                let xs = [120.0, 200.0, 280.0, 360.0, 160.0, 320.0];
+                let xs = [110.0, 175.0, 305.0, 370.0, 145.0, 335.0];
                 for k in 0..count {
                     let ek = choices[rng.range(choices.len())];
                     let ex = xs[(k + rng.range(xs.len())) % xs.len()];
                     let ey = match ek {
-                        EnemyKind::FlutterWisp => 96.0 + (k as f32 % 3.0) * 28.0,
+                        EnemyKind::FlutterWisp => 92.0 + (k as f32 % 3.0) * 28.0,
                         _ => 15.0 * 16.0,
                     };
                     spawns.push(EnemySpawn { kind: ek, x: ex, y: ey });
                 }
             }
             RoomKind::Boss => {
-                // Clear floor center for fair boss duel
-                for x in 3..ROOM_W - 3 {
-                    tiles[14 * ROOM_W + x] = RoomTile::Air;
-                }
                 spawns.push(EnemySpawn {
                     kind: EnemyKind::IronSentinel,
                     x: 340.0,
@@ -237,7 +273,7 @@ pub fn generate_floor(floor: u32, seed: u64, rng: &mut Rng) -> Vec<RoomData> {
             }
         }
 
-        let cleared = matches!(kind, RoomKind::Start | RoomKind::Treasure);
+        let cleared = matches!(kind, RoomKind::Start | RoomKind::Treasure | RoomKind::Shop);
         rooms.push(RoomData {
             gx,
             gy,
@@ -285,37 +321,15 @@ fn build_room_tiles(
         set(ROOM_W - 1, y, RoomTile::Solid);
     }
 
-    // Carve doors cleanly
-    if door_l {
-        for y in 12..=14 { set(0, y, RoomTile::Air); }
-    }
-    if door_r {
-        for y in 12..=14 { set(ROOM_W - 1, y, RoomTile::Air); }
-    }
-    if door_u {
-        for x in 13..=16 {
-            set(x, 0, RoomTile::Air);
-            set(x, 1, RoomTile::Air);
-        }
-        // Always give stepping ledges so vertical exits are trivially reachable!
-        for x in 12..=17 { set(x, 11, RoomTile::Platform); }
-        for x in 12..=17 { set(x, 7, RoomTile::Platform); }
-        for x in 13..=16 { set(x, 3, RoomTile::Platform); }
-    }
-    if door_d {
-        for x in 13..=16 {
-            set(x, 15, RoomTile::Platform);
-            set(x, 16, RoomTile::Air);
-        }
-    }
-
+    // Room interior layouts FIRST (then carve guaranteed clear doorways!)
     match kind {
         RoomKind::Start => {
-            for x in 6..=10 { set(x, 11, RoomTile::Platform); }
-            for x in 19..=23 { set(x, 11, RoomTile::Platform); }
+            for x in 5..=9 { set(x, 11, RoomTile::Platform); }
+            for x in 20..=24 { set(x, 11, RoomTile::Platform); }
         }
-        RoomKind::Treasure => {
-            for x in 9..=20 { set(x, 10, RoomTile::Platform); }
+        RoomKind::Treasure | RoomKind::Shop => {
+            for x in 7..=11 { set(x, 10, RoomTile::Platform); }
+            for x in 18..=22 { set(x, 10, RoomTile::Platform); }
         }
         RoomKind::Boss => {
             for x in 5..=9 { set(x, 11, RoomTile::Platform); }
@@ -327,15 +341,20 @@ fn build_room_tiles(
                 for x in 5..=9 { set(x, 12, RoomTile::Platform); }
                 for x in 20..=24 { set(x, 12, RoomTile::Platform); }
                 for x in 12..=17 { set(x, 9, RoomTile::Platform); }
-                set(14, 14, RoomTile::Spike);
-                set(15, 14, RoomTile::Spike);
+                // Place spikes away from center bottom door shaft (12..=17)!
+                set(7, 14, RoomTile::Spike);
+                set(8, 14, RoomTile::Spike);
+                set(21, 14, RoomTile::Spike);
+                set(22, 14, RoomTile::Spike);
             }
             1 => {
-                for x in 6..=11 { set(x, 11, RoomTile::Platform); }
-                for x in 18..=23 { set(x, 11, RoomTile::Platform); }
-                for x in 13..=16 { set(x, 13, RoomTile::Solid); }
-                set(14, 12, RoomTile::Solid);
-                set(15, 12, RoomTile::Solid);
+                for x in 6..=10 { set(x, 11, RoomTile::Platform); }
+                for x in 19..=23 { set(x, 11, RoomTile::Platform); }
+                // Low flanking cover blocks (NEVER block center doors x=12..=17!)
+                set(9, 14, RoomTile::Solid);
+                set(9, 13, RoomTile::Solid);
+                set(20, 14, RoomTile::Solid);
+                set(20, 13, RoomTile::Solid);
             }
             _ => {
                 for x in 4..=7 { set(x, 12, RoomTile::Platform); }
@@ -345,6 +364,47 @@ fn build_room_tiles(
                 set(21, 14, RoomTile::Spike);
             }
         },
+    }
+
+    // Carve GUARANTEED unobstructed doors AFTER terrain placement!
+    if door_l {
+        for y in 11..=14 {
+            for x in 0..=3 {
+                set(x, y, RoomTile::Air);
+            }
+        }
+    }
+    if door_r {
+        for y in 11..=14 {
+            for x in (ROOM_W - 4)..ROOM_W {
+                set(x, y, RoomTile::Air);
+            }
+        }
+    }
+    if door_u {
+        for x in 13..=16 {
+            t[0 * ROOM_W + x] = RoomTile::Air;
+            t[1 * ROOM_W + x] = RoomTile::Air;
+            for y in 2..=14 {
+                if t[y * ROOM_W + x] == RoomTile::Solid || t[y * ROOM_W + x] == RoomTile::Spike {
+                    t[y * ROOM_W + x] = RoomTile::Air;
+                }
+            }
+        }
+        // Clean climbable stepping platforms right up to the ceiling exit
+        for x in 12..=17 { t[11 * ROOM_W + x] = RoomTile::Platform; }
+        for x in 12..=17 { t[7 * ROOM_W + x] = RoomTile::Platform; }
+        for x in 13..=16 { t[3 * ROOM_W + x] = RoomTile::Platform; }
+    }
+    if door_d {
+        // Completely open shaft at rows 12..=16, with a drop-through Platform grate at row 15!
+        for x in 13..=16 {
+            for y in 12..=14 {
+                t[y * ROOM_W + x] = RoomTile::Air;
+            }
+            t[15 * ROOM_W + x] = RoomTile::Platform;
+            t[16 * ROOM_W + x] = RoomTile::Air;
+        }
     }
 
     t

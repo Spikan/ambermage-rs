@@ -248,3 +248,78 @@ pub fn draw_item_icon(fb: &mut [u32], x: i32, y: i32, id: ItemId) {
         }
     }
 }
+
+/// Named BOI-style synergies unlocked automatically by combining relic pairs!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Synergy {
+    /// Sawblade Sigil + Prism Split -> 5-blade rapid razor fan!
+    ShredderStorm,
+    /// Sunfire Core + Cluster Ember -> charged blasts erupt in 8 solar shards!
+    SolarNova,
+    /// Frost Prism + Chrono Pocket -> near-freeze chill & extended slow pulses!
+    CryoLock,
+    /// Sawblade Sigil + Seeker Wisp -> aggressive homing piercing buzzsaws!
+    GuidedBuzzsaw,
+    /// Ricochet Rune + Cluster Ember -> bounces pop spark bursts!
+    BouncingInferno,
+    /// Bramble Ring + Storm Triplet -> shields fire rising wind sparks!
+    AegisTempest,
+}
+
+impl Synergy {
+    pub fn name(self) -> &'static str {
+        match self {
+            Synergy::ShredderStorm => "SHREDDER STORM",
+            Synergy::SolarNova => "SOLAR NOVA",
+            Synergy::CryoLock => "CRYO LOCK",
+            Synergy::GuidedBuzzsaw => "GUIDED BUZZSAW",
+            Synergy::BouncingInferno => "BOUNCING INFERNO",
+            Synergy::AegisTempest => "AEGIS TEMPEST",
+        }
+    }
+
+    pub fn desc(self) -> &'static str {
+        match self {
+            Synergy::ShredderStorm => "5-BLADE RAZOR FAN",
+            Synergy::SolarNova => "8-SHARD SUN BURST",
+            Synergy::CryoLock => "DEEP FREEZE SLOW",
+            Synergy::GuidedBuzzsaw => "SEEKING SAWBLADES",
+            Synergy::BouncingInferno => "EXPLOSIVE BOUNCES",
+            Synergy::AegisTempest => "SHIELD WIND SPARKS",
+        }
+    }
+
+    pub fn color(self) -> u32 {
+        match self {
+            Synergy::ShredderStorm => 0xE8F6FF,
+            Synergy::SolarNova => 0xFFD23F,
+            Synergy::CryoLock => 0x7CF3FF,
+            Synergy::GuidedBuzzsaw => 0x9EFFE2,
+            Synergy::BouncingInferno => 0xFF6B2B,
+            Synergy::AegisTempest => 0x57E37A,
+        }
+    }
+
+    pub fn detect_all(items: &[ItemId]) -> Vec<Synergy> {
+        let has = |id: ItemId| items.contains(&id);
+        let mut out = Vec::new();
+        if has(ItemId::SawbladeSigil) && has(ItemId::PrismSplit) { out.push(Synergy::ShredderStorm); }
+        if has(ItemId::SunfireCore) && has(ItemId::ClusterEmber) { out.push(Synergy::SolarNova); }
+        if has(ItemId::FrostPrism) && has(ItemId::ChronoPocket) { out.push(Synergy::CryoLock); }
+        if has(ItemId::SawbladeSigil) && has(ItemId::SeekerWisp) { out.push(Synergy::GuidedBuzzsaw); }
+        if has(ItemId::RicochetRune) && has(ItemId::ClusterEmber) { out.push(Synergy::BouncingInferno); }
+        if has(ItemId::BrambleRing) && has(ItemId::StormTriplet) { out.push(Synergy::AegisTempest); }
+        out
+    }
+}
+
+pub fn draw_coin_icon(fb: &mut [u32], cx: i32, cy: i32, tick: u32) {
+    let narrow = (tick / 8) % 4 == 2;
+    let w = if narrow { 3 } else { 7 };
+    fill_rect(fb, cx - w / 2 - 1, cy - 4, w + 2, 9, 0x1A1008);
+    fill_rect(fb, cx - w / 2, cy - 3, w, 7, 0xFFC933);
+    if !narrow {
+        fill_rect(fb, cx - 1, cy - 2, 2, 5, 0xFFF5A8);
+        put_px(fb, cx, cy, 0xE68A17);
+    }
+}

@@ -10,33 +10,67 @@ pub mod traits;
 pub use audio::{ChiptuneEngine, Sfx};
 pub use font::{SCREEN_H, SCREEN_W};
 pub use game::{AmberGame, Mode};
-pub use items::{ItemId, Stats};
-pub use rooms::RoomKind;
+pub use items::{ItemId, Stats, Synergy};
+pub use rooms::{PedestalKind, RoomKind};
 pub use traits::{btn, InputState};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rooms::{RoomTile, ROOM_W};
 
     #[test]
-    fn dungeon_generates_start_treasure_and_boss_rooms() {
-        let g = AmberGame::new(48_000, 12345);
-        assert!(g.world.rooms.len() >= 7);
-        assert_eq!(g.world.rooms[0].kind, RoomKind::Start);
-        assert!(g.world.rooms.iter().any(|r| r.kind == RoomKind::Boss));
-        assert!(g.world.rooms.iter().any(|r| r.kind == RoomKind::Treasure));
+    fn dungeon_generates_start_shop_treasure_boss_and_clear_doors() {
+        for seed in 1..=25u64 {
+            let g = AmberGame::new(48_000, seed * 997);
+            assert!(g.world.rooms.len() >= 7);
+            assert_eq!(g.world.rooms[0].kind, RoomKind::Start);
+            assert!(g.world.rooms.iter().any(|r| r.kind == RoomKind::Boss));
+            assert!(g.world.rooms.iter().any(|r| r.kind == RoomKind::Treasure));
+            let shop = g.world.rooms.iter().find(|r| r.kind == RoomKind::Shop).expect("shop room missing");
+            assert_eq!(shop.pedestals.len(), 3);
+            assert!(shop.pedestals.iter().all(|p| p.price > 0));
+
+            // Verify NO solid block ever obstructs ANY doorway across all 25 seeds!
+            for r in &g.world.rooms {
+                if r.door_d {
+                    for x in 13..=16 {
+                        assert_ne!(r.tiles[14 * ROOM_W + x], RoomTile::Solid, "seed {seed} door_d blocked at y=14");
+                        assert_eq!(r.tiles[15 * ROOM_W + x], RoomTile::Platform, "seed {seed} door_d should be Platform");
+                        assert_eq!(r.tiles[16 * ROOM_W + x], RoomTile::Air, "seed {seed} door_d should be Air at y=16");
+                    }
+                }
+                if r.door_u {
+                    for x in 13..=16 {
+                        assert_eq!(r.tiles[0 * ROOM_W + x], RoomTile::Air, "seed {seed} door_u blocked at y=0");
+                        assert_eq!(r.tiles[1 * ROOM_W + x], RoomTile::Air, "seed {seed} door_u blocked at y=1");
+                    }
+                }
+                if r.door_l {
+                    for y in 11..=14 {
+                        assert_eq!(r.tiles[y * ROOM_W + 0], RoomTile::Air, "seed {seed} door_l blocked");
+                    }
+                }
+                if r.door_r {
+                    for y in 11..=14 {
+                        assert_eq!(r.tiles[y * ROOM_W + (ROOM_W - 1)], RoomTile::Air, "seed {seed} door_r blocked");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
-    fn stacking_items_combine_synergies_cleanly() {
+    fn stacking_items_and_named_synergies_work_cleanly() {
         let mut g = AmberGame::new(48_000, 42);
         g.restart(42, true);
         g.grant_item(ItemId::PrismSplit);
-        g.grant_item(ItemId::SawbladeSigil);
+        g.grant_item(ItemId::SawbladeSigil); // unlocks SHREDDER STORM!
         g.grant_item(ItemId::RicochetRune);
         g.grant_item(ItemId::BrambleRing);
         g.grant_item(ItemId::VitalChalice);
 
+        assert!(g.has_synergy(Synergy::ShredderStorm));
         assert_eq!(g.world.stats.extra_shots, 2);
         assert!(g.world.stats.sawblade);
         assert_eq!(g.world.stats.pierce, 2);
@@ -44,14 +78,35 @@ mod tests {
         assert_eq!(g.world.stats.shield_orbs, 2);
         assert_eq!(g.world.stats.max_hp, 10);
 
-        // Fire volley -> should spawn 3 piercing, bouncing sawblade discs!
+        // Shredder Storm synergy upgrades the volley to a 5-blade razor fan!
         let stereo = g.step_frame(InputState { p1: btn::B, p2: 0 }, false);
-        assert_eq!(g.world.projectiles.len(), 3);
+        assert_eq!(g.world.projectiles.len(), 5);
         assert!(g.world.projectiles.iter().all(|p| p.sawblade && p.bounces == 2 && p.pierce == 2));
         assert!(stereo.iter().any(|&s| s.abs() > 200));
 
         // Rewind works cleanly
         assert!(g.rewind_frame());
         assert_eq!(g.world.projectiles.len(), 0);
+    }
+
+    #[test]
+    fn down_door_drops_cleanly_into_room_below() {
+        let seed = (1..200u64)
+            .find(|&s| AmberGame::new(48_000, s).world.rooms[0].door_d)
+            .expect("find seed with down door from start room");
+        let mut g = AmberGame::new(48_000, seed);
+        g.restart(seed, true);
+        let start_room = g.world.cur_room;
+        g.world.px = 240.0;
+        g.world.py = 15.0 * 16.0;
+        g.world.room_grace = 0;
+
+        for _ in 0..16 {
+            let _ = g.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false);
+            if g.world.cur_room != start_room {
+                break;
+            }
+        }
+        assert_ne!(g.world.cur_room, start_room, "Holding Down on floor exit grate must transition down!");
     }
 }

@@ -1,6 +1,6 @@
 //! Amber Mage: crisp Mega Man-DNA action platformer fused with Binding of Isaac
-//! stacking relic synergies, seeded dungeon floors, boss duels, live rewind,
-//! and F8 hitbox/stats overlay.
+//! stacking relic synergies, named combos, gold coins & Merchant Shop rooms,
+//! telegraphed enemies, smooth directional room transitions, live rewind, and F8 overlay.
 
 use std::collections::VecDeque;
 
@@ -9,11 +9,14 @@ use crate::font::{
     draw_text, draw_text_shadow, fill_rect, fill_rect_alpha, put_px, stroke_rect, SCREEN_H,
     SCREEN_W,
 };
-use crate::items::{draw_item_icon, ItemId, Stats};
-use crate::rooms::{generate_floor, EnemyKind, Rng, RoomData, RoomKind, RoomTile, ROOM_H, ROOM_W, TILE};
+use crate::items::{draw_coin_icon, draw_item_icon, ItemId, Stats, Synergy};
+use crate::rooms::{
+    generate_floor, EnemyKind, Pedestal, PedestalKind, Rng, RoomData, RoomKind, RoomTile, ROOM_H,
+    ROOM_W, TILE,
+};
 use crate::sprites::{
-    draw_amber_mage, draw_gargoyle, draw_hardhat, draw_iron_sentinel, draw_pedestal, draw_slime,
-    draw_wisp,
+    draw_amber_mage, draw_gargoyle, draw_hardhat, draw_iron_sentinel, draw_merchant,
+    draw_pedestal, draw_slime, draw_wisp,
 };
 use crate::traits::{btn, InputState};
 
@@ -22,6 +25,7 @@ const MAX_FALL: f32 = 6.8;
 const RUN_SPEED: f32 = 2.45;
 const JUMP_VEL: f32 = -6.9;
 const REWIND_CAP: usize = 600;
+const TRANS_FRAMES: u8 = 14;
 
 #[derive(Debug, Clone)]
 pub struct Enemy {
@@ -34,10 +38,11 @@ pub struct Enemy {
     pub max_hp: i32,
     pub alive: bool,
     pub timer: u16,
+    pub spawn_in: u8,
     pub shielded: bool,
+    pub telegraph: bool,
     pub chill: u8,
     pub hurt_flash: u8,
-    pub phase: u8,
 }
 
 #[derive(Debug, Clone)]
@@ -56,19 +61,24 @@ pub struct Projectile {
     pub frost: bool,
     pub cluster: u8,
     pub homing: u8,
-    pub storm: u8,
     pub charged: bool,
     pub life: u16,
     pub hit_ids: Vec<usize>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickupKind {
+    Coin,
+    Heart,
+}
+
 #[derive(Debug, Clone)]
 pub struct Pickup {
+    pub kind: PickupKind,
     pub x: f32,
     pub y: f32,
     pub vx: f32,
     pub vy: f32,
-    pub heal: bool,
     pub life: u16,
 }
 
@@ -88,6 +98,13 @@ pub enum Mode {
     Title,
     Playing,
     Dead,
+}
+
+#[derive(Debug, Clone)]
+pub struct Transition {
+    pub dx: i32, // -1 left, +1 right, 0 vertical
+    pub dy: i32, // -1 up, +1 down, 0 horizontal
+    pub frame: u8,
 }
 
 #[derive(Debug, Clone)]
@@ -115,20 +132,23 @@ pub struct WorldState {
     pub charge_ticks: u16,
     pub hurt_timer: u8,
     pub hp: i32,
+    pub gold: u32,
     pub score: u32,
     pub items: Vec<ItemId>,
+    pub synergies: Vec<Synergy>,
     pub stats: Stats,
     pub enemies: Vec<Enemy>,
     pub projectiles: Vec<Projectile>,
     pub pickups: Vec<Pickup>,
     pub particles: Vec<Particle>,
     pub afterimages: Vec<(f32, f32, bool, u8)>,
-    pub banner: Option<(String, String, u32, u16)>, // (title, desc, color, frames)
+    pub banner: Option<(String, String, u32, u16)>,
     pub chrono_slow: u8,
     pub hitstop: u8,
     pub shake: u8,
     pub prev_a: bool,
     pub prev_b: bool,
+    pub prev_up: bool,
     pub prev_dash: bool,
     pub prev_start: bool,
     pub room_grace: u8,
@@ -140,6 +160,9 @@ pub struct AmberGame {
     rewind: VecDeque<WorldState>,
     pub show_debug: bool,
     pub fb: Vec<u32>,
+    prev_room_fb: Vec<u32>,
+    cur_room_fb: Vec<u32>,
+    transition: Option<Transition>,
 }
 
 impl AmberGame {
@@ -150,19 +173,24 @@ impl AmberGame {
             rewind: VecDeque::with_capacity(REWIND_CAP),
             show_debug: false,
             fb: vec![0; SCREEN_W * SCREEN_H],
+            prev_room_fb: vec![0; SCREEN_W * SCREEN_H],
+            cur_room_fb: vec![0; SCREEN_W * SCREEN_H],
+            transition: None,
         };
-        g.enter_room(0, 240.0, 15.0 * 16.0);
+        g.enter_room(0, 240.0, 15.0 * 16.0, None);
         g
     }
 
     pub fn restart(&mut self, seed: u64, start_playing: bool) {
         self.world = Self::init_world(if start_playing { Mode::Playing } else { Mode::Title }, seed);
         self.rewind.clear();
+        self.transition = None;
         self.audio.reset_music();
-        self.enter_room(0, 240.0, 15.0 * 16.0);
+        self.enter_room(0, 240.0, 15.0 * 16.0, None);
     }
 
     pub fn rewind_frame(&mut self) -> bool {
+        self.transition = None;
         if let Some(prev) = self.rewind.pop_back() {
             self.world = prev;
             true
@@ -199,8 +227,10 @@ impl AmberGame {
             charge_ticks: 0,
             hurt_timer: 0,
             hp: stats.max_hp,
+            gold: 6,
             score: 0,
             items: Vec::new(),
+            synergies: Vec::new(),
             stats,
             enemies: Vec::new(),
             projectiles: Vec::new(),
@@ -213,13 +243,18 @@ impl AmberGame {
             shake: 0,
             prev_a: false,
             prev_b: false,
+            prev_up: false,
             prev_dash: false,
             prev_start: false,
             room_grace: 0,
         }
     }
 
-    fn enter_room(&mut self, room_idx: usize, spawn_x: f32, spawn_y: f32) {
+    fn enter_room(&mut self, room_idx: usize, spawn_x: f32, spawn_y: f32, trans_dir: Option<(i32, i32)>) {
+        if let Some((dx, dy)) = trans_dir {
+            self.render_room_into_prev();
+            self.transition = Some(Transition { dx, dy, frame: 0 });
+        }
         self.world.cur_room = room_idx;
         self.world.px = spawn_x;
         self.world.py = spawn_y;
@@ -227,18 +262,18 @@ impl AmberGame {
         self.world.pickups.clear();
         self.world.afterimages.clear();
         self.world.enemies.clear();
-        self.world.room_grace = 16;
+        self.world.room_grace = 18;
 
         let room = &mut self.world.rooms[room_idx];
         room.visited = true;
         if !room.cleared {
             for sp in &room.spawns {
-                let (hp, phase) = match sp.kind {
-                    EnemyKind::HardHat => (3 + (self.world.floor as i32 - 1), 0),
-                    EnemyKind::Gargoyle => (4 + (self.world.floor as i32 - 1), 0),
-                    EnemyKind::FlutterWisp => (2 + (self.world.floor as i32 - 1), 0),
-                    EnemyKind::HopSlime => (3 + (self.world.floor as i32 - 1), 0),
-                    EnemyKind::IronSentinel => (26 + (self.world.floor as i32 - 1) * 12, 0),
+                let hp = match sp.kind {
+                    EnemyKind::HardHat => 3 + (self.world.floor as i32 - 1),
+                    EnemyKind::Gargoyle => 4 + (self.world.floor as i32 - 1),
+                    EnemyKind::FlutterWisp => 2 + (self.world.floor as i32 - 1),
+                    EnemyKind::HopSlime => 3 + (self.world.floor as i32 - 1),
+                    EnemyKind::IronSentinel => 28 + (self.world.floor as i32 - 1) * 12,
                 };
                 self.world.enemies.push(Enemy {
                     kind: sp.kind,
@@ -249,11 +284,12 @@ impl AmberGame {
                     hp,
                     max_hp: hp,
                     alive: true,
-                    timer: 20,
+                    timer: 15,
+                    spawn_in: 30, // crisp fair materialization telegraph!
                     shielded: false,
+                    telegraph: false,
                     chill: 0,
                     hurt_flash: 0,
-                    phase,
                 });
             }
         }
@@ -273,7 +309,7 @@ impl AmberGame {
             120,
         ));
         self.audio.trigger(Sfx::BossWin);
-        self.enter_room(0, 240.0, 15.0 * 16.0);
+        self.enter_room(0, 240.0, 15.0 * 16.0, Some((0, 1)));
     }
 
     pub fn grant_item(&mut self, item: ItemId) {
@@ -287,23 +323,60 @@ impl AmberGame {
                 .min(self.world.stats.max_hp);
         }
         self.world.score += 150;
-        self.world.banner = Some((item.name().into(), item.desc().into(), item.color(), 145));
-        self.audio.trigger(Sfx::ItemGet);
-        self.spawn_burst(self.world.px, self.world.py - 12.0, item.color(), 16);
+
+        // Detect newly unlocked named BOI-style synergies!
+        let new_syns = Synergy::detect_all(&self.world.items);
+        let unlocked = new_syns
+            .iter()
+            .copied()
+            .find(|s| !self.world.synergies.contains(s));
+        self.world.synergies = new_syns;
+
+        if let Some(syn) = unlocked {
+            self.world.banner = Some((
+                format!("SYNERGY: {}", syn.name()),
+                syn.desc().into(),
+                syn.color(),
+                180,
+            ));
+            self.audio.trigger(Sfx::BossWin);
+            self.spawn_burst(self.world.px, self.world.py - 14.0, syn.color(), 24);
+        } else {
+            self.world.banner = Some((item.name().into(), item.desc().into(), item.color(), 140));
+            self.audio.trigger(Sfx::ItemGet);
+            self.spawn_burst(self.world.px, self.world.py - 12.0, item.color(), 16);
+        }
+    }
+
+    pub fn has_synergy(&self, s: Synergy) -> bool {
+        self.world.synergies.contains(&s)
     }
 
     pub fn step_frame(&mut self, input: InputState, dash_pressed: bool) -> Vec<i16> {
+        // Freeze gameplay cleanly during the snappy 14-frame room slide transition!
+        if let Some(ref mut tr) = self.transition {
+            tr.frame += 1;
+            if tr.frame >= TRANS_FRAMES {
+                self.transition = None;
+            }
+            return self.audio.step_frame_stereo(true, false);
+        }
+
         let p1 = input.p1;
         let a_now = (p1 & btn::A) != 0;
         let b_now = (p1 & btn::B) != 0;
+        let up_now = (p1 & btn::UP) != 0;
+        let down_now = (p1 & btn::DOWN) != 0;
         let start_now = (p1 & btn::START) != 0;
         let a_edge = a_now && !self.world.prev_a;
         let b_edge = b_now && !self.world.prev_b;
         let b_release = !b_now && self.world.prev_b;
+        let up_edge = up_now && !self.world.prev_up;
         let dash_edge = dash_pressed && !self.world.prev_dash;
         let start_edge = start_now && !self.world.prev_start;
         self.world.prev_a = a_now;
         self.world.prev_b = b_now;
+        self.world.prev_up = up_now;
         self.world.prev_dash = dash_pressed;
         self.world.prev_start = start_now;
 
@@ -317,8 +390,8 @@ impl AmberGame {
                     self.world.mode = Mode::Playing;
                     self.world.banner = Some((
                         "FLOOR 1".into(),
-                        "CLAIM THE STARTER RELIC!".into(),
-                        0xFFA233,
+                        "CLAIM YOUR STARTER RELIC!".into(),
+                        0xFFB042,
                         120,
                     ));
                     self.audio.trigger(Sfx::Pickup);
@@ -337,7 +410,6 @@ impl AmberGame {
             Mode::Playing => {}
         }
 
-        // Snapshot into rewind buffer
         if self.rewind.len() >= REWIND_CAP {
             self.rewind.pop_front();
         }
@@ -356,7 +428,6 @@ impl AmberGame {
             return self.audio.step_frame_stereo(true, in_boss);
         }
 
-        // Timers
         if self.world.hurt_timer > 0 { self.world.hurt_timer -= 1; }
         if self.world.cast_anim > 0 { self.world.cast_anim -= 1; }
         if self.world.fire_cd > 0 { self.world.fire_cd -= 1; }
@@ -371,20 +442,18 @@ impl AmberGame {
 
         let left = (p1 & btn::LEFT) != 0;
         let right = (p1 & btn::RIGHT) != 0;
-        let up = (p1 & btn::UP) != 0;
-        let down = (p1 & btn::DOWN) != 0;
 
-        // Snappy Arcade Dash (fixed crisp burst + brief i-frames + afterimages!)
+        // Snappy Arcade Dash
         if dash_edge && self.world.dash_timer == 0 && self.world.dash_cd == 0 {
             if right { self.world.facing_right = true; }
             if left { self.world.facing_right = false; }
             self.world.dash_timer = 11;
-            self.world.dash_cd = 26;
+            self.world.dash_cd = 24;
             self.world.vy = 0.0;
             self.audio.trigger(Sfx::Dash);
         }
 
-        // Crisp Mega Man-style horizontal movement (stop on a dime!)
+        // Stop-on-a-dime Mega Man movement
         if self.world.dash_timer > 0 {
             self.world.dash_timer -= 1;
             self.world.vx = if self.world.facing_right { 5.4 } else { -5.4 };
@@ -402,7 +471,7 @@ impl AmberGame {
             self.world.vx = 0.0;
         }
 
-        // Crisp Jump (coyote + buffer + variable height + Wind Boots air jumps!)
+        // Jump
         if self.world.jump_buf > 0 {
             if self.world.coyote > 0 {
                 self.world.vy = JUMP_VEL;
@@ -422,85 +491,92 @@ impl AmberGame {
         if !a_now && self.world.vy < -2.6 {
             self.world.vy *= 0.80;
         }
-
-        // Gravity
         if self.world.dash_timer == 0 {
             self.world.vy = (self.world.vy + GRAVITY).min(MAX_FALL);
         }
 
-        // Shoot / Sunfire Core charge!
+        // Shoot / Sunfire Core charge
         if self.world.stats.can_charge {
             if b_now {
                 self.world.charge_ticks = self.world.charge_ticks.saturating_add(1);
                 if b_edge && self.world.fire_cd == 0 {
-                    self.fire_volley(left, right, up, down, false);
+                    self.fire_volley(left, right, up_now, down_now, false);
                 }
             } else if b_release {
-                if self.world.charge_ticks >= 32 {
-                    self.fire_volley(left, right, up, down, true);
+                if self.world.charge_ticks >= 30 {
+                    self.fire_volley(left, right, up_now, down_now, true);
                 }
                 self.world.charge_ticks = 0;
             }
         } else {
             self.world.charge_ticks = 0;
             if b_now && self.world.fire_cd == 0 {
-                self.fire_volley(left, right, up, down, false);
+                self.fire_volley(left, right, up_now, down_now, false);
             }
         }
 
-        // Move & collide cleanly against room tilemap
+        // Move & collide cleanly
         let hw = 6.0;
-        let h = 20.0;
+        let h = 22.0;
         self.world.px += self.world.vx;
         self.resolve_x(hw, h);
         let prev_y = self.world.py;
         self.world.py += self.world.vy;
         self.world.on_ground = false;
-        self.resolve_y(hw, h, prev_y, down);
+        self.resolve_y(hw, h, prev_y, down_now);
 
-        // Check doors (only when room is cleared!)
+        // Check doors (cleared rooms only)
         if self.world.rooms[self.world.cur_room].cleared && self.world.room_grace == 0 {
-            self.check_doors();
+            self.check_doors(down_now);
         }
 
-        // Check Treasure Pedestals (walk right over to claim!)
+        // Pedestals: Free (walk over) vs Shop (press UP to buy!)
         let mut claimed = None;
         for (i, p) in self.world.rooms[self.world.cur_room].pedestals.iter().enumerate() {
-            if !p.taken && (self.world.px - p.x).abs() < 16.0 && (self.world.py - p.y).abs() < 26.0 {
-                claimed = Some((i, p.item));
-                break;
+            if !p.taken && (self.world.px - p.x).abs() < 18.0 && (self.world.py - p.y).abs() < 28.0 {
+                if p.price == 0 {
+                    claimed = Some((i, p.kind, 0));
+                    break;
+                } else if up_edge && self.world.gold >= p.price {
+                    claimed = Some((i, p.kind, p.price));
+                    break;
+                }
             }
         }
-        if let Some((idx, item)) = claimed {
-            // In Treasure rooms (2 pedestals), picking 1 consumes the other — classic BOI choice!
+        if let Some((idx, kind, cost)) = claimed {
             let is_treasure = self.world.rooms[self.world.cur_room].kind == RoomKind::Treasure;
             for (i, p) in self.world.rooms[self.world.cur_room].pedestals.iter_mut().enumerate() {
                 if i == idx || is_treasure {
                     p.taken = true;
                 }
             }
-            self.grant_item(item);
+            self.world.gold = self.world.gold.saturating_sub(cost);
+            match kind {
+                PedestalKind::Relic(it) => self.grant_item(it),
+                PedestalKind::HeartPotion => {
+                    self.world.hp = (self.world.hp + 4).min(self.world.stats.max_hp);
+                    self.world.banner = Some(("HEART POTION".into(), "+4 HP RESTORED".into(), 0xFF5A8A, 90));
+                    self.audio.trigger(Sfx::ItemGet);
+                    self.spawn_burst(self.world.px, self.world.py - 12.0, 0xFF5A8A, 12);
+                }
+            }
         }
 
-        // Floor Portal after beating Iron Sentinel!
+        // Floor exit portal after boss defeat
         if self.world.rooms[self.world.cur_room].floor_portal
             && (self.world.px - 240.0).abs() < 18.0
-            && (self.world.py - 240.0).abs() < 32.0
+            && (self.world.py - 240.0).abs() < 34.0
         {
             self.next_floor();
             return self.audio.step_frame_stereo(true, false);
         }
 
-        // Update Bramble Ring orbiting shield orbs (block enemy bullets + shred foes!)
         self.update_shield_orbs();
-
-        // Update enemies & projectiles
         self.update_enemies(hw, h);
         self.update_projectiles();
         self.update_pickups();
         self.update_particles();
 
-        // Fade dash afterimages
         self.world.afterimages.retain_mut(|a| {
             if a.3 > 1 { a.3 -= 1; true } else { false }
         });
@@ -511,12 +587,12 @@ impl AmberGame {
             self.world.rooms[cur].cleared = true;
             if self.world.rooms[cur].kind == RoomKind::Boss {
                 self.world.rooms[cur].floor_portal = true;
-                // Boss drops a bonus relic pedestal too!
-                let bonus_item = ItemId::ALL[self.world.rng.range(ItemId::ALL.len())];
-                self.world.rooms[cur].pedestals.push(crate::rooms::Pedestal {
-                    item: bonus_item,
+                let bonus = ItemId::ALL[self.world.rng.range(ItemId::ALL.len())];
+                self.world.rooms[cur].pedestals.push(Pedestal {
+                    kind: PedestalKind::Relic(bonus),
                     x: 160.0,
                     y: 15.0 * 16.0,
+                    price: 0,
                     taken: false,
                 });
                 self.world.score += 1000 * self.world.floor;
@@ -529,17 +605,15 @@ impl AmberGame {
                 self.audio.trigger(Sfx::BossWin);
             } else {
                 self.audio.trigger(Sfx::DoorOpen);
-                // Small chance to drop a heart pickup
-                if self.world.rng.range(100) < 40 {
-                    self.world.pickups.push(Pickup {
-                        x: 240.0,
-                        y: 180.0,
-                        vx: 0.0,
-                        vy: -2.0,
-                        heal: true,
-                        life: 600,
-                    });
-                }
+                // Reward room clear with a gleaming bonus coin (+ occasional heart)
+                self.world.pickups.push(Pickup {
+                    kind: if self.world.rng.range(100) < 35 { PickupKind::Heart } else { PickupKind::Coin },
+                    x: 240.0,
+                    y: 180.0,
+                    vx: 0.0,
+                    vy: -2.4,
+                    life: 600,
+                });
             }
         }
 
@@ -547,11 +621,19 @@ impl AmberGame {
     }
 
     fn fire_volley(&mut self, left: bool, right: bool, up: bool, down: bool, charged: bool) {
-        let s = &self.world.stats;
-        self.world.fire_cd = if charged { 8 } else { s.fire_cooldown };
+        let s = self.world.stats.clone();
+        let shredder = self.has_synergy(Synergy::ShredderStorm);
+        let guided = self.has_synergy(Synergy::GuidedBuzzsaw);
+
+        self.world.fire_cd = if charged {
+            8
+        } else if shredder {
+            s.fire_cooldown.saturating_sub(2).max(4)
+        } else {
+            s.fire_cooldown
+        };
         self.world.cast_anim = 7;
 
-        // Determine aim angle (8-way with Sawblade Sigil, crisp horizontal otherwise!)
         let mut ax: f32 = if right { 1.0 } else if left { -1.0 } else if self.world.facing_right { 1.0 } else { -1.0 };
         let mut ay: f32 = 0.0;
         if s.sawblade {
@@ -563,8 +645,12 @@ impl AmberGame {
         let len = (ax * ax + ay * ay).sqrt().max(1.0);
         let base_ang = (ay / len).atan2(ax / len);
 
-        let count = 1 + s.extra_shots as usize;
-        let spread = 0.17f32;
+        let count = if shredder {
+            (5 + s.extra_shots.saturating_sub(2) as usize).min(9)
+        } else {
+            1 + s.extra_shots as usize
+        };
+        let spread = if shredder { 0.14 } else { 0.17 };
         let dmg = s.damage + if charged { s.charge_bonus } else { 0 };
         let size = (s.shot_size + if charged { 5 } else { 0 }).min(14);
         let spd = s.shot_speed + if charged { 1.2 } else { 0.0 };
@@ -575,15 +661,15 @@ impl AmberGame {
         } else if s.frost_level > 0 {
             0x6CE4FF
         } else {
-            0xFFA233
+            0xFFB042
         };
 
         for i in 0..count {
             let off = (i as f32 - (count as f32 - 1.0) * 0.5) * spread;
             let ang = base_ang + off;
             self.world.projectiles.push(Projectile {
-                x: self.world.px + ang.cos() * 10.0,
-                y: self.world.py - 12.0 + ang.sin() * 6.0,
+                x: self.world.px + ang.cos() * 11.0,
+                y: self.world.py - 14.0 + ang.sin() * 6.0,
                 vx: ang.cos() * spd,
                 vy: ang.sin() * spd,
                 damage: dmg,
@@ -595,15 +681,13 @@ impl AmberGame {
                 sawblade: s.sawblade,
                 frost: s.frost_level > 0,
                 cluster: s.cluster_level,
-                homing: s.homing_level,
-                storm: s.storm_sparks,
+                homing: s.homing_level + if guided { 2 } else { 0 },
                 charged,
-                life: 75,
+                life: 78,
                 hit_ids: Vec::new(),
             });
         }
 
-        // Storm Triplet bonus: mini upward wind sparks!
         if s.storm_sparks > 0 {
             let dir = if self.world.facing_right { 1.0 } else { -1.0 };
             for k in 0..s.storm_sparks {
@@ -622,7 +706,6 @@ impl AmberGame {
                     frost: s.frost_level > 0,
                     cluster: 0,
                     homing: 0,
-                    storm: 0,
                     charged: false,
                     life: 36,
                     hit_ids: Vec::new(),
@@ -630,9 +713,9 @@ impl AmberGame {
             }
         }
 
-        // Chrono Pocket pulse: briefly slow enemies & enemy bullets!
-        if s.chrono_level > 0 && self.world.tick % 45 < 10 {
-            self.world.chrono_slow = (35 + s.chrono_level as u16 * 20).min(120) as u8;
+        if s.chrono_level > 0 && self.world.tick % 40 < 12 {
+            let cryo_bonus = if self.has_synergy(Synergy::CryoLock) { 60 } else { 0 };
+            self.world.chrono_slow = (38 + s.chrono_level as u16 * 22 + cryo_bonus).min(180) as u8;
         }
 
         self.audio.trigger(if charged { Sfx::ChargeRelease } else { Sfx::Cast });
@@ -643,11 +726,11 @@ impl AmberGame {
         if tx < 0 || ty < 0 || tx >= ROOM_W as i32 || ty >= ROOM_H as i32 {
             return RoomTile::Solid;
         }
-        // Locked doors act as solid walls until the room is cleared!
         if !room.cleared {
-            if tx == 0 && (12..=14).contains(&ty) && room.door_l { return RoomTile::Solid; }
-            if tx == ROOM_W as i32 - 1 && (12..=14).contains(&ty) && room.door_r { return RoomTile::Solid; }
+            if tx == 0 && (11..=14).contains(&ty) && room.door_l { return RoomTile::Solid; }
+            if tx == ROOM_W as i32 - 1 && (11..=14).contains(&ty) && room.door_r { return RoomTile::Solid; }
             if ty <= 1 && (13..=16).contains(&tx) && room.door_u { return RoomTile::Solid; }
+            if ty >= 15 && (13..=16).contains(&tx) && room.door_d { return RoomTile::Solid; }
         }
         room.tiles[ty as usize * ROOM_W + tx as usize]
     }
@@ -658,9 +741,7 @@ impl AmberGame {
         let room = &self.world.rooms[self.world.cur_room];
         if self.world.vx > 0.0 {
             let tx = ((self.world.px + hw) / TILE as f32).floor() as i32;
-            if tx >= ROOM_W as i32 && room.cleared && room.door_r {
-                return; // allow crossing into right room!
-            }
+            if tx >= ROOM_W as i32 && room.cleared && room.door_r { return; }
             for ty in min_ty..=max_ty {
                 if self.tile_at(tx, ty) == RoomTile::Solid {
                     self.world.px = tx as f32 * TILE as f32 - hw;
@@ -670,9 +751,7 @@ impl AmberGame {
             }
         } else if self.world.vx < 0.0 {
             let tx = ((self.world.px - hw) / TILE as f32).floor() as i32;
-            if tx < 0 && room.cleared && room.door_l {
-                return;
-            }
+            if tx < 0 && room.cleared && room.door_l { return; }
             for ty in min_ty..=max_ty {
                 if self.tile_at(tx, ty) == RoomTile::Solid {
                     self.world.px = (tx + 1) as f32 * TILE as f32 + hw;
@@ -686,6 +765,7 @@ impl AmberGame {
     fn resolve_y(&mut self, hw: f32, h: f32, prev_y: f32, drop_through: bool) {
         let min_tx = ((self.world.px - hw + 1.5) / TILE as f32).floor() as i32;
         let max_tx = ((self.world.px + hw - 1.5) / TILE as f32).floor() as i32;
+        let room_cleared = self.world.rooms[self.world.cur_room].cleared;
         if self.world.vy >= 0.0 {
             let ty = (self.world.py / TILE as f32).floor() as i32;
             for tx in min_tx..=max_tx {
@@ -693,8 +773,13 @@ impl AmberGame {
                 if t == RoomTile::Spike && self.world.dash_timer == 0 {
                     self.hurt_player();
                 }
+                let is_bottom_door_grate = room_cleared
+                    && self.world.rooms[self.world.cur_room].door_d
+                    && ty == 15
+                    && (13..=16).contains(&tx);
+                let allow_drop = drop_through && (!is_bottom_door_grate || room_cleared);
                 if t == RoomTile::Solid
-                    || (t == RoomTile::Platform && !drop_through && prev_y <= ty as f32 * TILE as f32 + 4.0)
+                    || (t == RoomTile::Platform && !allow_drop && prev_y <= ty as f32 * TILE as f32 + 4.0)
                 {
                     self.world.py = ty as f32 * TILE as f32;
                     self.world.vy = 0.0;
@@ -714,59 +799,76 @@ impl AmberGame {
         }
     }
 
-    fn check_doors(&mut self) {
+    fn check_doors(&mut self, down_held: bool) {
         let cur = self.world.cur_room;
         let (gx, gy) = (self.world.rooms[cur].gx, self.world.rooms[cur].gy);
+        let in_door_x = self.world.px >= 13.0 * 16.0 - 4.0 && self.world.px <= 17.0 * 16.0 + 4.0;
         let target = if self.world.px < 4.0 && self.world.rooms[cur].door_l {
-            Some((gx - 1, gy, SCREEN_W as f32 - 28.0, 15.0 * 16.0))
+            Some((gx - 1, gy, SCREEN_W as f32 - 30.0, 15.0 * 16.0, (-1, 0)))
         } else if self.world.px > SCREEN_W as f32 - 4.0 && self.world.rooms[cur].door_r {
-            Some((gx + 1, gy, 28.0, 15.0 * 16.0))
-        } else if self.world.py < 22.0 && self.world.rooms[cur].door_u {
-            Some((gx, gy - 1, 240.0, 14.5 * 16.0))
-        } else if self.world.py > SCREEN_H as f32 - 6.0 && self.world.rooms[cur].door_d {
-            Some((gx, gy + 1, 240.0, 44.0))
+            Some((gx + 1, gy, 30.0, 15.0 * 16.0, (1, 0)))
+        } else if self.world.py < 24.0 && self.world.rooms[cur].door_u && in_door_x {
+            Some((gx, gy - 1, 240.0, 14.5 * 16.0, (0, -1)))
+        } else if self.world.rooms[cur].door_d
+            && in_door_x
+            && (self.world.py > 246.0 || (down_held && self.world.py >= 238.0))
+        {
+            Some((gx, gy + 1, 240.0, 44.0, (0, 1)))
         } else {
             None
         };
-        if let Some((nx, ny, sx, sy)) = target {
+        if let Some((nx, ny, sx, sy, tdir)) = target {
             if let Some(idx) = self.world.rooms.iter().position(|r| r.gx == nx && r.gy == ny) {
-                self.enter_room(idx, sx, sy);
+                self.enter_room(idx, sx, sy, Some(tdir));
             }
         }
     }
 
     fn update_shield_orbs(&mut self) {
         let n = self.world.stats.shield_orbs;
-        if n == 0 {
-            return;
-        }
+        if n == 0 { return; }
         let radius = 26.0f32;
         let base_ang = self.world.tick as f32 * 0.09;
         let mut hit_enemies = Vec::new();
+        let aegis_tempest = self.has_synergy(Synergy::AegisTempest);
+        let mut sparks = Vec::new();
+
         for i in 0..n {
             let ang = base_ang + (i as f32 / n as f32) * std::f32::consts::TAU;
             let ox = self.world.px + ang.cos() * radius;
-            let oy = self.world.py - 11.0 + ang.sin() * radius;
-            // Destroy enemy bullets touching the Bramble Ring!
+            let oy = self.world.py - 12.0 + ang.sin() * radius;
             self.world.projectiles.retain(|p| {
                 p.friendly || ((p.x - ox).abs() > 8.0 || (p.y - oy).abs() > 8.0)
             });
-            // Contact damage on enemies (occasional pulse)
             if self.world.tick % 18 == 0 {
                 for (ei, e) in self.world.enemies.iter().enumerate() {
-                    if e.alive && (e.x - ox).abs() < 14.0 && ((e.y - 10.0) - oy).abs() < 14.0 {
+                    if e.alive && e.spawn_in == 0 && (e.x - ox).abs() < 14.0 && ((e.y - 10.0) - oy).abs() < 14.0 {
                         hit_enemies.push(ei);
                     }
                 }
             }
+            if aegis_tempest && self.world.tick % 50 == (i as u32 * 12) % 50 {
+                sparks.push(Projectile {
+                    x: ox, y: oy, vx: ang.cos() * 1.4, vy: -2.8,
+                    damage: 1, size: 3, color: 0x7CF3FF, friendly: true,
+                    bounces: 0, pierce: 0, sawblade: false, frost: false,
+                    cluster: 0, homing: 0, charged: false, life: 34, hit_ids: Vec::new(),
+                });
+            }
         }
+        self.world.projectiles.extend(sparks);
         for ei in hit_enemies {
             self.damage_enemy(ei, 1, false);
         }
     }
 
     fn update_enemies(&mut self, hw: f32, h: f32) {
-        let slow_mult = if self.world.chrono_slow > 0 { 0.4 } else { 1.0 };
+        let slow_mult = if self.world.chrono_slow > 0 {
+            if self.has_synergy(Synergy::CryoLock) { 0.25 } else { 0.42 }
+        } else {
+            1.0
+        };
+        let cryo_lock = self.has_synergy(Synergy::CryoLock);
         let px = self.world.px;
         let py = self.world.py;
         let mut shots = Vec::new();
@@ -774,39 +876,32 @@ impl AmberGame {
 
         for e in &mut self.world.enemies {
             if !e.alive { continue; }
+            if e.spawn_in > 0 {
+                e.spawn_in -= 1;
+                continue; // fair materialization telegraph: zero contact/shot damage while spawning!
+            }
             if e.hurt_flash > 0 { e.hurt_flash -= 1; }
             if e.chill > 0 { e.chill -= 1; }
-            let spd = slow_mult * if e.chill > 0 { 0.5 } else { 1.0 };
+            let spd = slow_mult * if e.chill > 0 { if cryo_lock { 0.25 } else { 0.5 } } else { 1.0 };
+            e.telegraph = false;
 
             match e.kind {
                 EnemyKind::HardHat => {
                     e.timer = e.timer.wrapping_add(1);
-                    let cycle = e.timer % 120;
-                    e.shielded = cycle < 52;
+                    let cycle = e.timer % 130;
+                    e.shielded = cycle < 50;
+                    e.telegraph = (62..82).contains(&cycle);
                     if !e.shielded {
                         let dir = if px < e.x { -1.0 } else { 1.0 };
-                        e.x = (e.x + dir * 0.65 * spd).clamp(32.0, SCREEN_W as f32 - 32.0);
-                        if cycle == 80 {
-                            for dy in [-0.35f32, 0.0, 0.35] {
+                        e.x = (e.x + dir * 0.55 * spd).clamp(32.0, SCREEN_W as f32 - 32.0);
+                        if cycle == 82 {
+                            for dy in [-0.32f32, 0.0, 0.32] {
                                 shots.push(Projectile {
-                                    x: e.x + dir * 8.0,
-                                    y: e.y - 9.0,
-                                    vx: dir * 2.6,
-                                    vy: dy * 2.2,
-                                    damage: 1,
-                                    size: 4,
-                                    color: 0xFF7B42,
-                                    friendly: false,
-                                    bounces: 0,
-                                    pierce: 0,
-                                    sawblade: false,
-                                    frost: false,
-                                    cluster: 0,
-                                    homing: 0,
-                                    storm: 0,
-                                    charged: false,
-                                    life: 140,
-                                    hit_ids: Vec::new(),
+                                    x: e.x + dir * 8.0, y: e.y - 9.0,
+                                    vx: dir * 2.25, vy: dy * 2.0,
+                                    damage: 1, size: 5, color: 0xFF3377, friendly: false,
+                                    bounces: 0, pierce: 0, sawblade: false, frost: false,
+                                    cluster: 0, homing: 0, charged: false, life: 160, hit_ids: Vec::new(),
                                 });
                             }
                         }
@@ -814,54 +909,55 @@ impl AmberGame {
                 }
                 EnemyKind::Gargoyle => {
                     e.timer = e.timer.wrapping_add(1);
-                    if e.timer >= 85 {
+                    e.telegraph = (72..94).contains(&e.timer);
+                    if e.timer >= 94 {
                         e.timer = 0;
                         let dx = px - e.x;
-                        let dy = (py - 10.0) - (e.y - 12.0);
+                        let dy = (py - 11.0) - (e.y - 12.0);
                         let len = (dx * dx + dy * dy).sqrt().max(1.0);
                         shots.push(Projectile {
-                            x: e.x,
-                            y: e.y - 12.0,
-                            vx: (dx / len) * 2.9,
-                            vy: (dy / len) * 2.9,
-                            damage: 1,
-                            size: 4,
-                            color: 0xFF5A5A,
-                            friendly: false,
-                            bounces: 0,
-                            pierce: 0,
-                            sawblade: false,
-                            frost: false,
-                            cluster: 0,
-                            homing: 0,
-                            storm: 0,
-                            charged: false,
-                            life: 150,
-                            hit_ids: Vec::new(),
+                            x: e.x, y: e.y - 12.0,
+                            vx: (dx / len) * 2.55, vy: (dy / len) * 2.55,
+                            damage: 1, size: 5, color: 0xFF3377, friendly: false,
+                            bounces: 0, pierce: 0, sawblade: false, frost: false,
+                            cluster: 0, homing: 0, charged: false, life: 160, hit_ids: Vec::new(),
                         });
                     }
                 }
                 EnemyKind::FlutterWisp => {
+                    e.timer = e.timer.wrapping_add(1);
                     let dx = px - e.x;
-                    let dy = (py - 18.0) - e.y;
+                    let dy = (py - 20.0) - e.y;
                     let len = (dx * dx + dy * dy).sqrt().max(1.0);
-                    e.x += (dx / len) * 0.95 * spd;
-                    e.y += (dy / len) * 0.72 * spd;
+                    e.x += (dx / len) * 0.72 * spd;
+                    e.y += (dy / len) * 0.50 * spd + (e.timer as f32 * 0.1).sin() * 0.35;
                 }
                 EnemyKind::HopSlime => {
-                    e.vy += 0.25 * spd;
+                    e.timer = e.timer.wrapping_add(1);
+                    if e.y >= 15.0 * 16.0 - 0.1 {
+                        let wait = e.timer % 55;
+                        e.telegraph = (32..54).contains(&wait);
+                        if wait == 54 {
+                            let dir = if px < e.x { -1.0 } else { 1.0 };
+                            e.vx = dir * 1.45;
+                            e.vy = -4.8;
+                        }
+                    } else {
+                        e.vy += 0.25 * spd;
+                    }
                     e.x = (e.x + e.vx * spd).clamp(28.0, SCREEN_W as f32 - 28.0);
                     e.y += e.vy * spd;
                     if e.y >= 15.0 * 16.0 {
                         e.y = 15.0 * 16.0;
-                        let dir = if px < e.x { -1.0 } else { 1.0 };
-                        e.vx = dir * 1.45;
-                        e.vy = -4.9;
+                        e.vy = 0.0;
+                        e.vx = 0.0;
                     }
                 }
                 EnemyKind::IronSentinel => {
                     e.timer = e.timer.wrapping_add(1);
                     let dir = if px < e.x { -1.0 } else { 1.0 };
+                    let cyc = e.timer % 105;
+                    e.telegraph = (18..34).contains(&cyc) || (56..74).contains(&cyc);
                     e.vy += 0.28 * spd;
                     e.y += e.vy * spd;
                     e.x = (e.x + e.vx * spd).clamp(40.0, SCREEN_W as f32 - 40.0);
@@ -870,40 +966,24 @@ impl AmberGame {
                         e.vy = 0.0;
                         e.vx *= 0.85;
                     }
-                    if e.timer % 90 == 30 {
-                        // Big classic boss leap across the arena!
-                        e.vy = -6.8;
-                        e.vx = dir * 2.8;
-                    } else if e.timer % 90 == 65 {
-                        // 3-way aimed spread volley!
+                    if cyc == 34 {
+                        e.vy = -6.6;
+                        e.vx = dir * 2.6;
+                    } else if cyc == 74 {
                         let ang = ((py - 12.0) - (e.y - 22.0)).atan2(px - e.x);
                         for off in [-0.28f32, 0.0, 0.28] {
                             shots.push(Projectile {
-                                x: e.x,
-                                y: e.y - 22.0,
-                                vx: (ang + off).cos() * 3.1,
-                                vy: (ang + off).sin() * 3.1,
-                                damage: 1,
-                                size: 5,
-                                color: 0xFF9C2A,
-                                friendly: false,
-                                bounces: 0,
-                                pierce: 0,
-                                sawblade: false,
-                                frost: false,
-                                cluster: 0,
-                                homing: 0,
-                                storm: 0,
-                                charged: false,
-                                life: 160,
-                                hit_ids: Vec::new(),
+                                x: e.x, y: e.y - 22.0,
+                                vx: (ang + off).cos() * 2.8, vy: (ang + off).sin() * 2.8,
+                                damage: 1, size: 6, color: 0xFF3377, friendly: false,
+                                bounces: 0, pierce: 0, sawblade: false, frost: false,
+                                cluster: 0, homing: 0, charged: false, life: 170, hit_ids: Vec::new(),
                             });
                         }
                     }
                 }
             }
 
-            // Player contact damage (skipped during dash i-frames!)
             let (ehw, eh) = if e.kind == EnemyKind::IronSentinel { (18.0, 40.0) } else { (9.0, 16.0) };
             let ey_mid = if e.kind == EnemyKind::FlutterWisp { e.y } else { e.y - eh * 0.5 };
             if self.world.dash_timer == 0
@@ -915,13 +995,13 @@ impl AmberGame {
         }
 
         self.world.projectiles.extend(shots);
-        if hurt {
-            self.hurt_player();
-        }
+        if hurt { self.hurt_player(); }
     }
 
     fn update_projectiles(&mut self) {
-        let slow_mult = if self.world.chrono_slow > 0 { 0.45 } else { 1.0 };
+        let slow_mult = if self.world.chrono_slow > 0 { 0.40 } else { 1.0 };
+        let bounce_inf = self.has_synergy(Synergy::BouncingInferno);
+        let solar_nova = self.has_synergy(Synergy::SolarNova);
         let mut alive = Vec::with_capacity(self.world.projectiles.len());
         let mut spawns = Vec::new();
         let mut hits: Vec<(usize, i32, bool)> = Vec::new();
@@ -933,23 +1013,20 @@ impl AmberGame {
             if pr.life == 0 { continue; }
             pr.life -= 1;
 
-            // Gentle Seeker Wisp homing on friendly shots!
             if pr.friendly && pr.homing > 0 {
                 let mut best: Option<(f32, f32, f32)> = None;
                 for e in &self.world.enemies {
-                    if !e.alive { continue; }
+                    if !e.alive || e.spawn_in > 0 { continue; }
                     let ey = if e.kind == EnemyKind::FlutterWisp { e.y } else { e.y - 10.0 };
                     let dx = e.x - pr.x;
                     let dy = ey - pr.y;
                     let d2 = dx * dx + dy * dy;
-                    if best.map_or(true, |(bd, _, _)| d2 < bd) {
-                        best = Some((d2, dx, dy));
-                    }
+                    if best.map_or(true, |(bd, _, _)| d2 < bd) { best = Some((d2, dx, dy)); }
                 }
                 if let Some((d2, dx, dy)) = best {
                     if d2 > 4.0 {
                         let d = d2.sqrt();
-                        let steer = 0.24 * pr.homing as f32;
+                        let steer = 0.25 * pr.homing as f32;
                         let spd = (pr.vx * pr.vx + pr.vy * pr.vy).sqrt().max(3.0);
                         pr.vx += (dx / d) * steer;
                         pr.vy += (dy / d) * steer;
@@ -963,8 +1040,6 @@ impl AmberGame {
             let step = if pr.friendly { 1.0 } else { slow_mult };
             let nx = pr.x + pr.vx * step;
             let ny = pr.y + pr.vy * step;
-
-            // Tile bounce check (Ricochet Rune / Frost Prism!)
             let tx_new = (nx / TILE as f32).floor() as i32;
             let ty_cur = (pr.y / TILE as f32).floor() as i32;
             let tx_cur = (pr.x / TILE as f32).floor() as i32;
@@ -977,9 +1052,12 @@ impl AmberGame {
                     pr.bounces -= 1;
                     if hit_x { pr.vx = -pr.vx; }
                     if hit_y { pr.vy = -pr.vy; }
+                    if bounce_inf {
+                        Self::spawn_cluster(&mut spawns, pr.x, pr.y, pr.damage, 1, false);
+                    }
                 } else {
-                    if pr.friendly && pr.cluster > 0 {
-                        Self::spawn_cluster(&mut spawns, pr.x, pr.y, pr.damage, pr.cluster);
+                    if pr.friendly && (pr.cluster > 0 || (pr.charged && solar_nova)) {
+                        Self::spawn_cluster(&mut spawns, pr.x, pr.y, pr.damage, pr.cluster, pr.charged && solar_nova);
                     }
                     continue;
                 }
@@ -991,7 +1069,7 @@ impl AmberGame {
             if pr.friendly {
                 let mut remove = false;
                 for (ei, e) in self.world.enemies.iter().enumerate() {
-                    if !e.alive || pr.hit_ids.contains(&ei) { continue; }
+                    if !e.alive || e.spawn_in > 0 || pr.hit_ids.contains(&ei) { continue; }
                     let (ehw, eh) = if e.kind == EnemyKind::IronSentinel { (18.0, 40.0) } else { (10.0, 18.0) };
                     let ey_mid = if e.kind == EnemyKind::FlutterWisp { e.y } else { e.y - eh * 0.5 };
                     if (pr.x - e.x).abs() < ehw + pr.size as f32 * 0.5
@@ -1003,22 +1081,18 @@ impl AmberGame {
                         } else {
                             hits.push((ei, pr.damage, pr.frost));
                             pr.hit_ids.push(ei);
-                            if pr.cluster > 0 {
-                                Self::spawn_cluster(&mut spawns, pr.x, pr.y, pr.damage, pr.cluster);
+                            if pr.cluster > 0 || (pr.charged && solar_nova) {
+                                Self::spawn_cluster(&mut spawns, pr.x, pr.y, pr.damage, pr.cluster, pr.charged && solar_nova);
                             }
-                            if pr.pierce > 0 {
-                                pr.pierce -= 1;
-                            } else {
-                                remove = true;
-                            }
+                            if pr.pierce > 0 { pr.pierce -= 1; } else { remove = true; }
                         }
                         break;
                     }
                 }
                 if !remove { alive.push(pr); }
             } else if self.world.dash_timer == 0
-                && (pr.x - self.world.px).abs() < 7.0 + pr.size as f32 * 0.5
-                && (pr.y - (self.world.py - 10.0)).abs() < 10.0 + pr.size as f32 * 0.5
+                && (pr.x - self.world.px).abs() < 6.0 + pr.size as f32 * 0.5
+                && (pr.y - (self.world.py - 11.0)).abs() < 10.0 + pr.size as f32 * 0.5
             {
                 hurt = true;
             } else {
@@ -1035,28 +1109,26 @@ impl AmberGame {
         if hurt { self.hurt_player(); }
     }
 
-    fn spawn_cluster(out: &mut Vec<Projectile>, x: f32, y: f32, base_dmg: i32, level: u8) {
-        let count = (2 + level as usize * 2).min(6);
+    fn spawn_cluster(out: &mut Vec<Projectile>, x: f32, y: f32, base_dmg: i32, level: u8, nova: bool) {
+        let count = if nova { 8 } else { (2 + level as usize * 2).min(6) };
         for i in 0..count {
-            let ang = (i as f32 / count as f32) * std::f32::consts::TAU + 0.4;
+            let ang = (i as f32 / count as f32) * std::f32::consts::TAU + 0.35;
             out.push(Projectile {
-                x,
-                y,
-                vx: ang.cos() * 3.8,
-                vy: ang.sin() * 3.8,
+                x, y,
+                vx: ang.cos() * if nova { 4.4 } else { 3.6 },
+                vy: ang.sin() * if nova { 4.4 } else { 3.6 },
                 damage: (base_dmg / 2).max(1),
-                size: 3,
-                color: 0xFF4F5E,
+                size: if nova { 5 } else { 3 },
+                color: if nova { 0xFFD23F } else { 0xFF4F5E },
                 friendly: true,
                 bounces: 0,
-                pierce: 0,
+                pierce: if nova { 2 } else { 0 },
                 sawblade: false,
                 frost: false,
-                cluster: 0, // prevent infinite chain!
+                cluster: 0,
                 homing: 0,
-                storm: 0,
                 charged: false,
-                life: 16,
+                life: if nova { 22 } else { 15 },
                 hit_ids: Vec::new(),
             });
         }
@@ -1068,7 +1140,7 @@ impl AmberGame {
             if !e.alive { return; }
             e.hp -= dmg;
             e.hurt_flash = 5;
-            if frost { e.chill = 90; }
+            if frost { e.chill = 100; }
             if e.hp <= 0 {
                 e.alive = false;
                 killed = Some((e.x, e.y - 10.0, e.kind == EnemyKind::IronSentinel));
@@ -1079,8 +1151,20 @@ impl AmberGame {
             self.world.shake = if is_boss { 10 } else { 3 };
             self.world.hitstop = if is_boss { 6 } else { 2 };
             self.audio.trigger(Sfx::Kill);
-            self.spawn_burst(ex, ey, 0xFFA233, if is_boss { 28 } else { 10 });
+            self.spawn_burst(ex, ey, 0xFFB042, if is_boss { 28 } else { 10 });
             self.spawn_burst(ex, ey, 0xFFE26A, if is_boss { 16 } else { 5 });
+            // Drop gleaming Gold Coins!
+            let coins = if is_boss { 12 } else { 1 + self.world.rng.range(3) };
+            for i in 0..coins {
+                let spread = (i as f32 - (coins as f32 - 1.0) * 0.5) * 0.9;
+                self.world.pickups.push(Pickup {
+                    kind: PickupKind::Coin,
+                    x: ex, y: ey,
+                    vx: spread.clamp(-2.6, 2.6),
+                    vy: -2.8 - (i as f32 % 3.0) * 0.6,
+                    life: 700,
+                });
+            }
         } else {
             self.audio.trigger(Sfx::Hit);
         }
@@ -1088,22 +1172,42 @@ impl AmberGame {
 
     fn update_pickups(&mut self) {
         let px = self.world.px;
-        let py = self.world.py;
+        let py = self.world.py - 10.0;
         let mut healed = 0;
+        let mut gained_gold = 0;
         let mut keep = Vec::with_capacity(self.world.pickups.len());
         for mut pk in self.world.pickups.drain(..) {
             if pk.life == 0 { continue; }
             pk.life -= 1;
-            pk.vy = (pk.vy + 0.25).min(5.0);
+            // Gentle coin magnet when nearby
+            let dx = px - pk.x;
+            let dy = py - pk.y;
+            let d = (dx * dx + dy * dy).sqrt();
+            if pk.kind == PickupKind::Coin && d < 52.0 && d > 1.0 {
+                pk.vx += (dx / d) * 0.35;
+                pk.vy += (dy / d) * 0.35;
+            } else {
+                pk.vy = (pk.vy + 0.25).min(5.0);
+                pk.vx *= 0.94;
+            }
+            pk.x = (pk.x + pk.vx).clamp(24.0, SCREEN_W as f32 - 24.0);
             pk.y += pk.vy;
-            if pk.y >= 15.0 * 16.0 { pk.y = 15.0 * 16.0; pk.vy = 0.0; }
-            if (pk.x - px).abs() < 14.0 && (pk.y - (py - 8.0)).abs() < 18.0 {
-                if pk.heal { healed += 2; }
+            if pk.y >= 15.0 * 16.0 { pk.y = 15.0 * 16.0; pk.vy = -pk.vy.abs() * 0.35; if pk.vy.abs() < 0.8 { pk.vy = 0.0; } }
+            if (pk.x - px).abs() < 13.0 && (pk.y - py).abs() < 16.0 {
+                match pk.kind {
+                    PickupKind::Coin => gained_gold += 1,
+                    PickupKind::Heart => healed += 2,
+                }
             } else {
                 keep.push(pk);
             }
         }
         self.world.pickups = keep;
+        if gained_gold > 0 {
+            self.world.gold += gained_gold;
+            self.world.score += gained_gold * 25;
+            self.audio.trigger(Sfx::Pickup);
+        }
         if healed > 0 {
             self.world.hp = (self.world.hp + healed).min(self.world.stats.max_hp);
             self.audio.trigger(Sfx::Pickup);
@@ -1113,17 +1217,17 @@ impl AmberGame {
     fn hurt_player(&mut self) {
         if self.world.hurt_timer > 0 || self.world.mode != Mode::Playing { return; }
         self.world.hp -= 1;
-        self.world.hurt_timer = 55;
+        self.world.hurt_timer = 58;
         self.world.vy = -3.8;
         self.world.shake = 5;
         if self.world.hp <= 0 {
             self.world.hp = 0;
             self.world.mode = Mode::Dead;
             self.audio.trigger(Sfx::Death);
-            self.spawn_burst(self.world.px, self.world.py - 10.0, 0xFFA233, 20);
+            self.spawn_burst(self.world.px, self.world.py - 12.0, 0xFFB042, 22);
         } else {
             self.audio.trigger(Sfx::Hurt);
-            self.spawn_burst(self.world.px, self.world.py - 10.0, 0xFF7B7B, 8);
+            self.spawn_burst(self.world.px, self.world.py - 12.0, 0xFF7B7B, 8);
         }
     }
 
@@ -1153,27 +1257,41 @@ impl AmberGame {
         self.world.particles = keep;
     }
 
-    pub fn render(&mut self) {
-        let fb = &mut self.fb;
+    fn render_room_into_prev(&mut self) {
+        let mut buf = std::mem::take(&mut self.prev_room_fb);
+        if buf.len() != SCREEN_W * SCREEN_H { buf.resize(SCREEN_W * SCREEN_H, 0); }
+        self.render_room_to(&mut buf);
+        self.prev_room_fb = buf;
+    }
+
+    fn render_room_to(&self, fb: &mut [u32]) {
         let sx_off = if self.world.shake > 0 { ((self.world.tick as i32 * 7) % 5) - 2 } else { 0 };
         let sy_off = if self.world.shake > 0 { ((self.world.tick as i32 * 13) % 5) - 2 } else { 0 };
         let room = &self.world.rooms[self.world.cur_room];
 
-        // Warm indigo-slate dungeon backdrop so the orange-robed mage pops instantly!
+        // Backdrop tinted cleanly by room type
         for y in 0..SCREEN_H {
             let t = y as u32;
-            let bg_tint = match room.kind {
-                RoomKind::Boss => (38 + t / 12, 18 + t / 24, 34 + t / 16),
-                RoomKind::Treasure => (26 + t / 16, 26 + t / 18, 48 + t / 12),
-                _ => (20 + t / 18, 22 + t / 18, 42 + t / 10),
+            let (r, g, b) = match room.kind {
+                RoomKind::Boss => (40 + t / 12, 16 + t / 24, 34 + t / 16),
+                RoomKind::Shop => (36 + t / 16, 26 + t / 18, 44 + t / 14),
+                RoomKind::Treasure => (28 + t / 16, 28 + t / 18, 52 + t / 12),
+                _ => (18 + t / 18, 22 + t / 18, 42 + t / 10),
             };
-            let col = (bg_tint.0 << 16) | (bg_tint.1 << 8) | bg_tint.2;
-            fb[y * SCREEN_W..(y + 1) * SCREEN_W].fill(col);
+            fb[y * SCREEN_W..(y + 1) * SCREEN_W].fill((r << 16) | (g << 8) | b);
         }
 
-        // Subtle stone brick wall columns
+        // Subtle stone pillars
         for bx in (0..SCREEN_W as i32).step_by(48) {
-            fill_rect_alpha(fb, bx + sx_off, 32, 6, SCREEN_H as i32 - 48, 0x0C0A14, 90);
+            fill_rect_alpha(fb, bx + sx_off, 32, 6, SCREEN_H as i32 - 48, 0x0A0812, 85);
+        }
+
+        // Cozy Shop rug & Merchant NPC
+        if room.kind == RoomKind::Shop {
+            fill_rect(fb, 92 + sx_off, 15 * TILE - 4 + sy_off, 296, 5, 0x9C2847);
+            fill_rect(fb, 96 + sx_off, 15 * TILE - 3 + sy_off, 288, 2, 0xFFD23F);
+            draw_merchant(fb, 240 + sx_off, 15 * TILE - 4 + sy_off, self.world.tick);
+            draw_text_shadow(fb, 188 + sx_off, 52 + sy_off, "ARCANE BAZAAR", 0xFFD23F, 1);
         }
 
         // Tilemap
@@ -1184,15 +1302,21 @@ impl AmberGame {
                 let y = ty * TILE + sy_off;
                 match t {
                     RoomTile::Solid => {
-                        fill_rect(fb, x, y, TILE, TILE, 0x3A3352);
-                        fill_rect(fb, x + 1, y + 1, TILE - 2, TILE - 2, 0x4E466E);
-                        fill_rect(fb, x + 1, y + 1, TILE - 2, 3, 0x6A618F);
-                        stroke_rect(fb, x, y, TILE, TILE, 0x1E192E);
+                        fill_rect(fb, x, y, TILE, TILE, 0x352E4D);
+                        fill_rect(fb, x + 1, y + 1, TILE - 2, TILE - 2, 0x4A4169);
+                        fill_rect(fb, x + 1, y + 1, TILE - 2, 3, 0x675C8E);
+                        stroke_rect(fb, x, y, TILE, TILE, 0x1B162B);
                     }
                     RoomTile::Platform => {
-                        fill_rect(fb, x, y, TILE, 6, 0x261E36);
-                        fill_rect(fb, x + 1, y + 1, TILE - 2, 3, 0xC98D49);
-                        fill_rect(fb, x + 1, y + 4, TILE - 2, 1, 0x7A4B24);
+                        let is_exit_grate = room.cleared && room.door_d && ty == 15 && (13..=16).contains(&tx);
+                        if is_exit_grate {
+                            fill_rect(fb, x, y, TILE, 6, 0x1E2F3A);
+                            fill_rect(fb, x + 2, y + 1, TILE - 4, 3, 0x7CF3FF);
+                        } else {
+                            fill_rect(fb, x, y, TILE, 6, 0x261E36);
+                            fill_rect(fb, x + 1, y + 1, TILE - 2, 3, 0xC98D49);
+                            fill_rect(fb, x + 1, y + 4, TILE - 2, 1, 0x7A4B24);
+                        }
                     }
                     RoomTile::Spike => {
                         for i in 0..2i32 {
@@ -1208,15 +1332,26 @@ impl AmberGame {
             }
         }
 
-        // Locked door barrier bars
+        // Unmistakable door barriers (locked) or glowing exit chevrons (open!)
         if !room.cleared {
             let bar = if (self.world.tick / 8) % 2 == 0 { 0xFFA233 } else { 0xFFE26A };
-            if room.door_l { fill_rect(fb, sx_off, 12 * TILE + sy_off, 6, 3 * TILE, bar); }
-            if room.door_r { fill_rect(fb, (ROOM_W as i32 - 1) * TILE + 10 + sx_off, 12 * TILE + sy_off, 6, 3 * TILE, bar); }
+            if room.door_l { fill_rect(fb, sx_off, 11 * TILE + sy_off, 6, 4 * TILE, bar); }
+            if room.door_r { fill_rect(fb, (ROOM_W as i32 - 1) * TILE + 10 + sx_off, 11 * TILE + sy_off, 6, 4 * TILE, bar); }
             if room.door_u { fill_rect(fb, 13 * TILE + sx_off, 16 + sy_off, 4 * TILE, 6, bar); }
+            if room.door_d { fill_rect(fb, 13 * TILE + sx_off, 15 * TILE - 4 + sy_off, 4 * TILE, 6, bar); }
+        } else {
+            let pulse = (self.world.tick / 16) % 2 == 0;
+            let arrow_c = if pulse { 0xFFFFFF } else { 0x7CF3FF };
+            let bob = if pulse { 1 } else { 0 };
+            if room.door_l { draw_text_shadow(fb, 6 + sx_off, 12 * TILE + 10 + sy_off, "<", arrow_c, 1); }
+            if room.door_r { draw_text_shadow(fb, SCREEN_W as i32 - 12 + sx_off, 12 * TILE + 10 + sy_off, ">", arrow_c, 1); }
+            if room.door_u { draw_text_shadow(fb, 237 + sx_off, 16 - bob + sy_off, "^", arrow_c, 1); }
+            if room.door_d {
+                draw_text_shadow(fb, 237 + sx_off, 15 * TILE - 12 + bob + sy_off, "v", arrow_c, 1);
+            }
         }
 
-        // Floor exit portal after boss defeat
+        // Boss exit portal
         if room.floor_portal {
             let cx = 240 + sx_off;
             let by = 15 * TILE + sy_off;
@@ -1229,45 +1364,65 @@ impl AmberGame {
             stroke_rect(fb, cx - 12, by - 38, 24, 38, 0xFFE26A);
         }
 
-        // Treasure / Starter Pedestals
+        // Pedestals
         for p in &room.pedestals {
             if !p.taken {
-                draw_pedestal(fb, p.x as i32 + sx_off, p.y as i32 + sy_off, p.item, self.world.tick);
-                if (self.world.px - p.x).abs() < 44.0 {
-                    let name = p.item.name();
-                    draw_text_shadow(fb, p.x as i32 - (name.len() as i32 * 3) + sx_off, p.y as i32 - 48 + sy_off, name, p.item.color(), 1);
+                draw_pedestal(fb, p.x as i32 + sx_off, p.y as i32 + sy_off, p.kind, p.price, self.world.gold, self.world.tick);
+                if (self.world.px - p.x).abs() < 42.0 {
+                    let label = match p.kind {
+                        PedestalKind::Relic(it) => it.name(),
+                        PedestalKind::HeartPotion => "HEART POTION",
+                    };
+                    let lcol = match p.kind {
+                        PedestalKind::Relic(it) => it.color(),
+                        PedestalKind::HeartPotion => 0xFF5A8A,
+                    };
+                    draw_text_shadow(fb, p.x as i32 - (label.len() as i32 * 3) + sx_off, p.y as i32 - 56 + sy_off, label, lcol, 1);
+                    if p.price > 0 {
+                        let hint = if self.world.gold >= p.price { "UP: BUY" } else { "NEED GOLD" };
+                        draw_text_shadow(fb, p.x as i32 - (hint.len() as i32 * 3) + sx_off, p.y as i32 - 66 + sy_off, hint, 0xECFCFF, 1);
+                    }
                 }
             }
         }
 
         // Dash afterimages
-        for &(ax, ay, fr, life) in &self.world.afterimages {
-            fill_rect_alpha(fb, ax as i32 - 6 + sx_off, ay as i32 - 20 + sy_off, 12, 20, if fr { 0xFFA233 } else { 0xFF7B29 }, life as u32 * 18);
+        for &(ax, ay, _fr, life) in &self.world.afterimages {
+            fill_rect_alpha(fb, ax as i32 - 7 + sx_off, ay as i32 - 22 + sy_off, 14, 22, 0xFFB042, life as u32 * 18);
         }
 
-        // Pickups
+        // Pickups (gleaming coins & hearts)
         for pk in &self.world.pickups {
             let x = pk.x as i32 + sx_off;
             let y = pk.y as i32 - 5 + sy_off;
-            fill_rect(fb, x - 4, y - 4, 8, 8, 0x170E1A);
-            fill_rect(fb, x - 3, y - 3, 6, 6, 0xFF5A8A);
-            put_px(fb, x - 2, y - 2, 0xFFFFFF);
+            match pk.kind {
+                PickupKind::Coin => draw_coin_icon(fb, x, y, self.world.tick),
+                PickupKind::Heart => {
+                    fill_rect(fb, x - 4, y - 4, 8, 8, 0x170E1A);
+                    fill_rect(fb, x - 3, y - 3, 6, 6, 0xFF5A8A);
+                    put_px(fb, x - 2, y - 2, 0xFFFFFF);
+                }
+            }
         }
 
-        // Enemies
+        // Enemies (with crisp spawn rings & attack telegraphs!)
         for e in &self.world.enemies {
             if !e.alive { continue; }
             let ex = e.x as i32 + sx_off;
             let ey = e.y as i32 + sy_off;
+            if e.spawn_in > 0 {
+                let r = (e.spawn_in as i32 / 2) + 4;
+                stroke_rect(fb, ex - r, ey - 10 - r, r * 2, r * 2, 0x7CF3FF);
+                continue;
+            }
             let ch = e.chill > 0 || self.world.chrono_slow > 0;
             match e.kind {
-                EnemyKind::HardHat => draw_hardhat(fb, ex, ey, e.shielded, ch, self.world.tick),
-                EnemyKind::Gargoyle => draw_gargoyle(fb, ex, ey, self.world.px >= e.x, ch, e.timer as u8),
+                EnemyKind::HardHat => draw_hardhat(fb, ex, ey, e.shielded, ch, e.telegraph, self.world.tick),
+                EnemyKind::Gargoyle => draw_gargoyle(fb, ex, ey, self.world.px >= e.x, ch, e.telegraph),
                 EnemyKind::FlutterWisp => draw_wisp(fb, ex, ey, ch, self.world.tick),
-                EnemyKind::HopSlime => draw_slime(fb, ex, ey, e.vy, ch),
+                EnemyKind::HopSlime => draw_slime(fb, ex, ey, e.vy, ch, e.telegraph),
                 EnemyKind::IronSentinel => {
-                    draw_iron_sentinel(fb, ex, ey, ch, e.hurt_flash > 0, self.world.tick);
-                    // Classic Mega Man vertical boss HP bar on the right!
+                    draw_iron_sentinel(fb, ex, ey, ch, e.hurt_flash > 0, e.telegraph, self.world.tick);
                     let max_h = 84;
                     let fill_h = ((e.hp.max(0) * max_h) / e.max_hp.max(1)).min(max_h);
                     fill_rect(fb, SCREEN_W as i32 - 22, 68, 10, max_h + 4, 0x101321);
@@ -1277,12 +1432,17 @@ impl AmberGame {
             }
         }
 
-        // Projectiles
+        // High-contrast Projectiles (enemy orbs = bright magenta-red with white core!)
         for pr in &self.world.projectiles {
             let x = pr.x as i32 + sx_off;
             let y = pr.y as i32 + sy_off;
             let sz = pr.size;
-            if pr.sawblade {
+            if !pr.friendly {
+                fill_rect(fb, x - sz / 2 - 1, y - sz / 2 - 1, sz + 2, sz + 2, 0x170E1A);
+                fill_rect(fb, x - sz / 2, y - sz / 2, sz, sz, 0xFF2E6E);
+                let core = if (self.world.tick / 3) % 2 == 0 { 0xFFFFFF } else { 0xFFE26A };
+                fill_rect(fb, x - 1, y - 1, 2, 2, core);
+            } else if pr.sawblade {
                 fill_rect(fb, x - sz / 2 - 1, y - sz / 2 - 1, sz + 2, sz + 2, 0x170E1A);
                 fill_rect(fb, x - sz / 2, y - sz / 2, sz, sz, pr.color);
                 if (self.world.tick & 2) == 0 {
@@ -1299,9 +1459,9 @@ impl AmberGame {
             }
         }
 
-        // Amber Mage!
+        // Amber Mage (iconic orange hooded wizard + staff!)
         if self.world.mode != Mode::Dead {
-            let charge_lv = if self.world.charge_ticks >= 32 { 2 } else if self.world.charge_ticks >= 12 { 1 } else { 0 };
+            let charge_lv = if self.world.charge_ticks >= 30 { 2 } else if self.world.charge_ticks >= 12 { 1 } else { 0 };
             draw_amber_mage(
                 fb,
                 self.world.px as i32 + sx_off,
@@ -1315,13 +1475,12 @@ impl AmberGame {
                 charge_lv,
                 self.world.tick,
             );
-            // Orbiting Bramble Ring shields!
             let n = self.world.stats.shield_orbs;
             let base_ang = self.world.tick as f32 * 0.09;
             for i in 0..n {
                 let ang = base_ang + (i as f32 / n as f32) * std::f32::consts::TAU;
                 let ox = (self.world.px + ang.cos() * 26.0) as i32 + sx_off;
-                let oy = (self.world.py - 11.0 + ang.sin() * 26.0) as i32 + sy_off;
+                let oy = (self.world.py - 12.0 + ang.sin() * 26.0) as i32 + sy_off;
                 fill_rect(fb, ox - 4, oy - 4, 8, 8, 0x170E1A);
                 fill_rect(fb, ox - 3, oy - 3, 6, 6, 0x57E37A);
                 put_px(fb, ox - 1, oy - 1, 0xE8FFE8);
@@ -1332,24 +1491,63 @@ impl AmberGame {
         for pt in &self.world.particles {
             fill_rect(fb, pt.x as i32 + sx_off, pt.y as i32 + sy_off, pt.size, pt.size, pt.color);
         }
+    }
 
-        // Top HUD (HP + Relic strip + Mini-map!)
+    pub fn render(&mut self) {
+        // Render current room cleanly
+        let mut cur_buf = std::mem::take(&mut self.cur_room_fb);
+        if cur_buf.len() != SCREEN_W * SCREEN_H { cur_buf.resize(SCREEN_W * SCREEN_H, 0); }
+        self.render_room_to(&mut cur_buf);
+
+        // Composite smooth directional slide transition!
+        if let Some(ref tr) = self.transition {
+            let p = (tr.frame as f32) / (TRANS_FRAMES as f32);
+            let ease = 1.0 - (1.0 - p) * (1.0 - p);
+            let off_x = (tr.dx as f32 * SCREEN_W as f32 * ease) as i32;
+            let off_y = (tr.dy as f32 * SCREEN_H as f32 * ease) as i32;
+            for y in 0..SCREEN_H as i32 {
+                for x in 0..SCREEN_W as i32 {
+                    let px_old = x + off_x;
+                    let py_old = y + off_y;
+                    let dst = (y as usize) * SCREEN_W + (x as usize);
+                    if (0..SCREEN_W as i32).contains(&px_old) && (0..SCREEN_H as i32).contains(&py_old) {
+                        self.fb[dst] = self.prev_room_fb[(py_old as usize) * SCREEN_W + (px_old as usize)];
+                    } else {
+                        let px_new = (x + off_x - tr.dx * SCREEN_W as i32).clamp(0, SCREEN_W as i32 - 1);
+                        let py_new = (y + off_y - tr.dy * SCREEN_H as i32).clamp(0, SCREEN_H as i32 - 1);
+                        self.fb[dst] = cur_buf[(py_new as usize) * SCREEN_W + (px_new as usize)];
+                    }
+                }
+            }
+        } else {
+            self.fb.copy_from_slice(&cur_buf);
+        }
+        self.cur_room_fb = cur_buf;
+
+        let fb = &mut self.fb;
+
+        // Top HUD (HP + Gold + Floor/Score + Relic strip + Synergy badges + Mini-map!)
         if self.world.mode != Mode::Title {
-            // HP pips
-            fill_rect_alpha(fb, 6, 4, 240, 22, 0x0B0814, 185);
-            stroke_rect(fb, 6, 4, 240, 22, 0xE6641A);
-            for i in 0..self.world.stats.max_hp.min(16) {
-                let col = if i < self.world.hp { 0xFFA233 } else { 0x261B33 };
+            fill_rect_alpha(fb, 6, 4, 294, 22, 0x0B0814, 190);
+            stroke_rect(fb, 6, 4, 294, 22, 0xE86318);
+            for i in 0..self.world.stats.max_hp.min(14) {
+                let col = if i < self.world.hp { 0xFFB042 } else { 0x261B33 };
                 fill_rect(fb, 12 + i * 7, 9, 5, 11, col);
                 if i < self.world.hp { put_px(fb, 13 + i * 7, 10, 0xFFF2A6); }
             }
-            draw_text_shadow(fb, 132, 11, &format!("F{}  {}", self.world.floor, self.world.score), 0xFFE26A, 1);
+            draw_coin_icon(fb, 122, 14, self.world.tick);
+            draw_text_shadow(fb, 130, 11, &format!("{}", self.world.gold), 0xFFD23F, 1);
+            draw_text_shadow(fb, 166, 11, &format!("F{}  {}", self.world.floor, self.world.score), 0xECFCFF, 1);
 
-            // Mini-map top-right (classic Isaac!)
-            let mm_x = SCREEN_W as i32 - 58;
+            if !self.world.synergies.is_empty() {
+                draw_text_shadow(fb, 240, 11, &format!("SYN:{}", self.world.synergies.len()), 0x9EFFE2, 1);
+            }
+
+            // Mini-map top-right (White=You, Red=Boss, Gold=Treasure, Mint=Shop, Cyan=Visited)
+            let mm_x = SCREEN_W as i32 - 60;
             let mm_y = 6;
-            fill_rect_alpha(fb, mm_x - 4, mm_y - 2, 56, 42, 0x0B0814, 185);
-            stroke_rect(fb, mm_x - 4, mm_y - 2, 56, 42, 0x6A618F);
+            fill_rect_alpha(fb, mm_x - 4, mm_y - 2, 58, 42, 0x0B0814, 190);
+            stroke_rect(fb, mm_x - 4, mm_y - 2, 58, 42, 0x6A618F);
             for (ri, r) in self.world.rooms.iter().enumerate() {
                 let rx = mm_x + (r.gx + 3) * 7;
                 let ry = mm_y + (r.gy + 2) * 7;
@@ -1357,6 +1555,8 @@ impl AmberGame {
                     0xFFFFFF
                 } else if r.kind == RoomKind::Boss {
                     0xFF5A5A
+                } else if r.kind == RoomKind::Shop {
+                    0x57E37A
                 } else if r.kind == RoomKind::Treasure {
                     0xFFE26A
                 } else if r.visited {
@@ -1367,23 +1567,20 @@ impl AmberGame {
                 fill_rect(fb, rx, ry, 5, 5, col);
             }
 
-            // Collected Relic icon strip along top center-left below HP bar
-            for (idx, &it) in self.world.items.iter().take(16).enumerate() {
-                draw_item_icon(fb, 8 + idx as i32 * 12, 34, it);
+            for (idx, &it) in self.world.items.iter().take(18).enumerate() {
+                draw_item_icon(fb, 8 + idx as i32 * 12, 32, it);
             }
 
-            // Floating Item / Floor banner
             if let Some((ref t1, ref t2, col, _)) = self.world.banner {
-                fill_rect_alpha(fb, 130, 52, 220, 32, 0x0B0814, 200);
-                stroke_rect(fb, 130, 52, 220, 32, col);
-                draw_text_shadow(fb, 240 - (t1.len() as i32 * 3), 58, t1, col, 1);
-                draw_text_shadow(fb, 240 - (t2.len() as i32 * 3), 70, t2, 0xECFCFF, 1);
+                fill_rect_alpha(fb, 120, 50, 240, 32, 0x0B0814, 210);
+                stroke_rect(fb, 120, 50, 240, 32, col);
+                draw_text_shadow(fb, 240 - (t1.len() as i32 * 3), 56, t1, col, 1);
+                draw_text_shadow(fb, 240 - (t2.len() as i32 * 3), 68, t2, 0xECFCFF, 1);
             }
         }
 
-        // F8 Hitbox & Stats overlay
         if self.show_debug {
-            stroke_rect(fb, self.world.px as i32 - 6, self.world.py as i32 - 20, 12, 20, 0x00FF88);
+            stroke_rect(fb, self.world.px as i32 - 6, self.world.py as i32 - 22, 12, 22, 0x00FF88);
             for e in &self.world.enemies {
                 if !e.alive { continue; }
                 let (ehw, eh) = if e.kind == EnemyKind::IronSentinel { (18, 40) } else { (10, 18) };
@@ -1394,31 +1591,30 @@ impl AmberGame {
                 fb,
                 8,
                 SCREEN_H as i32 - 12,
-                &format!("DMG:{} CD:{} SHOT:+{} BNC:{} PRC:{} ORB:{} REW:{}", s.damage, s.fire_cooldown, s.extra_shots, s.bounces, s.pierce, s.shield_orbs, self.rewind.len()),
+                &format!("DMG:{} CD:{} BNC:{} PRC:{} SYN:{} REW:{}", s.damage, s.fire_cooldown, s.bounces, s.pierce, self.world.synergies.len(), self.rewind.len()),
                 0x88FFCC,
                 1,
             );
         }
 
-        // Title / Dead overlays
         match self.world.mode {
             Mode::Title => {
-                fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x090612, 135);
-                draw_amber_mage(fb, SCREEN_W as i32 / 2, 138, true, true, false, false, true, false, 2, self.world.tick);
-                draw_text_shadow(fb, 114, 42, "AMBER MAGE", 0xFFA233, 4);
-                draw_text_shadow(fb, 128, 78, "ARCANE RELICS  //  MEGA-ROGUELIKE", 0xFFE26A, 1);
+                fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x090612, 138);
+                draw_amber_mage(fb, SCREEN_W as i32 / 2, 146, true, true, false, false, true, false, 2, self.world.tick);
+                draw_text_shadow(fb, 114, 38, "AMBER MAGE", 0xFFB042, 4);
+                draw_text_shadow(fb, 122, 74, "ARCANE RELICS  //  SYNERGY ROGUELIKE", 0xFFE26A, 1);
                 if (self.world.tick / 24) % 2 == 0 {
-                    draw_text_shadow(fb, 136, 174, "PRESS START / ENTER / Z", 0x7CF3FF, 1);
+                    draw_text_shadow(fb, 136, 178, "PRESS START / ENTER / Z", 0x7CF3FF, 1);
                 }
-                draw_text_shadow(fb, 78, 204, "ARROWS/DPAD: MOVE   Z/SPACE: JUMP   X/J: CAST", 0xECFCFF, 1);
-                draw_text_shadow(fb, 86, 220, "SHIFT/R1: DASH   L2/BKSP: REWIND   F8: STATS", 0xFFA233, 1);
-                draw_text_shadow(fb, 132, 236, "M: MUSIC   F6: STEREO   R: NEW RUN", 0x9C94B8, 1);
+                draw_text_shadow(fb, 72, 206, "ARROWS/DPAD: MOVE  Z/SPACE: JUMP  X/J: CAST  UP: BUY", 0xECFCFF, 1);
+                draw_text_shadow(fb, 86, 222, "SHIFT/R1: DASH   L2/BKSP: REWIND   F8: STATS", 0xFFB042, 1);
+                draw_text_shadow(fb, 112, 238, "DOWN ON 'v' GRATE: EXIT DOWN   M: MUSIC   R: NEW", 0x9C94B8, 1);
             }
             Mode::Dead => {
                 fill_rect_alpha(fb, 112, 92, 256, 76, 0x0B0814, 215);
                 stroke_rect(fb, 112, 92, 256, 76, 0xFF5A5A);
                 draw_text_shadow(fb, 148, 106, "FALL OF MAGE", 0xFF7B7B, 2);
-                draw_text_shadow(fb, 136, 130, &format!("FLOOR {}  |  SCORE {}  |  RELICS {}", self.world.floor, self.world.score, self.world.items.len()), 0xFFE26A, 1);
+                draw_text_shadow(fb, 128, 130, &format!("FLOOR {}  |  SCORE {}  |  RELICS {}", self.world.floor, self.world.score, self.world.items.len()), 0xFFE26A, 1);
                 draw_text_shadow(fb, 136, 148, "ENTER/A: NEW RUN  |  L2: REWIND", 0xECFCFF, 1);
             }
             Mode::Playing => {}
