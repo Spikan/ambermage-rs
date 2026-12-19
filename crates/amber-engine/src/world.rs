@@ -197,9 +197,12 @@ fn carve_doors_sz(
             tiles[2 * rw + x] = RoomTile::Air;
             tiles[3 * rw + x] = RoomTile::Air;
         }
-        fill_sz(tiles, rw, rh, u_col.saturating_sub(1), 6, u_col + 4, 6, RoomTile::Platform);
-        fill_sz(tiles, rw, rh, u_col.saturating_sub(3), 10, u_col + 1, 10, RoomTile::Platform);
-        fill_sz(tiles, rw, rh, u_col + 2, 10, u_col + 6, 10, RoomTile::Platform);
+        // Comfortable 3-tile (48px) step spacing so NO upward door can ever softlock a single-jump player!
+        fill_sz(tiles, rw, rh, u_col.saturating_sub(2), 4, u_col + 5, 4, RoomTile::Platform);
+        fill_sz(tiles, rw, rh, u_col.saturating_sub(3), 7, u_col + 6, 7, RoomTile::Platform);
+        fill_sz(tiles, rw, rh, u_col.saturating_sub(2), 10, u_col + 5, 10, RoomTile::Platform);
+        fill_sz(tiles, rw, rh, u_col.saturating_sub(4), 12, u_col + 1, 12, RoomTile::Platform);
+        fill_sz(tiles, rw, rh, u_col + 2, 12, u_col + 7, 12, RoomTile::Platform);
     }
     if door_d {
         for x in d_col..=(d_col + 3).min(rw - 2) {
@@ -323,6 +326,8 @@ pub fn build_world() -> Vec<WorldRoom> {
                 fill_sz(&mut tiles, rw, rh, 18, 10, 24, 10, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 27, 11, 30, 14, RoomTile::Solid);
                 fill_sz(&mut tiles, rw, rh, 25, 10, 32, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 24, 12, 26, 12, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 31, 12, 34, 12, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 38, 11, 45, 11, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 49, 12, 54, 12, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 19, 14, 24, 14, RoomTile::Spike);
@@ -361,13 +366,14 @@ pub fn build_world() -> Vec<WorldRoom> {
 
             // ── 2. SUNKEN CRYPT (West of Hub through Frost Gate!) ──────────
             (-1, 0) => {
-                // Flooded Descent (TALL 30x34 shaft — enter top-right, drop to Cistern!)
+                // Flooded Descent (TALL 30x34 shaft — enter top-right, easy <=3-tile climb both ways!)
                 fill_sz(&mut tiles, rw, rh, 21, 15, 28, 15, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 11, 18, 19, 18, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 4, 21, 11, 21, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 14, 24, 22, 24, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 6, 28, 12, 28, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 18, 28, 24, 28, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 18, 27, 25, 27, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 6, 29, 14, 29, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 19, 30, 26, 30, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 5, 31, 9, 31, RoomTile::Spike);
                 fill_sz(&mut tiles, rw, rh, 20, 31, 24, 31, RoomTile::Spike);
                 spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 128.0, y: 21.0 * 16.0, is_elite: false });
@@ -388,6 +394,8 @@ pub fn build_world() -> Vec<WorldRoom> {
                 fill_sz(&mut tiles, rw, rh, 18, 14, 26, 14, RoomTile::Spike);
                 fill_sz(&mut tiles, rw, rh, 20, 10, 28, 10, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 31, 11, 34, 14, RoomTile::Solid);
+                fill_sz(&mut tiles, rw, rh, 28, 12, 30, 12, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 35, 12, 38, 12, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 32, 9, 40, 9, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 44, 10, 50, 10, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 42, 14, 50, 14, RoomTile::Spike);
@@ -524,14 +532,15 @@ pub fn build_world() -> Vec<WorldRoom> {
 
             // ── 5. SOLAR SPIRE (North past Grand Nave 3-Seal Gate!) ────────
             (0, -2) => {
-                // Spire Ascent (TALL 30x34 cathedral climb + final Save Shrine!)
+                // Spire Ascent (TALL 30x34 cathedral climb + final Save Shrine — easy 3-tile climb steps!)
                 shrine = Some((240.0, 32.0 * 16.0));
-                fill_sz(&mut tiles, rw, rh, 4, 28, 10, 28, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 19, 25, 25, 25, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 7, 21, 14, 21, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 17, 18, 25, 18, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 5, 14, 12, 14, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 11, 10, 18, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 4, 29, 11, 29, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 18, 26, 25, 26, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 7, 23, 14, 23, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 17, 20, 25, 20, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 6, 17, 13, 17, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 16, 14, 23, 14, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 11, 12, 18, 12, RoomTile::Platform);
                 torches = vec![(76, 440), (404, 440), (76, 260), (404, 260), (76, 120), (404, 120)];
                 urns.clear();
             }
