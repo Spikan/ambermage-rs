@@ -22,6 +22,7 @@ pub enum Sfx {
     Death,
     BossWin,
     ActiveSpell,
+    Land,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -94,6 +95,7 @@ impl ChiptuneEngine {
             Sfx::Death => 44,
             Sfx::BossWin => 56,
             Sfx::ActiveSpell => 26,
+            Sfx::Land => 5,
         };
         if let Some(cur) = self.active_sfx {
             if matches!(
@@ -374,6 +376,9 @@ impl ChiptuneEngine {
                 Self::set_pulse(&mut self.sfx_apu, 0x4004, 2, 9, hz * 1.25);
                 Self::set_tri(&mut self.sfx_apu, hz * 0.5);
                 Self::set_noise(&mut self.sfx_apu, (11.0 * (1.0 - t * 0.6)) as u8, 4, false);
+            }
+            Sfx::Land => {
+                Self::set_noise(&mut self.sfx_apu, (5.0 * (1.0 - t)) as u8, 12, false);
             }
             Sfx::Hit => {
                 Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, 10, 520.0 - t * 240.0);

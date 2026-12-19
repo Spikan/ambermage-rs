@@ -1,4 +1,5 @@
 pub mod apu;
+pub mod art;
 pub mod audio;
 pub mod font;
 pub mod game;

@@ -4,6 +4,7 @@
 
 use std::collections::VecDeque;
 
+use crate::art::{draw_biome_backdrop, draw_room_tiles, draw_vignette};
 use crate::audio::{ChiptuneEngine, Sfx};
 use crate::font::{
     draw_text, draw_text_shadow, fill_rect, fill_rect_alpha, put_px, stroke_rect, SCREEN_H,
@@ -288,6 +289,8 @@ pub struct WorldState {
     pub dmg_pops: Vec<DamagePop>,
     pub arcs: Vec<LightningArc>,
     pub afterimages: Vec<(f32, f32, bool, u8)>,
+    pub shockwaves: Vec<(f32, f32, u8, u32)>,
+    pub muzzle_flash: u8,
     pub banner: Option<(String, String, u32, u16)>,
     pub room_toast: u16,
     pub boss_intro: u8,
@@ -497,6 +500,8 @@ impl AmberGame {
             dmg_pops: Vec::new(),
             arcs: Vec::new(),
             afterimages: Vec::new(),
+            shockwaves: Vec::new(),
+            muzzle_flash: 0,
             banner: None,
             room_toast: 0,
             boss_intro: 0,
@@ -537,6 +542,7 @@ impl AmberGame {
         self.world.projectiles.clear();
         self.world.pickups.clear();
         self.world.afterimages.clear();
+        self.world.shockwaves.clear();
         self.world.enemies.clear();
         self.world.dmg_pops.clear();
         self.world.arcs.clear();
@@ -928,6 +934,7 @@ impl AmberGame {
 
         if self.world.hurt_timer > 0 { self.world.hurt_timer -= 1; }
         if self.world.cast_anim > 0 { self.world.cast_anim -= 1; }
+        if self.world.muzzle_flash > 0 { self.world.muzzle_flash -= 1; }
         if self.world.fire_cd > 0 { self.world.fire_cd -= 1; }
         if self.world.dash_cd > 0 { self.world.dash_cd -= 1; }
         if self.world.on_ground {
@@ -944,6 +951,8 @@ impl AmberGame {
             self.world.dash_timer = 9;
             self.world.dash_cd = self.world.stats.dash_cd;
             self.world.vy = 0.0;
+            self.world.shockwaves.push((self.world.px, self.world.py - 12.0, 10, 0xFFE26A));
+            self.spawn_dust(self.world.px, self.world.py, if self.world.facing_right { -1.0 } else { 1.0 }, 5);
             self.audio.trigger(Sfx::Dash);
         }
 
@@ -957,9 +966,15 @@ impl AmberGame {
         } else if right_now && !left_now {
             self.world.facing_right = true;
             self.world.vx = self.world.stats.move_speed;
+            if self.world.on_ground && self.world.tick % 9 == 0 {
+                self.spawn_dust(self.world.px - 4.0, self.world.py, -1.0, 1);
+            }
         } else if left_now && !right_now {
             self.world.facing_right = false;
             self.world.vx = -self.world.stats.move_speed;
+            if self.world.on_ground && self.world.tick % 9 == 0 {
+                self.spawn_dust(self.world.px + 4.0, self.world.py, 1.0, 1);
+            }
         } else {
             self.world.vx = 0.0;
         }
@@ -1007,12 +1022,19 @@ impl AmberGame {
 
         let hw = 6.0;
         let h = 22.0;
+        let was_on_ground = self.world.on_ground;
+        let fall_vel = self.world.vy;
         self.world.px += self.world.vx;
         self.resolve_x(hw, h);
         let prev_y = self.world.py;
         self.world.py += self.world.vy;
         self.world.on_ground = false;
         self.resolve_y(hw, h, prev_y, down_now);
+        // Crisp landing dust puffs & soft muffled stone thud!
+        if !was_on_ground && self.world.on_ground && fall_vel > 2.2 {
+            self.spawn_dust(self.world.px, self.world.py, 0.0, 5);
+            self.audio.trigger(Sfx::Land);
+        }
 
         // Normal rooms ALWAYS stay open so you can dash past or retreat! Only Boss arenas & elemental gates lock!
         if !self.room_boss_locked() && self.world.room_grace == 0 {
@@ -1087,6 +1109,7 @@ impl AmberGame {
             if d.life > 1 { d.life -= 1; true } else { false }
         });
         self.world.afterimages.retain_mut(|a| if a.3 > 1 { a.3 -= 1; true } else { false });
+        self.world.shockwaves.retain_mut(|s| if s.2 > 1 { s.2 -= 1; true } else { false });
 
         // Room clear / Boss Seal reward!
         let cur = self.world.cur_room;
@@ -1131,6 +1154,7 @@ impl AmberGame {
         let s = self.world.stats.clone();
         self.world.fire_cd = if charged { 10 } else { s.fire_cooldown.max(8) };
         self.world.cast_anim = 7;
+        self.world.muzzle_flash = if charged { 4 } else { 2 };
 
         let mut ax: f32 = if right { 1.0 } else if left { -1.0 } else if self.world.facing_right { 1.0 } else { -1.0 };
         let mut ay: f32 = 0.0;
@@ -1759,6 +1783,11 @@ impl AmberGame {
             e.hp -= eff_dmg;
             e.hurt_flash = 5;
             if frost { e.chill = 100; }
+            // Crisp recoil knockback on regular enemies so hits feel physical!
+            if !is_boss {
+                let kdir = if e.x >= self.world.px { 1.0 } else { -1.0 };
+                e.x = (e.x + kdir * 3.5).clamp(28.0, SCREEN_W as f32 - 28.0);
+            }
             pop_pos = Some((e.x, e.y - if is_boss { 36.0 } else { 22.0 }));
             chain_src = Some((e.x, e.y - 10.0));
             if e.hp <= 0 {
@@ -1767,6 +1796,7 @@ impl AmberGame {
             }
         }
         if let Some((px, py)) = pop_pos {
+            self.spawn_burst(px, py + 12.0, if frost { 0x9DEFFF } else { 0xFFF2A6 }, 4);
             self.world.dmg_pops.push(DamagePop {
                 x: px, y: py, text: format!("{shown_dmg}"),
                 color: if frost { 0x7CF3FF } else if shown_dmg >= 3 { 0xFFD23F } else { 0xFFB042 },
@@ -1795,6 +1825,7 @@ impl AmberGame {
         if let Some((ex, ey, is_boss)) = killed {
             self.world.shake = if is_boss { 10 } else { 3 };
             self.world.hitstop = if is_boss { 6 } else { 2 };
+            self.world.shockwaves.push((ex, ey, if is_boss { 18 } else { 10 }, if is_boss { 0xFFF2A6 } else { 0xFFB042 }));
             self.audio.trigger(Sfx::Kill);
             self.spawn_burst(ex, ey, 0xFFB042, if is_boss { 28 } else { 12 });
             if !is_boss {
@@ -1861,6 +1892,26 @@ impl AmberGame {
         } else {
             self.audio.trigger(Sfx::Hurt);
             self.spawn_burst(self.world.px, self.world.py - 12.0, 0xFF7B7B, 8);
+        }
+    }
+
+    fn spawn_dust(&mut self, x: f32, y: f32, dir: f32, count: usize) {
+        for i in 0..count {
+            let spread = if dir == 0.0 {
+                if i % 2 == 0 { -1.0 } else { 1.0 }
+            } else {
+                dir
+            };
+            let spd = 0.55 + (i as f32 * 0.28);
+            self.world.particles.push(Particle {
+                x: x + spread * 2.0,
+                y: y - 1.5,
+                vx: spread * spd,
+                vy: -0.6 - (i as f32 % 3.0) * 0.25,
+                color: if i % 2 == 0 { 0xD4C8E8 } else { 0x8F82A8 },
+                life: 10 + (i as u16 * 2),
+                size: if i % 2 == 0 { 3 } else { 2 },
+            });
         }
     }
 
@@ -1940,29 +1991,14 @@ impl AmberGame {
         let room = &self.world.rooms[self.world.cur_room];
         let b_info = floor_biome(room.biome);
 
-        // Biome atmosphere gradient
-        for y in 0..SCREEN_H {
-            let t = y as u32;
-            let (r, g, b) = match (room.kind, b_info.id) {
-                (RoomKind::Boss, 4) => (38 + t / 12, 26 + t / 16, 48 + t / 12),
-                (RoomKind::Boss, _) => (42 + t / 12, 16 + t / 24, 32 + t / 16),
-                (_, 0) => (18 + t / 18, 22 + t / 18, 42 + t / 10),
-                (_, 1) => (10 + t / 24, 32 + t / 12, 42 + t / 10),
-                (_, 2) => (32 + t / 14, 24 + t / 18, 16 + t / 22),
-                (_, 3) => (42 + t / 11, 18 + t / 22, 18 + t / 22),
-                _ => (24 + t / 14, 20 + t / 18, 44 + t / 12),
-            };
-            fb[y * SCREEN_W..(y + 1) * SCREEN_W].fill((r << 16) | (g << 8) | b);
-        }
+        // 1. Rich parallax biome backdrop (stained glass / aqueducts / gears / lava / astrolabe!)
+        draw_biome_backdrop(fb, b_info, room.kind, self.world.tick, self.world.px, sx_off, sy_off);
 
-        // Pillars & ambient motes
-        for bx in (0..SCREEN_W as i32).step_by(48) {
-            fill_rect_alpha(fb, bx + sx_off, 32, 6, SCREEN_H as i32 - 48, b_info.pillar_color, 90);
-        }
-        // Flickering wall torches giving rooms warmth and depth!
+        // 2. Flickering wall torches with warm radial glow halos
         for &(tx, ty) in &room.torches {
             let flick = ((self.world.tick / 4 + tx as u32) % 3) as i32;
-            fill_rect_alpha(fb, tx - 14 + sx_off, ty - 16 + sy_off, 28, 28, b_info.mote_color, 36 + flick as u32 * 8);
+            fill_rect_alpha(fb, tx - 24 + sx_off, ty - 26 + sy_off, 48, 48, b_info.mote_color, 18 + flick as u32 * 4);
+            fill_rect_alpha(fb, tx - 14 + sx_off, ty - 16 + sy_off, 28, 28, b_info.mote_color, 38 + flick as u32 * 8);
             fill_rect(fb, tx - 2 + sx_off, ty + sy_off, 4, 10, 0x4A3022);
             fill_rect(fb, tx - 3 + sx_off, ty - 6 - flick + sy_off, 6, 7 + flick, b_info.mote_color);
             fill_rect(fb, tx - 1 + sx_off, ty - 3 + sy_off, 2, 4, 0xFFF7B8);
@@ -1974,43 +2010,9 @@ impl AmberGame {
             fill_rect_alpha(fb, mx + drift, my, 2, 2, b_info.mote_color, 95);
         }
 
-        // Tilemap
-        for ty in 0..ROOM_H as i32 {
-            for tx in 0..ROOM_W as i32 {
-                let t = room.tiles[ty as usize * ROOM_W + tx as usize];
-                let x = tx * TILE + sx_off;
-                let y = ty * TILE + sy_off;
-                match t {
-                    RoomTile::Solid => {
-                        fill_rect(fb, x, y, TILE, TILE, b_info.stone_dark);
-                        fill_rect(fb, x + 1, y + 1, TILE - 2, TILE - 2, b_info.stone_mid);
-                        fill_rect(fb, x + 1, y + 1, TILE - 2, 3, b_info.stone_hi);
-                        stroke_rect(fb, x, y, TILE, TILE, b_info.stone_edge);
-                    }
-                    RoomTile::Platform => {
-                        let is_exit_grate = !self.room_boss_locked() && room.door_d && ty == 15 && (13..=16).contains(&tx) && self.side_locked_gate(DoorSide::Down).is_none();
-                        if is_exit_grate {
-                            fill_rect(fb, x, y, TILE, 6, 0x1E2F3A);
-                            fill_rect(fb, x + 2, y + 1, TILE - 4, 3, 0x7CF3FF);
-                        } else {
-                            fill_rect(fb, x, y, TILE, 6, b_info.stone_edge);
-                            fill_rect(fb, x + 1, y + 1, TILE - 2, 3, b_info.plat_top);
-                            fill_rect(fb, x + 1, y + 4, TILE - 2, 1, b_info.plat_bot);
-                        }
-                    }
-                    RoomTile::Spike => {
-                        for i in 0..2i32 {
-                            let bx = x + i * 8;
-                            for r in 0..8i32 {
-                                fill_rect(fb, bx + (7 - r) / 2, y + 8 + r, r + 1, 1, 0xFF5A5A);
-                            }
-                            put_px(fb, bx + 4, y + 8, 0xFFF2A6);
-                        }
-                    }
-                    RoomTile::Air => {}
-                }
-            }
-        }
+        // 3. Neighbor-aware textured masonry tiles, moss/vines, corbelled ledges & gleaming spikes!
+        let down_open = !self.room_boss_locked() && self.side_locked_gate(DoorSide::Down).is_none();
+        draw_room_tiles(fb, room, b_info, sx_off, sy_off, down_open, self.world.tick);
 
         // Doors + Locked Ability Gates! (Normal rooms stay open even with enemies alive!)
         let boss_lock = self.room_boss_locked();
@@ -2184,6 +2186,25 @@ impl AmberGame {
         for pt in &self.world.particles {
             fill_rect(fb, pt.x as i32 + sx_off, pt.y as i32 + sy_off, pt.size, pt.size, pt.color);
         }
+
+        // Expanding shockwave rings on dash & enemy kills!
+        for &(swx, swy, life, col) in &self.world.shockwaves {
+            let r = (22 - life as i32).max(4) + 2;
+            stroke_rect(fb, swx as i32 - r + sx_off, swy as i32 - r + sy_off, r * 2, r * 2, col);
+        }
+
+        // Staff muzzle flare on cast!
+        if self.world.muzzle_flash > 0 && self.world.mode != Mode::Dead {
+            let dir = if self.world.facing_right { 1 } else { -1 };
+            let mx = self.world.px as i32 + dir * 13 + sx_off;
+            let my = self.world.py as i32 - 14 + sy_off;
+            let sz = 4 + self.world.muzzle_flash as i32 * 2;
+            fill_rect_alpha(fb, mx - sz / 2, my - sz / 2, sz, sz, 0xFFF2A6, 175);
+            fill_rect(fb, mx - 2, my - 2, 4, 4, 0xFFFFFF);
+        }
+
+        // Soft edge vignette framing the room like a lit lantern diorama!
+        draw_vignette(fb);
     }
 
     fn draw_boss_bar(&self, fb: &mut [u32], hp: i32, max_hp: i32, rim: u32, fill: u32) {
