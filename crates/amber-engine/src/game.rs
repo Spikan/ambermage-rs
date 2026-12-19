@@ -324,6 +324,7 @@ pub struct AmberGame {
     pub audio: ChiptuneEngine,
     pub meta: MetaSave,
     pub meta_dirty: bool,
+    pub should_quit: bool,
     pub show_debug: bool,
     pub fb: Vec<u32>,
     rewind: VecDeque<WorldState>,
@@ -339,6 +340,7 @@ impl AmberGame {
             audio: ChiptuneEngine::new(sample_rate),
             meta: MetaSave::default(),
             meta_dirty: false,
+            should_quit: false,
             show_debug: false,
             fb: vec![0; SCREEN_W * SCREEN_H],
             rewind: VecDeque::with_capacity(REWIND_CAP),
@@ -606,27 +608,27 @@ impl AmberGame {
             room.cleared = false;
         }
 
-        // Deliberate Metroidvania progression curve: venturing deep without upgrades hurts!
+        // Deliberate Metroidvania resistance: tougher enemies, steeper biome jumps, meatier bosses!
         let biome_scale: f32 = match cur_biome {
             1 => 1.0,
-            2 => 1.48,
-            3 => 1.98,
-            4 => 2.55,
-            _ => 3.25,
+            2 => 1.65,
+            3 => 2.25,
+            4 => 2.95,
+            _ => 3.85,
         };
 
         if !room.cleared {
             for (ei, sp) in room.spawns.iter().enumerate() {
                 let (base_hp, is_boss) = match sp.kind {
-                    EnemyKind::HardHat => (6.0, false),
-                    EnemyKind::Gargoyle => (7.0, false),
-                    EnemyKind::FlutterWisp => (5.0, false),
-                    EnemyKind::HopSlime => (6.0, false),
-                    EnemyKind::IronSentinel => (58.0, true),
-                    EnemyKind::PyroArchon => (64.0, true),
-                    EnemyKind::SolarSovereign => (96.0, true),
+                    EnemyKind::HardHat => (9.0, false),
+                    EnemyKind::Gargoyle => (10.0, false),
+                    EnemyKind::FlutterWisp => (7.0, false),
+                    EnemyKind::HopSlime => (8.0, false),
+                    EnemyKind::IronSentinel => (82.0, true),
+                    EnemyKind::PyroArchon => (92.0, true),
+                    EnemyKind::SolarSovereign => (145.0, true),
                 };
-                let elite_mult = if sp.is_elite { 1.65 } else { 1.0 };
+                let elite_mult = if sp.is_elite { 1.75 } else { 1.0 };
                 let hp = (base_hp * if is_boss { biome_scale * 0.85 } else { biome_scale } * elite_mult)
                     .round()
                     .max(4.0) as i32;
@@ -809,7 +811,7 @@ impl AmberGame {
                     }
                     return self.audio.step_frame_stereo_floor(false, false, biome);
                 }
-                let item_count = if self.meta.has_save { 3u8 } else { 2u8 };
+                let item_count = if self.meta.has_save { 4u8 } else { 3u8 };
                 if self.world.title_cursor >= item_count {
                     self.world.title_cursor = 0;
                 }
@@ -837,9 +839,13 @@ impl AmberGame {
                             self.sync_save();
                             self.audio.trigger(Sfx::Pickup);
                         }
-                        _ => {
+                        2 => {
                             self.world.show_controls = true;
                             self.audio.trigger(Sfx::Pickup);
+                        }
+                        _ => {
+                            self.should_quit = true;
+                            self.audio.trigger(Sfx::Deflect);
                         }
                     }
                 }
@@ -1486,11 +1492,11 @@ impl AmberGame {
         let floor_y = (r_ref.h as i32 - 2) as f32 * 16.0;
         let cam_mid_x = self.world.cam_x + SCREEN_W as f32 * 0.5;
         let cam_mid_y = self.world.cam_y + SCREEN_H as f32 * 0.5;
-        let b_spd_base = (1.85 + (biome as f32 - 1.0) * 0.30).min(3.5);
+        let b_spd_base = (2.25 + (biome as f32 - 1.0) * 0.34).min(4.1);
         let px = self.world.px;
         let py = self.world.py;
         let mut shots = Vec::new();
-        let mut hurt = false;
+        let mut hurt_dmg = 0;
 
         for e in &mut self.world.enemies {
             if !e.alive { continue; }
@@ -1687,11 +1693,16 @@ impl AmberGame {
                 && (px - e.x).abs() < hw + ehw - 2.0
                 && ((py - h * 0.5) - ey_mid).abs() < h * 0.5 + eh * 0.5 - 2.0
             {
-                hurt = true;
+                let heavy = e.is_elite
+                    || matches!(
+                        e.kind,
+                        EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign
+                    );
+                hurt_dmg = hurt_dmg.max(if heavy { 2 } else { 1 });
             }
         }
         self.world.projectiles.extend(shots);
-        if hurt { self.hurt_player(); }
+        if hurt_dmg > 0 { self.hurt_player_dmg(hurt_dmg); }
     }
 
     fn try_unlock_gate_hit(&mut self, pr: &Projectile, tx: i32, ty: i32) -> bool {
@@ -1968,17 +1979,21 @@ impl AmberGame {
     }
 
     fn hurt_player(&mut self) {
+        self.hurt_player_dmg(1);
+    }
+
+    fn hurt_player_dmg(&mut self, dmg: i32) {
         if self.world.hurt_timer > 0 || self.world.mode != Mode::Playing { return; }
-        self.world.hurt_timer = 56;
+        self.world.hurt_timer = 34;
         self.world.vy = -3.8;
-        self.world.shake = 5;
+        self.world.shake = 5 + dmg.min(2) as u8;
         if self.world.soul_hp > 0 {
             self.world.soul_hp -= 1;
             self.audio.trigger(Sfx::Deflect);
             self.spawn_burst(self.world.px, self.world.py - 12.0, 0x5CEBFF, 10);
             return;
         }
-        self.world.hp -= 1;
+        self.world.hp -= dmg;
         if self.world.hp <= 0 {
             self.world.hp = 0;
             self.world.deaths = self.world.deaths.saturating_add(1);
@@ -2757,11 +2772,11 @@ impl AmberGame {
         fill_rect(fb, 132, 56, 216, 2, 0xFFD23F);
         draw_text_shadow(fb, 166, 63, "CITADEL OF THE SEALS", 0xFFF2C2, 1);
 
-        // 9. Selectable Menu Card
+        // 9. Selectable Menu Card (includes EXIT!)
         let labels: &[&str] = if self.meta.has_save {
-            &["CONTINUE", "NEW GAME", "CONTROLS"]
+            &["CONTINUE", "NEW GAME", "CONTROLS", "EXIT"]
         } else {
-            &["NEW GAME", "CONTROLS"]
+            &["NEW GAME", "CONTROLS", "EXIT"]
         };
         let box_h = labels.len() as i32 * 16 + 18;
         fill_rect_alpha(fb, 164, 108, 152, box_h, 0x0B0814, 208);

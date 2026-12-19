@@ -111,6 +111,22 @@ pub extern "C" fn step(
 }
 
 #[no_mangle]
+pub extern "C" fn should_quit() -> u32 {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            if st.game.should_quit {
+                st.game.should_quit = false;
+                1
+            } else {
+                0
+            }
+        } else {
+            0
+        }
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn meta_dirty() -> u32 {
     STATE.with(|s| {
         if let Some(ref mut st) = *s.borrow_mut() {

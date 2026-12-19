@@ -318,16 +318,20 @@ pub fn build_world() -> Vec<WorldRoom> {
                 spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 240.0, y: 240.0, is_elite: true });
             }
             (1, 0) => {
-                // East Cloister (WIDE 60x17 opening gauntlet toward Boss 1!)
+                // East Cloister (WIDE 60x17 opening gauntlet): chokepoint wall, spikes & active guards!
                 fill_sz(&mut tiles, rw, rh, 8, 12, 13, 12, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 18, 10, 24, 10, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 28, 12, 34, 12, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 39, 10, 45, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 27, 11, 30, 14, RoomTile::Solid);
+                fill_sz(&mut tiles, rw, rh, 25, 10, 32, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 38, 11, 45, 11, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 49, 12, 54, 12, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 20, 14, 23, 14, RoomTile::Spike);
-                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 220.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 480.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 700.0, y: 10.0 * 16.0, is_elite: false });
+                fill_sz(&mut tiles, rw, rh, 19, 14, 24, 14, RoomTile::Spike);
+                fill_sz(&mut tiles, rw, rh, 37, 14, 42, 14, RoomTile::Spike);
+                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 200.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 340.0, y: 10.0 * 16.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 480.0, y: 88.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 680.0, y: 11.0 * 16.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 840.0, y: 240.0, is_elite: false });
                 torches = vec![(140, 148), (340, 136), (560, 136), (820, 148)];
             }
             (2, 0) => {
@@ -379,16 +383,19 @@ pub fn build_world() -> Vec<WorldRoom> {
                 torches = vec![(88, 128), (392, 128)];
             }
             (-2, 1) => {
-                // Aqueduct Hall (WIDE 60x17 Crypt gauntlet!)
+                // Aqueduct Hall (WIDE 60x17 Crypt gauntlet with spikes & snipers guarding chokepoints!)
                 fill_sz(&mut tiles, rw, rh, 8, 11, 14, 11, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 19, 14, 24, 14, RoomTile::Spike);
-                fill_sz(&mut tiles, rw, rh, 21, 10, 28, 10, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 33, 12, 39, 12, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 18, 14, 26, 14, RoomTile::Spike);
+                fill_sz(&mut tiles, rw, rh, 20, 10, 28, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 31, 11, 34, 14, RoomTile::Solid);
+                fill_sz(&mut tiles, rw, rh, 32, 9, 40, 9, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 44, 10, 50, 10, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 43, 14, 48, 14, RoomTile::Spike);
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 240.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 440.0, y: 84.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 740.0, y: 10.0 * 16.0, is_elite: false });
+                fill_sz(&mut tiles, rw, rh, 42, 14, 50, 14, RoomTile::Spike);
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 210.0, y: 240.0, is_elite: true });
+                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 390.0, y: 80.0, is_elite: true });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 560.0, y: 9.0 * 16.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 760.0, y: 10.0 * 16.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 840.0, y: 240.0, is_elite: true });
                 torches = vec![(140, 140), (380, 130), (620, 130), (820, 140)];
             }
             (-3, 1) => {

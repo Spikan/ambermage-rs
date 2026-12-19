@@ -192,7 +192,7 @@ fn main() {
     let mut next_frame = Instant::now();
     let mut muted = false;
 
-    while win.is_open() && !win.is_key_down(Key::Escape) {
+    while win.is_open() && !win.is_key_down(Key::Escape) && !game.should_quit {
         if win.is_key_pressed(Key::M, KeyRepeat::No) {
             game.audio.music_enabled = !game.audio.music_enabled;
         }

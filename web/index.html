@@ -451,6 +451,12 @@
           const { mask, dash, spell, rew } = readInputs();
           ex.step(mask, dash ? 1 : 0, spell ? 1 : 0, rew ? 1 : 0, musicEnabled ? 1 : 0, showDebug ? 1 : 0, stereoWarm ? 1 : 0);
           persistMetaIfDirty();
+          if (ex.should_quit && ex.should_quit()) {
+            try { window.close(); } catch {}
+            loading.style.display = 'flex';
+            loading.innerHTML = '<div style="font-size:20px;letter-spacing:2px;color:#ffb042">AMBER MAGE</div><div style="font-size:12px;color:#7cf3ff">Progress saved — safe to close this tab.</div><button class="pill" style="margin-top:8px" onclick="location.reload()">Play Again</button>';
+            return;
+          }
           const aLen = ex.audio_len();
           if (aLen > 0) {
             const memF32 = new Float32Array(ex.memory.buffer);

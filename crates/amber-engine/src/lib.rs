@@ -228,5 +228,15 @@ mod tests {
         let mut g2 = AmberGame::new(48_000, 0);
         g2.load_meta(&enc);
         assert_ne!(g2.meta.biomes_discovered & (1 << 1), 0);
+
+        // Title Screen EXIT option sets should_quit = true!
+        let mut g3 = AmberGame::new(48_000, 0);
+        assert!(!g3.should_quit);
+        let _ = g3.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false);
+        let _ = g3.step_frame(InputState::default(), false, false);
+        let _ = g3.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false);
+        let _ = g3.step_frame(InputState::default(), false, false);
+        let _ = g3.step_frame(InputState { p1: btn::START, p2: 0 }, false, false);
+        assert!(g3.should_quit, "Selecting EXIT on Title Screen must set should_quit!");
     }
 }
