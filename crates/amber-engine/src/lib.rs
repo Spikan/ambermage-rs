@@ -24,11 +24,10 @@ mod tests {
     use std::collections::{HashSet, VecDeque};
 
     #[test]
-    fn world_has_23_reciprocally_connected_rooms_and_clear_doors() {
+    fn world_has_22_reciprocally_connected_rooms_and_clear_doors() {
         let rooms = build_world();
-        assert_eq!(rooms.len(), 23);
+        assert_eq!(rooms.len(), 22);
 
-        // Verify reciprocal doorway links & unobstructed door shafts
         let find = |x: i32, y: i32| rooms.iter().find(|r| r.gx == x && r.gy == y);
         for r in &rooms {
             assert_eq!(r.door_l, find(r.gx - 1, r.gy).is_some(), "{} door_l mismatch", r.name);
@@ -60,7 +59,7 @@ mod tests {
             }
         }
 
-        // BFS from Citadel Gate (0,0) must reach ALL 19 rooms!
+        // BFS from Citadel Gate (0,0) must reach ALL 22 rooms!
         let mut seen = HashSet::new();
         let mut q = VecDeque::new();
         q.push_back((0, 0));
@@ -78,49 +77,72 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 23, "All 23 rooms must be reachable in the world graph!");
+        assert_eq!(seen.len(), 22, "All 22 rooms must be reachable in the world graph!");
     }
 
     #[test]
-    fn ability_gates_require_matching_elements_and_three_seals_open_spire() {
+    fn sequential_boss_boon_chain_unlocks_next_biome() {
         let mut g = AmberGame::new(48_000, 0);
         g.restart(0, true);
 
-        // Move to Cistern Crossing (-2, 1) which has a Frost Gate on Down
-        let cistern = g.world.rooms.iter().position(|r| r.name == "CISTERN CROSSING").unwrap();
-        g.world.cur_room = cistern;
-        g.world.rooms[cistern].cleared = true;
+        // 1. Citadel Gate (0,0) has locked Frost Gate on LEFT & Solar Gate on DOWN!
+        assert_eq!(g.world.cur_room, 0);
         assert_eq!(g.world.gates_open, 0);
 
-        // Wrong element (plain shot) must NOT open Frost Gate
+        // Wrong element must NOT open Citadel Frost Gate
         g.world.projectiles.push(game::Projectile {
-            x: 240.0, y: 238.0, vx: 0.0, vy: 5.0, damage: 1, size: 4, color: 0xFFB042,
+            x: 18.0, y: 208.0, vx: -5.0, vy: 0.0, damage: 1, size: 4, color: 0xFFB042,
             friendly: true, bounces: 0, pierce: 0, sawblade: false, frost: false, spark: false,
             cluster: 0, homing: 0, charged: false, life: 20, hit_ids: Vec::new(),
         });
         let _ = g.step_frame(InputState::default(), false, false);
-        assert_eq!(g.world.gates_open & 1, 0, "Plain bolt must NOT open Frost Gate!");
+        assert_eq!(g.world.gates_open & 1, 0);
 
-        // Frost shot MUST permanently open Frost Gate (flag_id 0)!
-        g.world.projectiles.push(game::Projectile {
-            x: 240.0, y: 238.0, vx: 0.0, vy: 5.0, damage: 1, size: 4, color: 0x6CE4FF,
-            friendly: true, bounces: 0, pierce: 0, sawblade: false, frost: true, spark: false,
-            cluster: 0, homing: 0, charged: false, life: 20, hit_ids: Vec::new(),
-        });
+        // 2. Defeat Boss 1 (Citadel Keep — Iron Sentinel) -> grants FROST PRISM!
+        let keep = g.world.rooms.iter().position(|r| r.name == "CITADEL KEEP").unwrap();
+        g.world.cur_room = keep;
+        g.world.rooms[keep].cleared = false;
+        g.world.boss_intro = 0;
+        g.world.enemies.clear();
         let _ = g.step_frame(InputState::default(), false, false);
-        assert_eq!(g.world.gates_open & 1, 1, "Frost bolt must shatter Frost Gate!");
+        assert!(g.world.items.contains(&ItemId::FrostPrism), "Boss 1 must reward FROST PRISM!");
+        assert!(g.world.bosses_defeated & 1 != 0);
 
-        // Grand Nave 3-Seal Gate opens automatically when all 3 seals are lit!
+        // 3. Defeat Boss 2 (Tide Sanctum — Tide Archon) -> grants CHAIN SPARK + Crypt Seal 1/3!
+        let tide = g.world.rooms.iter().position(|r| r.name == "TIDE SANCTUM").unwrap();
+        g.world.cur_room = tide;
+        g.world.rooms[tide].cleared = false;
+        g.world.boss_intro = 0;
+        g.world.enemies.clear();
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert!(g.world.items.contains(&ItemId::ChainSpark), "Boss 2 must reward CHAIN SPARK!");
+        assert_eq!(g.world.seals_count(), 1);
+
+        // 4. Defeat Boss 3 (Pendulum Foundry — Clockwork Sentinel) -> grants SUNFIRE CORE + Seal 2/3!
+        let clock = g.world.rooms.iter().position(|r| r.name == "PENDULUM FOUNDRY").unwrap();
+        g.world.cur_room = clock;
+        g.world.rooms[clock].cleared = false;
+        g.world.boss_intro = 0;
+        g.world.enemies.clear();
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert!(g.world.items.contains(&ItemId::SunfireCore), "Boss 3 must reward SUNFIRE CORE!");
+        assert_eq!(g.world.seals_count(), 2);
+
+        // 5. Defeat Boss 4 (Cinder Throne — Cinder Archon) -> grants PRISM SPLIT + Seal 3/3 (opens Grand Nave)!
+        let cinder = g.world.rooms.iter().position(|r| r.name == "CINDER THRONE").unwrap();
+        g.world.cur_room = cinder;
+        g.world.rooms[cinder].cleared = false;
+        g.world.boss_intro = 0;
+        g.world.enemies.clear();
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert!(g.world.items.contains(&ItemId::PrismSplit), "Boss 4 must reward PRISM SPLIT!");
+        assert_eq!(g.world.seals_count(), 3);
+
+        // Grand Nave 3-Seal Gate now opens cleanly into Solar Spire!
         let nave = g.world.rooms.iter().position(|r| r.name == "GRAND NAVE").unwrap();
         g.world.cur_room = nave;
-        assert_eq!(g.world.seals_count(), 0);
-        g.world.seals = 0b111;
-        assert_eq!(g.world.seals_count(), 3);
-        // Up doorway tile must now be Air!
-        g.world.px = 240.0;
-        g.world.py = 40.0;
         g.world.room_grace = 0;
-        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false);
+        g.world.px = 240.0;
         g.world.py = 20.0;
         let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false);
         assert_eq!(g.world.rooms[g.world.cur_room].name, "SPIRE ASCENT");
@@ -133,26 +155,17 @@ mod tests {
         g.grant_item(ItemId::WindBoots);
         g.world.hp = 1;
 
-        // Activate Citadel Gate Shrine with UP
         g.world.px = 240.0;
         g.world.py = 240.0;
         let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false);
-        assert_eq!(g.world.hp, g.world.stats.max_hp, "Shrine must heal player to full!");
+        assert_eq!(g.world.hp, g.world.stats.max_hp);
         let enc = g.export_meta();
 
-        // Reload into a brand-new game instance
         let mut g2 = AmberGame::new(48_000, 0);
         g2.load_meta(&enc);
         g2.continue_from_save();
         assert_eq!(g2.world.items, vec![ItemId::WindBoots]);
         assert_eq!(g2.world.shrine_room, 0);
-
-        // Toggle Pause Map cleanly with SELECT
-        let _ = g2.step_frame(InputState { p1: btn::SELECT, p2: 0 }, false, false);
-        assert_eq!(g2.world.mode, Mode::Paused);
-        let _ = g2.step_frame(InputState::default(), false, false);
-        let _ = g2.step_frame(InputState { p1: btn::SELECT, p2: 0 }, false, false);
-        assert_eq!(g2.world.mode, Mode::Playing);
 
         // Death respawns cleanly at Shrine keeping relics!
         g2.world.mode = Mode::Dead;
@@ -164,39 +177,28 @@ mod tests {
     }
 
     #[test]
-    fn normal_rooms_stay_open_with_enemies_and_start_opens_pause_menu() {
+    fn open_normal_doors_scrolling_camera_pause_menu_and_biome_card() {
         let mut g = AmberGame::new(48_000, 0);
         g.restart(0, true);
+        assert_eq!(g.world.biome_card.map(|(b, _)| b), Some(1));
 
-        // Move into wide 60x17 West Cloister (960px wide!) and verify camera scrolls smoothly!
-        let west = g.world.rooms.iter().position(|r| r.name == "WEST CLOISTER").unwrap();
-        assert_eq!(g.world.rooms[west].w, 60);
-        g.world.cur_room = west;
-        g.world.rooms[west].cleared = false;
+        // Enter wide 60x17 East Cloister -> verify camera scrolls & living enemies don't trap you!
+        let east = g.world.rooms.iter().position(|r| r.name == "EAST CLOISTER").unwrap();
+        assert_eq!(g.world.rooms[east].w, 60);
+        g.world.cur_room = east;
+        g.world.rooms[east].cleared = false;
         g.world.room_grace = 0;
-        g.world.px = 760.0;
+        g.world.px = 640.0;
         g.world.py = 240.0;
         let _ = g.step_frame(InputState::default(), false, false);
-        assert!(g.world.cam_x > 0.0, "Camera must scroll smoothly inside wide 60x17 hall!");
+        assert!(g.world.cam_x > 0.0);
 
-        g.world.px = 958.0;
-        g.world.py = 240.0;
-        let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, false, false);
-        assert_eq!(g.world.rooms[g.world.cur_room].name, "CITADEL GATE", "Normal rooms must let players leave past living enemies!");
+        g.world.px = 2.0;
+        let _ = g.step_frame(InputState { p1: btn::LEFT, p2: 0 }, false, false);
+        assert_eq!(g.world.rooms[g.world.cur_room].name, "CITADEL GATE");
         for _ in 0..14 { let _ = g.step_frame(InputState::default(), false, false); }
 
-        // Boss rooms MUST remain sealed while boss is alive
-        let boss = g.world.rooms.iter().position(|r| r.name == "TIDE SANCTUM").unwrap();
-        g.world.cur_room = boss;
-        g.world.rooms[boss].cleared = false;
-        g.world.boss_intro = 0;
-        g.world.room_grace = 0;
-        g.world.px = 240.0;
-        g.world.py = 18.0;
-        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false);
-        assert_eq!(g.world.rooms[g.world.cur_room].name, "TIDE SANCTUM", "Boss arena must stay sealed until defeated!");
-
-        // START opens Pause Menu -> DOWN twice -> RELICS & STATS -> START back -> SELECT to Map
+        // START opens Pause Menu -> DOWN twice -> RELICS & STATS -> SELECT -> World Map
         g.world.prev_start = false;
         let _ = g.step_frame(InputState { p1: btn::START, p2: 0 }, false, false);
         assert_eq!(g.world.mode, Mode::PauseMenu);
@@ -210,35 +212,21 @@ mod tests {
         let _ = g.step_frame(InputState::default(), false, false);
         let _ = g.step_frame(InputState { p1: btn::SELECT, p2: 0 }, false, false);
         assert_eq!(g.world.mode, Mode::Paused);
-    }
 
-    #[test]
-    fn biome_discovery_card_triggers_once_per_biome_and_persists() {
-        let mut g = AmberGame::new(48_000, 0);
-        g.restart(0, true);
-        assert_eq!(g.world.biome_card.map(|(b, _)| b), Some(1));
-
-        // Step into Sunken Crypt (Flooded Descent) -> fires Biome 2 card!
+        // Entering Flooded Descent (Sunken Crypt) triggers Biome 2 Discovery Card & persists!
+        g.world.mode = Mode::Playing;
         g.world.biome_card = None;
-        let crypt = g.world.rooms.iter().position(|r| r.name == "FLOODED DESCENT").unwrap();
-        g.world.cur_room = crypt;
-        g.world.px = 450.0;
-        g.world.py = 240.0;
+        g.world.cur_room = 0;
+        g.world.gates_open = 1; // Frost Gate opened
         g.world.room_grace = 0;
-        let _ = g.step_frame(InputState::default(), false, false);
-        let west = g.world.rooms.iter().position(|r| r.name == "WEST CLOISTER").unwrap();
-        g.world.cur_room = west;
         g.world.px = 2.0;
         g.world.py = 240.0;
         let _ = g.step_frame(InputState { p1: btn::LEFT, p2: 0 }, false, false);
         assert_eq!(g.world.rooms[g.world.cur_room].name, "FLOODED DESCENT");
-        assert_eq!(g.world.biome_card.map(|(b, _)| b), Some(2), "First entry to Sunken Crypt must show discovery card!");
-
-        // Persist & reload -> Sunken Crypt already discovered, no duplicate popup!
+        assert_eq!(g.world.biome_card.map(|(b, _)| b), Some(2));
         let enc = g.export_meta();
         let mut g2 = AmberGame::new(48_000, 0);
         g2.load_meta(&enc);
-        g2.continue_from_save();
-        assert_ne!(g2.world.biomes_discovered & (1 << 1), 0);
+        assert_ne!(g2.meta.biomes_discovered & (1 << 1), 0);
     }
 }

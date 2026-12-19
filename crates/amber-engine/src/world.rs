@@ -1,13 +1,17 @@
-//! Handcrafted interconnected 19-room Metroidvania world across 5 distinct biomes:
-//! Dusk Citadel (Hub), Sunken Crypt, Clockwork Vault, Cinder Sanctum, and Solar Spire.
+//! Handcrafted 22-room sequential Metroidvania progression map across 5 biomes:
 //!
-//! Progression loop:
-//!   - West Cloister (-1, 0)       -> WIND BOOTS (Double Jump)
-//!   - Sunken Crypt (-3, 1)        -> FROST PRISM (breaks Frost Gates) -> Tide Archon (Seal 1)
-//!   - Clockwork Vault (3, -1)     -> CHAIN SPARK (powers Relay Gates) -> Clockwork Sentinel (Seal 2)
-//!   - Cinder Sanctum (3, 2)       -> SUNFIRE CORE (shatters Solar Barriers) -> Cinder Archon (Seal 3)
-//!   - Citadel Cellar (0, 1)       -> Optional secret behind Solar Barrier (Bramble Ring + Vital Chalice)
-//!   - Grand Nave (0, -1)          -> 3-Seal Gate -> Solar Spire -> SOLAR SOVEREIGN finale!
+//!   [CITADEL GATE (0,0)] ──► [EAST CLOISTER] ──► [CITADEL KEEP: Boss 1 Iron Sentinel]
+//!     │  ▲                      (60x17)             └─ drops FROST PRISM!
+//!     │  │                                          └─► [RELIC ALCOVE]: WIND BOOTS (Double Jump!)
+//!     │  │                                                └─ [SOLAR shortcut] (back from Cinder!)
+//!     │  └─ [FROST GATE] ──► [Sunken Crypt: Boss 2 Tide Archon]
+//!     │                         └─ drops CHAIN SPARK + Crypt Seal (1/3)!
+//!     │                         └─► [TIDAL LOCK] ─[SPARK GATE]─► [Clockwork Vault: Boss 3 Clockwork Sentinel]
+//!     │                                                            └─ drops SUNFIRE CORE + Clockwork Seal (2/3)!
+//!     │                                                            └─► [FURNACE BRIDGE] ─[SOLAR GATE]─► [Cinder Sanctum: Boss 4 Cinder Archon]
+//!     │                                                                                                   └─ drops PRISM SPLIT + Cinder Seal (3/3)!
+//!     ├─ [SOLAR GATE] ──► [CITADEL CELLAR] (secret: Bramble Ring + Vital Chalice!)
+//!     └─ [GRAND NAVE] ─[3 SEALS]─► [SPIRE ASCENT] ──► [SOLAR SANCTUM: Final Boss Solar Sovereign!]
 
 use crate::items::ItemId;
 use crate::rooms::{
@@ -81,10 +85,8 @@ pub struct WorldRoom {
     pub door_r: bool,
     pub door_u: bool,
     pub door_d: bool,
-    /// Top tile row of the 4-tile-tall left/right doorway (`h - 6` by default).
     pub door_l_row: usize,
     pub door_r_row: usize,
-    /// Left tile column of the 4-tile-wide up/down doorway (`w/2 - 2` by default).
     pub door_u_col: usize,
     pub door_d_col: usize,
     pub cleared: bool,
@@ -95,21 +97,34 @@ pub struct WorldRoom {
     pub shrine: Option<(f32, f32)>,
     pub gates: Vec<RoomGate>,
     pub torches: Vec<(i32, i32)>,
-    /// 0 = Crypt Seal, 1 = Clockwork Seal, 2 = Cinder Seal, 3 = Final Boss Victory!
-    pub seal_reward: Option<u8>,
+    /// Unique persistent boss bit `0..=4` (`4` = Final Boss Solar Sovereign victory!).
+    pub boss_id: Option<u8>,
+    /// Optional Seal bit `0=Crypt`, `1=Clockwork`, `2=Cinder` lit on defeating this boss.
+    pub seal_bit: Option<u8>,
+    /// Weapon / movement boon granted directly upon defeating this boss!
+    pub boss_boon: Option<ItemId>,
     pub boss_name: &'static str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WorldSpec {
-    pub name: &'static str,
-    pub gx: i32,
-    pub gy: i32,
-    pub biome: u32,
-    pub kind: RoomKind,
+struct WorldSpec {
+    name: &'static str,
+    gx: i32,
+    gy: i32,
+    biome: u32,
+    kind: RoomKind,
 }
 
-fn fill_sz(tiles: &mut [RoomTile], rw: usize, rh: usize, x0: usize, y0: usize, x1: usize, y1: usize, t: RoomTile) {
+fn fill_sz(
+    tiles: &mut [RoomTile],
+    rw: usize,
+    rh: usize,
+    x0: usize,
+    y0: usize,
+    x1: usize,
+    y1: usize,
+    t: RoomTile,
+) {
     for y in y0..=y1.min(rh - 1) {
         for x in x0..=x1.min(rw - 1) {
             tiles[y * rw + x] = t;
@@ -121,6 +136,7 @@ fn fill(tiles: &mut [RoomTile], x0: usize, y0: usize, x1: usize, y1: usize, t: R
     fill_sz(tiles, ROOM_W, ROOM_H, x0, y0, x1, y1, t);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn base_box_sz(
     rw: usize,
     rh: usize,
@@ -197,35 +213,35 @@ fn carve_doors_sz(
 }
 
 pub fn build_world() -> Vec<WorldRoom> {
-    let specs: [WorldSpec; 23] = [
-        // Dusk Citadel (Hub, biome 1)
+    let specs: [WorldSpec; 22] = [
+        // 1. DUSK CITADEL (Opening + Hub showing Frost, Solar & 3-Seal gates!)
         WorldSpec { name: "CITADEL GATE", gx: 0, gy: 0, biome: 1, kind: RoomKind::Start },
-        WorldSpec { name: "WEST CLOISTER", gx: -1, gy: 0, biome: 1, kind: RoomKind::Treasure },
-        WorldSpec { name: "EAST CAUSEWAY", gx: 1, gy: 0, biome: 1, kind: RoomKind::Combat },
         WorldSpec { name: "GRAND NAVE", gx: 0, gy: -1, biome: 1, kind: RoomKind::Start },
         WorldSpec { name: "CITADEL CELLAR", gx: 0, gy: 1, biome: 1, kind: RoomKind::Treasure },
-        // Sunken Crypt (biome 2)
-        WorldSpec { name: "FLOODED DESCENT", gx: -2, gy: 0, biome: 2, kind: RoomKind::Combat },
-        WorldSpec { name: "CISTERN CROSSING", gx: -2, gy: 1, biome: 2, kind: RoomKind::Start },
-        WorldSpec { name: "PRISM VAULT", gx: -3, gy: 1, biome: 2, kind: RoomKind::Treasure },
-        WorldSpec { name: "FLOODED NAVE", gx: -3, gy: 2, biome: 2, kind: RoomKind::Combat },
+        WorldSpec { name: "EAST CLOISTER", gx: 1, gy: 0, biome: 1, kind: RoomKind::Combat },
+        WorldSpec { name: "CITADEL KEEP", gx: 2, gy: 0, biome: 1, kind: RoomKind::Boss },
+        WorldSpec { name: "RELIC ALCOVE", gx: 3, gy: 0, biome: 1, kind: RoomKind::Treasure },
+        // 2. SUNKEN CRYPT (Unlocked via FROST PRISM from Boss 1!)
+        WorldSpec { name: "FLOODED DESCENT", gx: -1, gy: 0, biome: 2, kind: RoomKind::Combat },
+        WorldSpec { name: "CISTERN CROSSING", gx: -1, gy: 1, biome: 2, kind: RoomKind::Start },
+        WorldSpec { name: "AQUEDUCT HALL", gx: -2, gy: 1, biome: 2, kind: RoomKind::Combat },
         WorldSpec { name: "TIDE SANCTUM", gx: -2, gy: 2, biome: 2, kind: RoomKind::Boss },
-        // Clockwork Vault (biome 3)
-        WorldSpec { name: "GEAR HALLWAY", gx: 2, gy: 0, biome: 3, kind: RoomKind::Combat },
-        WorldSpec { name: "RELAY ATRIUM", gx: 3, gy: 0, biome: 3, kind: RoomKind::Start },
-        WorldSpec { name: "DYNAMO CHAMBER", gx: 3, gy: -1, biome: 3, kind: RoomKind::Treasure },
-        WorldSpec { name: "COGWORK GALLERY", gx: 4, gy: -1, biome: 3, kind: RoomKind::Combat },
-        WorldSpec { name: "PENDULUM FOUNDRY", gx: 4, gy: 0, biome: 3, kind: RoomKind::Boss },
-        // Cinder Sanctum (biome 4)
-        WorldSpec { name: "EMBER SHAFT", gx: 2, gy: 1, biome: 4, kind: RoomKind::Start },
-        WorldSpec { name: "ASHEN CATACOMB", gx: 3, gy: 1, biome: 4, kind: RoomKind::Combat },
-        WorldSpec { name: "CRUCIBLE APPROACH", gx: 2, gy: 2, biome: 4, kind: RoomKind::Combat },
-        WorldSpec { name: "HEARTH FORGE", gx: 3, gy: 2, biome: 4, kind: RoomKind::Treasure },
-        WorldSpec { name: "CINDER THRONE", gx: 4, gy: 2, biome: 4, kind: RoomKind::Boss },
-        // Solar Spire (biome 5)
+        WorldSpec { name: "TIDAL LOCK", gx: -1, gy: 2, biome: 2, kind: RoomKind::Start },
+        // 3. CLOCKWORK VAULT (Unlocked past Boss 2 via CHAIN SPARK!)
+        WorldSpec { name: "GEAR HALLWAY", gx: 0, gy: 2, biome: 3, kind: RoomKind::Combat },
+        WorldSpec { name: "RELAY ATRIUM", gx: 1, gy: 2, biome: 3, kind: RoomKind::Start },
+        WorldSpec { name: "DYNAMO VAULT", gx: 1, gy: 1, biome: 3, kind: RoomKind::Treasure },
+        WorldSpec { name: "PENDULUM FOUNDRY", gx: 2, gy: 2, biome: 3, kind: RoomKind::Boss },
+        WorldSpec { name: "FURNACE BRIDGE", gx: 3, gy: 2, biome: 3, kind: RoomKind::Start },
+        // 4. CINDER SANCTUM (Unlocked past Boss 3 via SUNFIRE CORE!)
+        WorldSpec { name: "EMBER SHAFT", gx: 3, gy: 1, biome: 4, kind: RoomKind::Start },
+        WorldSpec { name: "CRUCIBLE GAUNTLET", gx: 4, gy: 1, biome: 4, kind: RoomKind::Combat },
+        WorldSpec { name: "CINDER THRONE", gx: 4, gy: 0, biome: 4, kind: RoomKind::Boss },
+        // 5. SOLAR SPIRE (Unlocked above GRAND NAVE with 3 Seals!)
         WorldSpec { name: "SPIRE ASCENT", gx: 0, gy: -2, biome: 5, kind: RoomKind::Start },
-        WorldSpec { name: "ECLIPSE GALLERY", gx: 0, gy: -3, biome: 5, kind: RoomKind::Combat },
-        WorldSpec { name: "SOLAR SANCTUM", gx: 0, gy: -4, biome: 5, kind: RoomKind::Boss },
+        WorldSpec { name: "SOLAR SANCTUM", gx: 0, gy: -3, biome: 5, kind: RoomKind::Boss },
+        // Extra side lookout past Cinder? Wait: let's add a tiny hidden crypt alcove off Aqueduct or keep 21?
+        WorldSpec { name: "SUNLESS GROTTO", gx: -3, gy: 1, biome: 2, kind: RoomKind::Treasure },
     ];
 
     let coords: Vec<(i32, i32)> = specs.iter().map(|s| (s.gx, s.gy)).collect();
@@ -237,86 +253,44 @@ pub fn build_world() -> Vec<WorldRoom> {
         let door_r = has(sp.gx + 1, sp.gy);
         let door_u = has(sp.gx, sp.gy - 1);
         let door_d = has(sp.gx, sp.gy + 1);
-        // Flagship scrolling rooms: wide 2-screen halls & tall 2-screen vertical shafts!
         let (rw, rh, l_row, r_row) = match (sp.gx, sp.gy) {
-            (-1, 0) | (1, 0) | (2, 0) => (60, 17, 11, 11), // Wide 960x270 scrolling halls!
-            (-2, 0) => (30, 34, 28, 11),                   // Tall 480x540 Crypt shaft (enter top-right, descend!)
-            (0, -2) => (30, 34, 28, 28),                   // Tall 480x540 Solar Spire climb!
+            (1, 0) | (-2, 1) | (0, 2) => (60, 17, 11, 11), // Wide 960x270 scrolling halls!
+            (-1, 0) => (30, 34, 28, 11),                   // Tall Crypt shaft (enter right-top, descend!)
+            (0, -2) => (30, 34, 28, 28),                   // Tall Solar Spire climb!
             _ => (ROOM_W, ROOM_H, 11, 11),
         };
         let u_col = rw / 2 - 2;
         let d_col = rw / 2 - 2;
         let mut tiles = base_box_sz(rw, rh, door_l, door_r, door_u, door_d, l_row, r_row, u_col, d_col);
+
         let mut spawns = Vec::new();
         let mut pedestals = Vec::new();
         let mut urns = vec![
-            Urn { x: 60.0, y: 240.0, broken: false },
-            Urn { x: 420.0, y: 240.0, broken: false },
+            Urn { x: 60.0, y: (rh - 2) as f32 * 16.0, broken: false },
+            Urn { x: (rw - 4) as f32 * 16.0, y: (rh - 2) as f32 * 16.0, broken: false },
         ];
         let mut shrine = None;
         let mut gates = Vec::new();
         let mut torches = vec![(84, 152), (396, 152)];
-        let mut seal_reward = None;
+        let mut boss_id = None;
+        let mut seal_bit = None;
+        let mut boss_boon = None;
         let mut boss_name = "";
 
         match (sp.gx, sp.gy) {
-            // ── DUSK CITADEL (HUB) ─────────────────────────────────────────
+            // ── 1. DUSK CITADEL ────────────────────────────────────────────
             (0, 0) => {
-                // Citadel Gate: Save Shrine + clear sightlines to Left (boots), Right (east), Up (Solar Seal), Down (secret!)
+                // Citadel Gate: central Hub Shrine! Open RIGHT -> Boss 1; FROST LEFT -> Crypt; SOLAR DOWN -> Secret; UP -> 3-Seal Gate!
                 shrine = Some((240.0, 240.0));
                 fill(&mut tiles, 4, 11, 8, 11, RoomTile::Platform);
                 fill(&mut tiles, 21, 11, 25, 11, RoomTile::Platform);
                 fill(&mut tiles, 12, 8, 17, 8, RoomTile::Platform);
+                gates.push(RoomGate { side: DoorSide::Left, kind: GateKind::Frost, flag_id: 0 });
                 gates.push(RoomGate { side: DoorSide::Down, kind: GateKind::Solar, flag_id: 4 });
                 torches = vec![(96, 136), (176, 180), (304, 180), (384, 136)];
             }
-            (-1, 0) => {
-                // West Cloister (WIDE 60x17 hall!): sweeping approach to the glowing Wind Boots pedestal!
-                fill_sz(&mut tiles, rw, rh, 8, 12, 13, 12, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 18, 10, 23, 10, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 27, 9, 33, 9, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 38, 11, 44, 11, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 49, 12, 54, 12, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 20, 14, 24, 14, RoomTile::Spike);
-                fill_sz(&mut tiles, rw, rh, 36, 14, 39, 14, RoomTile::Spike);
-                pedestals.push(Pedestal {
-                    kind: PedestalKind::Relic(ItemId::WindBoots),
-                    x: 480.0,
-                    y: 9.0 * 16.0,
-                    price: 0,
-                    taken: false,
-                });
-                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 240.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 480.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 740.0, y: 240.0, is_elite: false });
-                torches = vec![(140, 148), (320, 132), (480, 110), (660, 132), (840, 148)];
-                urns = vec![
-                    Urn { x: 80.0, y: 240.0, broken: false },
-                    Urn { x: 480.0, y: 240.0, broken: false },
-                    Urn { x: 880.0, y: 240.0, broken: false },
-                ];
-            }
-            (1, 0) => {
-                // East Causeway (WIDE 60x17 bridge!): double-jump parapet leading to Clockwork Vault!
-                fill_sz(&mut tiles, rw, rh, 12, 11, 17, 11, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 26, 7, 30, 14, RoomTile::Solid);
-                fill_sz(&mut tiles, rw, rh, 21, 11, 25, 11, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 31, 11, 35, 11, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 25, 6, 31, 6, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 40, 10, 46, 10, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 49, 12, 54, 12, RoomTile::Platform);
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 220.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 440.0, y: 80.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 690.0, y: 10.0 * 16.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 780.0, y: 240.0, is_elite: false });
-                torches = vec![(120, 148), (340, 136), (560, 136), (820, 148)];
-                urns = vec![
-                    Urn { x: 84.0, y: 240.0, broken: false },
-                    Urn { x: 880.0, y: 240.0, broken: false },
-                ];
-            }
             (0, -1) => {
-                // Grand Nave: Monumental 3-Seal Gate blocking the Solar Spire!
+                // Grand Nave: Monumental 3-Seal Gate blocking Solar Spire!
                 fill(&mut tiles, 6, 12, 10, 12, RoomTile::Platform);
                 fill(&mut tiles, 19, 12, 23, 12, RoomTile::Platform);
                 gates.push(RoomGate { side: DoorSide::Up, kind: GateKind::ThreeSeals, flag_id: 3 });
@@ -324,7 +298,7 @@ pub fn build_world() -> Vec<WorldRoom> {
                 urns.clear();
             }
             (0, 1) => {
-                // Citadel Cellar: Secret reward behind Solar Barrier below Citadel Gate!
+                // Citadel Cellar (secret behind Solar Gate below Hub!)
                 fill(&mut tiles, 5, 11, 9, 11, RoomTile::Platform);
                 fill(&mut tiles, 20, 11, 24, 11, RoomTile::Platform);
                 pedestals.push(Pedestal {
@@ -343,12 +317,49 @@ pub fn build_world() -> Vec<WorldRoom> {
                 });
                 spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 240.0, y: 240.0, is_elite: true });
             }
+            (1, 0) => {
+                // East Cloister (WIDE 60x17 opening gauntlet toward Boss 1!)
+                fill_sz(&mut tiles, rw, rh, 8, 12, 13, 12, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 18, 10, 24, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 28, 12, 34, 12, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 39, 10, 45, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 49, 12, 54, 12, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 20, 14, 23, 14, RoomTile::Spike);
+                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 220.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 480.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 700.0, y: 10.0 * 16.0, is_elite: false });
+                torches = vec![(140, 148), (340, 136), (560, 136), (820, 148)];
+            }
+            (2, 0) => {
+                // Citadel Keep (BOSS 1: IRON SENTINEL -> rewards FROST PRISM, opens right to Relic Alcove!)
+                fill(&mut tiles, 5, 11, 9, 11, RoomTile::Platform);
+                fill(&mut tiles, 20, 11, 24, 11, RoomTile::Platform);
+                spawns.push(EnemySpawn { kind: EnemyKind::IronSentinel, x: 340.0, y: 240.0, is_elite: false });
+                boss_id = Some(0);
+                boss_boon = Some(ItemId::FrostPrism);
+                boss_name = "IRON SENTINEL";
+                urns.clear();
+            }
+            (3, 0) => {
+                // Relic Alcove past Boss 1! Rewards WIND BOOTS (Double Jump) + locked Solar shortcut from Cinder!
+                fill(&mut tiles, 6, 12, 10, 12, RoomTile::Platform);
+                fill(&mut tiles, 19, 12, 23, 12, RoomTile::Platform);
+                pedestals.push(Pedestal {
+                    kind: PedestalKind::Relic(ItemId::WindBoots),
+                    x: 240.0,
+                    y: 240.0,
+                    price: 0,
+                    taken: false,
+                });
+                gates.push(RoomGate { side: DoorSide::Right, kind: GateKind::Solar, flag_id: 5 });
+                torches = vec![(100, 140), (380, 140)];
+            }
 
-            // ── SUNKEN CRYPT ───────────────────────────────────────────────
-            (-2, 0) => {
-                // Flooded Descent (TALL 30x34 shaft!): enter top-right, descend stepped Crypt ledges!
+            // ── 2. SUNKEN CRYPT (West of Hub through Frost Gate!) ──────────
+            (-1, 0) => {
+                // Flooded Descent (TALL 30x34 shaft — enter top-right, drop to Cistern!)
                 fill_sz(&mut tiles, rw, rh, 21, 15, 28, 15, RoomTile::Platform);
-                fill_sz(&mut tiles, rw, rh, 12, 18, 19, 18, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 11, 18, 19, 18, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 4, 21, 11, 21, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 14, 24, 22, 24, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 6, 28, 12, 28, RoomTile::Platform);
@@ -359,57 +370,63 @@ pub fn build_world() -> Vec<WorldRoom> {
                 spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 260.0, y: 280.0, is_elite: false });
                 spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 240.0, y: 32.0 * 16.0, is_elite: false });
                 torches = vec![(80, 140), (400, 180), (96, 360), (384, 420)];
-                urns = vec![Urn { x: 48.0, y: 32.0 * 16.0, broken: false }, Urn { x: 432.0, y: 32.0 * 16.0, broken: false }];
             }
-            (-2, 1) => {
-                // Cistern Crossing: Crypt Save Shrine + Frost Gate leading down to Tide Sanctum!
+            (-1, 1) => {
+                // Cistern Crossing (Crypt Save Shrine + shortcut loop up from Tidal Lock!)
                 shrine = Some((240.0, 240.0));
                 fill(&mut tiles, 4, 11, 8, 11, RoomTile::Platform);
                 fill(&mut tiles, 21, 11, 25, 11, RoomTile::Platform);
-                gates.push(RoomGate { side: DoorSide::Down, kind: GateKind::Frost, flag_id: 0 });
                 torches = vec![(88, 128), (392, 128)];
             }
+            (-2, 1) => {
+                // Aqueduct Hall (WIDE 60x17 Crypt gauntlet!)
+                fill_sz(&mut tiles, rw, rh, 8, 11, 14, 11, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 19, 14, 24, 14, RoomTile::Spike);
+                fill_sz(&mut tiles, rw, rh, 21, 10, 28, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 33, 12, 39, 12, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 44, 10, 50, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 43, 14, 48, 14, RoomTile::Spike);
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 240.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 440.0, y: 84.0, is_elite: true });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 740.0, y: 10.0 * 16.0, is_elite: false });
+                torches = vec![(140, 140), (380, 130), (620, 130), (820, 140)];
+            }
             (-3, 1) => {
-                // Prism Vault: FROST PRISM relic guarded by Crypt defenders!
-                fill(&mut tiles, 5, 12, 9, 12, RoomTile::Platform);
-                fill(&mut tiles, 12, 9, 17, 9, RoomTile::Platform);
-                fill(&mut tiles, 6, 14, 10, 14, RoomTile::Spike);
-                fill(&mut tiles, 19, 14, 23, 14, RoomTile::Spike);
+                // Sunless Grotto (Optional Crypt side alcove: Twin Focus!)
+                fill(&mut tiles, 6, 11, 11, 11, RoomTile::Platform);
+                fill(&mut tiles, 18, 11, 23, 11, RoomTile::Platform);
                 pedestals.push(Pedestal {
-                    kind: PedestalKind::Relic(ItemId::FrostPrism),
-                    x: 116.0,
+                    kind: PedestalKind::Relic(ItemId::TwinFocus),
+                    x: 240.0,
                     y: 240.0,
                     price: 0,
                     taken: false,
                 });
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 240.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 160.0, y: 92.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 356.0, y: 240.0, is_elite: false });
-            }
-            (-3, 2) => {
-                // Flooded Nave: aquatic gauntlet linking Prism Vault straight to Tide Sanctum!
-                fill(&mut tiles, 5, 14, 10, 14, RoomTile::Spike);
-                fill(&mut tiles, 19, 14, 24, 14, RoomTile::Spike);
-                fill(&mut tiles, 5, 11, 9, 11, RoomTile::Platform);
-                fill(&mut tiles, 12, 9, 17, 9, RoomTile::Platform);
-                fill(&mut tiles, 20, 11, 24, 11, RoomTile::Platform);
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 240.0, y: 240.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 112.0, y: 11.0 * 16.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 356.0, y: 92.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 160.0, y: 240.0, is_elite: true });
+                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 320.0, y: 92.0, is_elite: false });
             }
             (-2, 2) => {
-                // Tide Sanctum (BOSS 1: Tide Archon -> Crypt Seal!)
+                // Tide Sanctum (BOSS 2: TIDE ARCHON -> rewards CHAIN SPARK + Crypt Seal 1/3!)
                 fill(&mut tiles, 5, 11, 9, 11, RoomTile::Platform);
                 fill(&mut tiles, 20, 11, 24, 11, RoomTile::Platform);
                 spawns.push(EnemySpawn { kind: EnemyKind::PyroArchon, x: 320.0, y: 114.0, is_elite: false });
-                seal_reward = Some(0);
+                boss_id = Some(1);
+                seal_bit = Some(0);
+                boss_boon = Some(ItemId::ChainSpark);
                 boss_name = "TIDE ARCHON";
                 urns.clear();
             }
+            (-1, 2) => {
+                // Tidal Lock (Past Boss 2! SPARK GATE right -> Clockwork Vault; UP -> Cistern Shrine shortcut!)
+                fill(&mut tiles, 5, 11, 9, 11, RoomTile::Platform);
+                fill(&mut tiles, 20, 11, 24, 11, RoomTile::Platform);
+                gates.push(RoomGate { side: DoorSide::Right, kind: GateKind::Spark, flag_id: 1 });
+                torches = vec![(100, 140), (380, 140)];
+            }
 
-            // ── CLOCKWORK VAULT ────────────────────────────────────────────
-            (2, 0) => {
-                // Gear Hallway (WIDE 60x17 gallery!): brass pillars, cover fighting & exit down to Cinder!
+            // ── 3. CLOCKWORK VAULT (East past Tidal Lock Spark Gate!) ──────
+            (0, 2) => {
+                // Gear Hallway (WIDE 60x17 gallery!)
                 fill_sz(&mut tiles, rw, rh, 12, 12, 13, 14, RoomTile::Solid);
                 fill_sz(&mut tiles, rw, rh, 24, 12, 25, 14, RoomTile::Solid);
                 fill_sz(&mut tiles, rw, rh, 36, 12, 37, 14, RoomTile::Solid);
@@ -418,83 +435,24 @@ pub fn build_world() -> Vec<WorldRoom> {
                 fill_sz(&mut tiles, rw, rh, 22, 9, 28, 9, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 34, 10, 40, 10, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 46, 9, 52, 9, RoomTile::Platform);
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 280.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 280.0, y: 240.0, is_elite: true });
                 spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 400.0, y: 9.0 * 16.0, is_elite: false });
                 spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 560.0, y: 80.0, is_elite: false });
                 spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 760.0, y: 9.0 * 16.0, is_elite: true });
                 torches = vec![(140, 140), (360, 130), (600, 130), (820, 140)];
-                urns = vec![Urn { x: 80.0, y: 240.0, broken: false }, Urn { x: 880.0, y: 240.0, broken: false }];
             }
-            (3, 0) => {
-                // Relay Atrium: Clockwork Save Shrine + Spark Gate leading right to Boss!
+            (1, 2) => {
+                // Relay Atrium (Clockwork Save Shrine!)
                 shrine = Some((240.0, 240.0));
                 fill(&mut tiles, 5, 12, 9, 12, RoomTile::Platform);
                 fill(&mut tiles, 20, 12, 24, 12, RoomTile::Platform);
-                gates.push(RoomGate { side: DoorSide::Right, kind: GateKind::Spark, flag_id: 1 });
                 torches = vec![(100, 140), (380, 140)];
             }
-            (3, -1) => {
-                // Dynamo Chamber: CHAIN SPARK relic + elevated sniper battle
+            (1, 1) => {
+                // Dynamo Vault (Optional Clockwork upgrade room: Ricochet Rune!)
                 fill(&mut tiles, 5, 11, 10, 11, RoomTile::Platform);
                 fill(&mut tiles, 19, 11, 24, 11, RoomTile::Platform);
-                fill(&mut tiles, 11, 8, 18, 8, RoomTile::Platform);
-                pedestals.push(Pedestal {
-                    kind: PedestalKind::Relic(ItemId::ChainSpark),
-                    x: 240.0,
-                    y: 8.0 * 16.0,
-                    price: 0,
-                    taken: false,
-                });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 112.0, y: 11.0 * 16.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 340.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 210.0, y: 92.0, is_elite: false });
-            }
-            (4, -1) => {
-                // Cogwork Gallery: elevated brass catwalk linking Dynamo Chamber to Pendulum Foundry!
-                fill(&mut tiles, 7, 12, 8, 14, RoomTile::Solid);
-                fill(&mut tiles, 21, 12, 22, 14, RoomTile::Solid);
-                fill(&mut tiles, 5, 10, 11, 10, RoomTile::Platform);
-                fill(&mut tiles, 18, 10, 24, 10, RoomTile::Platform);
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 240.0, y: 240.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 120.0, y: 10.0 * 16.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 340.0, y: 88.0, is_elite: false });
-            }
-            (4, 0) => {
-                // Pendulum Foundry (BOSS 2: Clockwork Sentinel -> Clockwork Seal!)
-                fill(&mut tiles, 4, 11, 8, 11, RoomTile::Platform);
-                fill(&mut tiles, 21, 11, 25, 11, RoomTile::Platform);
                 fill(&mut tiles, 12, 8, 17, 8, RoomTile::Platform);
-                spawns.push(EnemySpawn { kind: EnemyKind::IronSentinel, x: 340.0, y: 240.0, is_elite: false });
-                seal_reward = Some(1);
-                boss_name = "CLOCKWORK SENTINEL";
-                urns.clear();
-            }
-
-            // ── CINDER SANCTUM ─────────────────────────────────────────────
-            (2, 1) => {
-                // Ember Shaft: Cinder Save Shrine + descent warning
-                shrine = Some((240.0, 240.0));
-                fill(&mut tiles, 6, 12, 10, 12, RoomTile::Platform);
-                fill(&mut tiles, 19, 12, 23, 12, RoomTile::Platform);
-                torches = vec![(80, 110), (180, 175), (300, 175), (400, 110)];
-            }
-            (3, 1) => {
-                // Ashen Catacomb: upper ember loop above Hearth Forge!
-                fill(&mut tiles, 6, 14, 10, 14, RoomTile::Spike);
-                fill(&mut tiles, 19, 14, 23, 14, RoomTile::Spike);
-                fill(&mut tiles, 6, 11, 12, 11, RoomTile::Platform);
-                fill(&mut tiles, 17, 11, 23, 11, RoomTile::Platform);
-                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 240.0, y: 240.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 136.0, y: 11.0 * 16.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 340.0, y: 11.0 * 16.0, is_elite: false });
-            }
-            (2, 2) => {
-                // Crucible Approach: intense ember lane + optional Ricochet Rune
-                fill(&mut tiles, 5, 14, 10, 14, RoomTile::Spike);
-                fill(&mut tiles, 19, 14, 24, 14, RoomTile::Spike);
-                fill(&mut tiles, 6, 11, 11, 11, RoomTile::Platform);
-                fill(&mut tiles, 18, 11, 23, 11, RoomTile::Platform);
-                fill(&mut tiles, 13, 8, 16, 8, RoomTile::Platform);
                 pedestals.push(Pedestal {
                     kind: PedestalKind::Relic(ItemId::RicochetRune),
                     x: 240.0,
@@ -502,39 +460,64 @@ pub fn build_world() -> Vec<WorldRoom> {
                     price: 0,
                     taken: false,
                 });
-                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 240.0, y: 240.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 132.0, y: 11.0 * 16.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 340.0, y: 90.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 112.0, y: 11.0 * 16.0, is_elite: true });
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 340.0, y: 240.0, is_elite: false });
+            }
+            (2, 2) => {
+                // Pendulum Foundry (BOSS 3: CLOCKWORK SENTINEL -> rewards SUNFIRE CORE + Clockwork Seal 2/3!)
+                fill(&mut tiles, 4, 11, 8, 11, RoomTile::Platform);
+                fill(&mut tiles, 21, 11, 25, 11, RoomTile::Platform);
+                fill(&mut tiles, 12, 8, 17, 8, RoomTile::Platform);
+                spawns.push(EnemySpawn { kind: EnemyKind::IronSentinel, x: 340.0, y: 240.0, is_elite: false });
+                boss_id = Some(2);
+                seal_bit = Some(1);
+                boss_boon = Some(ItemId::SunfireCore);
+                boss_name = "CLOCKWORK SENTINEL";
+                urns.clear();
             }
             (3, 2) => {
-                // Hearth Forge: SUNFIRE CORE relic + Solar Barrier guarding Cinder Throne!
-                fill(&mut tiles, 6, 11, 10, 11, RoomTile::Platform);
-                fill(&mut tiles, 19, 11, 23, 11, RoomTile::Platform);
-                pedestals.push(Pedestal {
-                    kind: PedestalKind::Relic(ItemId::SunfireCore),
-                    x: 240.0,
-                    y: 240.0,
-                    price: 0,
-                    taken: false,
-                });
-                gates.push(RoomGate { side: DoorSide::Right, kind: GateKind::Solar, flag_id: 2 });
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 140.0, y: 240.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 330.0, y: 96.0, is_elite: true });
+                // Furnace Bridge (Past Boss 3! SOLAR GATE UP -> Cinder Sanctum!)
+                fill(&mut tiles, 5, 11, 9, 11, RoomTile::Platform);
+                fill(&mut tiles, 20, 11, 24, 11, RoomTile::Platform);
+                gates.push(RoomGate { side: DoorSide::Up, kind: GateKind::Solar, flag_id: 2 });
+                torches = vec![(96, 136), (384, 136)];
             }
-            (4, 2) => {
-                // Cinder Throne (BOSS 3: Cinder Archon -> Cinder Seal!)
+
+            // ── 4. CINDER SANCTUM (North past Furnace Bridge Solar Gate!) ──
+            (3, 1) => {
+                // Ember Shaft (Cinder Save Shrine!)
+                shrine = Some((240.0, 240.0));
+                fill(&mut tiles, 6, 12, 10, 12, RoomTile::Platform);
+                fill(&mut tiles, 19, 12, 23, 12, RoomTile::Platform);
+                torches = vec![(80, 110), (180, 175), (300, 175), (400, 110)];
+            }
+            (4, 1) => {
+                // Crucible Gauntlet (Final trial before Cinder Throne!)
+                fill(&mut tiles, 5, 14, 10, 14, RoomTile::Spike);
+                fill(&mut tiles, 19, 14, 24, 14, RoomTile::Spike);
+                fill(&mut tiles, 5, 11, 11, 11, RoomTile::Platform);
+                fill(&mut tiles, 18, 11, 24, 11, RoomTile::Platform);
+                fill(&mut tiles, 12, 8, 17, 8, RoomTile::Platform);
+                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 240.0, y: 240.0, is_elite: true });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 120.0, y: 11.0 * 16.0, is_elite: true });
+                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 340.0, y: 90.0, is_elite: true });
+            }
+            (4, 0) => {
+                // Cinder Throne (BOSS 4: CINDER ARCHON -> rewards PRISM SPLIT + Cinder Seal 3/3! Loops left to Relic Alcove!)
                 fill(&mut tiles, 5, 11, 9, 11, RoomTile::Platform);
                 fill(&mut tiles, 20, 11, 24, 11, RoomTile::Platform);
                 fill(&mut tiles, 12, 13, 17, 13, RoomTile::Platform);
                 spawns.push(EnemySpawn { kind: EnemyKind::PyroArchon, x: 320.0, y: 114.0, is_elite: true });
-                seal_reward = Some(2);
+                boss_id = Some(3);
+                seal_bit = Some(2);
+                boss_boon = Some(ItemId::PrismSplit);
                 boss_name = "CINDER ARCHON";
                 urns.clear();
             }
 
-            // ── SOLAR SPIRE (FINALE) ───────────────────────────────────────
+            // ── 5. SOLAR SPIRE (North past Grand Nave 3-Seal Gate!) ────────
             (0, -2) => {
-                // Spire Ascent (TALL 30x34 cathedral climb!): Save Shrine at base -> double-jump climb!
+                // Spire Ascent (TALL 30x34 cathedral climb + final Save Shrine!)
                 shrine = Some((240.0, 32.0 * 16.0));
                 fill_sz(&mut tiles, rw, rh, 4, 28, 10, 28, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 19, 25, 25, 25, RoomTile::Platform);
@@ -545,38 +528,19 @@ pub fn build_world() -> Vec<WorldRoom> {
                 torches = vec![(76, 440), (404, 440), (76, 260), (404, 260), (76, 120), (404, 120)];
                 urns.clear();
             }
-            (0, -3) => {
-                // Eclipse Gallery: final elite gauntlet guarding the Prism Split upgrade before the Sovereign!
-                fill(&mut tiles, 5, 11, 10, 11, RoomTile::Platform);
-                fill(&mut tiles, 19, 11, 24, 11, RoomTile::Platform);
-                fill(&mut tiles, 12, 8, 17, 8, RoomTile::Platform);
-                pedestals.push(Pedestal {
-                    kind: PedestalKind::Relic(ItemId::PrismSplit),
-                    x: 240.0,
-                    y: 8.0 * 16.0,
-                    price: 0,
-                    taken: false,
-                });
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 140.0, y: 240.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 340.0, y: 240.0, is_elite: true });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 240.0, y: 92.0, is_elite: true });
-                torches = vec![(76, 120), (404, 120), (140, 176), (340, 176)];
-                urns.clear();
-            }
             _ => {
-                // Solar Sanctum (0, -4): TRUE FINAL BOSS — SOLAR SOVEREIGN!
+                // Solar Sanctum (0, -3): TRUE FINAL BOSS — SOLAR SOVEREIGN!
                 fill(&mut tiles, 4, 11, 9, 11, RoomTile::Platform);
                 fill(&mut tiles, 20, 11, 25, 11, RoomTile::Platform);
                 fill(&mut tiles, 12, 8, 17, 8, RoomTile::Platform);
                 spawns.push(EnemySpawn { kind: EnemyKind::SolarSovereign, x: 240.0, y: 104.0, is_elite: false });
-                seal_reward = Some(3);
+                boss_id = Some(4);
                 boss_name = "SOLAR SOVEREIGN";
                 torches = vec![(64, 96), (416, 96), (64, 188), (416, 188)];
                 urns.clear();
             }
         }
 
-        // Guarantee doorways remain unobstructed after handcrafted placements
         carve_doors_sz(&mut tiles, rw, rh, door_l, door_r, door_u, door_d, l_row, r_row, u_col, d_col);
 
         let cleared = spawns.is_empty();
@@ -606,7 +570,9 @@ pub fn build_world() -> Vec<WorldRoom> {
             shrine,
             gates,
             torches,
-            seal_reward,
+            boss_id,
+            seal_bit,
+            boss_boon,
             boss_name,
         });
     }

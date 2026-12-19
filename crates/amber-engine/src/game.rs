@@ -223,7 +223,7 @@ impl MetaSave {
     pub fn completion_pct(&self, total_rooms: usize) -> u32 {
         let vis = self.visited_mask.count_ones() as f32 / total_rooms.max(1) as f32;
         let sls = self.seals_count() as f32 / 3.0;
-        let bos = (self.bosses_defeated & 0b1111).count_ones() as f32 / 4.0;
+        let bos = (self.bosses_defeated & 0b11111).count_ones() as f32 / 5.0;
         let itm = self.items_count() as f32 / 7.0;
         ((vis * 35.0 + sls * 25.0 + bos * 20.0 + itm * 20.0).min(100.0)).round() as u32
     }
@@ -404,8 +404,8 @@ impl AmberGame {
                     p.taken = true;
                 }
             }
-            if let Some(sid) = r.seal_reward {
-                if (w.bosses_defeated & (1u8 << sid)) != 0 {
+            if let Some(bid) = r.boss_id {
+                if (w.bosses_defeated & (1u8 << bid)) != 0 {
                     r.cleared = true;
                 }
             }
@@ -596,8 +596,8 @@ impl AmberGame {
         // Respawn regular enemies on revisit (classic Metroidvania feel!), but NEVER respawn defeated bosses!
         let is_boss_room = room.kind == RoomKind::Boss;
         let boss_done = room
-            .seal_reward
-            .map(|sid| (self.world.bosses_defeated & (1u8 << sid)) != 0)
+            .boss_id
+            .map(|bid| (self.world.bosses_defeated & (1u8 << bid)) != 0)
             .unwrap_or(false);
         if is_boss_room && !boss_done {
             room.cleared = false;
@@ -1160,13 +1160,16 @@ impl AmberGame {
         self.world.afterimages.retain_mut(|a| if a.3 > 1 { a.3 -= 1; true } else { false });
         self.world.shockwaves.retain_mut(|s| if s.2 > 1 { s.2 -= 1; true } else { false });
 
-        // Room clear / Boss Seal reward!
+        // Room clear / Boss Boon + Seal reward!
         let cur = self.world.cur_room;
         if !self.world.rooms[cur].cleared && self.world.enemies.iter().all(|e| !e.alive) {
             self.world.rooms[cur].cleared = true;
-            if let Some(sid) = self.world.rooms[cur].seal_reward {
-                self.world.bosses_defeated |= 1u8 << sid;
-                if sid == 3 {
+            if let Some(bid) = self.world.rooms[cur].boss_id {
+                self.world.bosses_defeated |= 1u8 << bid;
+                let seal_opt = self.world.rooms[cur].seal_bit;
+                let boon_opt = self.world.rooms[cur].boss_boon;
+                let bname = self.world.rooms[cur].boss_name;
+                if bid == 4 {
                     self.meta.wins = self.meta.wins.saturating_add(1);
                     self.sync_save();
                     self.world.mode = Mode::Won;
@@ -1174,21 +1177,27 @@ impl AmberGame {
                     self.spawn_burst(self.world.px, self.world.py - 16.0, 0xFFD23F, 36);
                     return self.audio.step_frame_stereo_floor(false, false, biome);
                 } else {
-                    self.world.seals |= 1u8 << sid;
+                    if let Some(sb) = seal_opt {
+                        self.world.seals |= 1u8 << sb;
+                    }
                     self.grant_item(ItemId::VitalChalice);
+                    if let Some(boon) = boon_opt {
+                        self.grant_item(boon);
+                    }
                     self.world.hp = self.world.stats.max_hp;
                     self.world.spell_charges = 3;
-                    let seal_name = match sid {
-                        0 => "CRYPT SEAL LIT (1/3)!",
-                        1 => "CLOCKWORK SEAL LIT (2/3)!",
-                        _ => "CINDER SEAL LIT (3/3)!",
+                    let sub = match bid {
+                        0 => "BOON: FROST PRISM  ·  GO RIGHT OR WEST!",
+                        1 => "BOON: CHAIN SPARK + CRYPT SEAL (1/3)",
+                        2 => "BOON: SUNFIRE CORE + CLOCKWORK SEAL (2/3)",
+                        _ => "BOON: PRISM SPLIT + CINDER SEAL (3/3)!",
                     };
-                    let sub = if (self.world.seals & 0b111) == 0b111 {
-                        "GRAND NAVE GATE IS NOW OPEN!"
+                    let title = if (self.world.seals & 0b111) == 0b111 {
+                        "ALL 3 SEALS LIT! GRAND NAVE OPEN"
                     } else {
-                        "+2 MAX HP  ·  RETURN TO CITADEL"
+                        bname
                     };
-                    self.world.banner = Some((seal_name.into(), sub.into(), 0xFFD23F, 220));
+                    self.world.banner = Some((title.into(), sub.into(), 0xFFD23F, 240));
                     self.sync_save();
                 }
             } else {
@@ -2393,11 +2402,11 @@ impl AmberGame {
             1,
         );
 
-        // Draw interconnected 23-room grid cleanly (gy -4..=2 fits with zero header overlap!)
-        let ox = 202;
-        let oy = 148;
+        // Draw interconnected 22-room progression map (gx -3..=+4, gy -3..=+2)!
+        let ox = 200;
+        let oy = 132;
         let step_x = 34;
-        let step_y = 24;
+        let step_y = 26;
         for (i, r) in self.world.rooms.iter().enumerate() {
             let rx = ox + r.gx * step_x;
             let ry = oy + r.gy * step_y;
@@ -2429,7 +2438,7 @@ impl AmberGame {
             if r.shrine.is_some() {
                 draw_text(fb, rx + 9, ry + 5, "S", 0xB8FFCA, 1);
             } else if r.kind == RoomKind::Boss {
-                let done = r.seal_reward.map(|sid| (self.world.bosses_defeated & (1u8 << sid)) != 0).unwrap_or(false);
+                let done = r.boss_id.map(|bid| (self.world.bosses_defeated & (1u8 << bid)) != 0).unwrap_or(false);
                 draw_text(fb, rx + 9, ry + 5, if done { "V" } else { "B" }, if done { 0xFFD23F } else { 0xFFFFFF }, 1);
             } else if r.pedestals.iter().any(|p| !p.taken) {
                 fill_rect(fb, rx + 9, ry + 5, 6, 6, 0xFFE26A);
