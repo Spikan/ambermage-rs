@@ -145,12 +145,13 @@ fn read_keyboard(win: &Window) -> (u8, bool, bool) {
     if win.is_key_down(Key::Z) || win.is_key_down(Key::Space) { m |= btn::A; }
     if win.is_key_down(Key::X) || win.is_key_down(Key::J) { m |= btn::B; }
     if win.is_key_down(Key::Enter) { m |= btn::START; }
+    if win.is_key_down(Key::Tab) || win.is_key_down(Key::P) { m |= btn::SELECT; }
     let dash = win.is_key_down(Key::LeftShift) || win.is_key_down(Key::RightShift) || win.is_key_down(Key::K);
     let spell = win.is_key_down(Key::Q) || win.is_key_down(Key::E);
     (m, dash, spell)
 }
 
-const SAVE_FILE: &str = "ambermage_save.txt";
+const SAVE_FILE: &str = "ambermage_mv_save.txt";
 
 fn main() {
     let seed = SystemTime::now()
@@ -215,7 +216,8 @@ fn main() {
 
         if rewinding {
             game.rewind_frame();
-            let silence = game.audio.step_frame_stereo_floor(false, false, game.world.floor);
+            let biome = game.world.rooms[game.world.cur_room].biome;
+            let silence = game.audio.step_frame_stereo_floor(false, false, biome);
             if !muted { audio.push_stereo(&silence); }
         } else {
             let input = InputState { p1: kb_mask | pad.nes_mask, p2: 0 };

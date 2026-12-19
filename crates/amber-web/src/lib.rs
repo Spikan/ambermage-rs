@@ -97,7 +97,8 @@ pub extern "C" fn step(
 
             let stereo = if rewind != 0 {
                 st.game.rewind_frame();
-                st.game.audio.step_frame_stereo_floor(false, false, st.game.world.floor)
+                let biome = st.game.world.rooms[st.game.world.cur_room].biome;
+                st.game.audio.step_frame_stereo_floor(false, false, biome)
             } else {
                 st.game.step_frame(InputState { p1: p1_mask, p2: 0 }, dash != 0, spell != 0)
             };

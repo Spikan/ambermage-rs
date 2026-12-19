@@ -167,10 +167,11 @@
   </div>
 
   <div class="topbar">
+    <button class="pill" id="btn-map">Map</button>
     <button class="pill" id="tog-touch">Touch</button>
     <button class="pill on" id="tog-music">Music</button>
     <button class="pill" id="tog-dbg">F8 Box</button>
-    <button class="pill" id="btn-new">New Run</button>
+    <button class="pill" id="btn-new">New</button>
   </div>
 
   <div id="touch">
@@ -213,7 +214,8 @@
 
     // --- Input state ---
     const keys = new Set();
-    let touchMask = 0, touchDash = false, touchSpell = false, touchRew = false;
+    let touchMask = 0, touchDash = false, touchSpell = false, touchRew = false, mapPulse = 0;
+    document.getElementById('btn-map').addEventListener('click', () => { ensureAudio.unlock(); mapPulse = 2; });
 
     const ensureAudio = (() => {
       let ac = null, ringL = new Float32Array(32768), ringR = new Float32Array(32768);
@@ -278,7 +280,7 @@
     });
 
     window.addEventListener('keydown', (e) => {
-      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space',' '].includes(e.key)) e.preventDefault();
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space',' ','Tab'].includes(e.key)) e.preventDefault();
       if (!e.repeat) {
         if (e.code === 'KeyM') { musicEnabled = !musicEnabled; togMusic.classList.toggle('on', musicEnabled); }
         if (e.code === 'F8') { showDebug = !showDebug; togDbg.classList.toggle('on', showDebug); }
@@ -350,6 +352,7 @@
       if (keys.has('KeyZ') || keys.has('Space')) m |= BTN.A;
       if (keys.has('KeyX') || keys.has('KeyJ')) m |= BTN.B;
       if (keys.has('Enter')) m |= BTN.START;
+      if (keys.has('Tab') || keys.has('KeyP') || mapPulse > 0) { m |= BTN.SELECT; if (mapPulse > 0) mapPulse--; }
       let dash = touchDash || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK');
       let spell = touchSpell || keys.has('KeyQ') || keys.has('KeyE');
       let rew = touchRew || keys.has('Backspace');
@@ -366,6 +369,7 @@
         if (gp.buttons[0]?.pressed || gp.buttons[1]?.pressed) m |= BTN.A;
         if (gp.buttons[2]?.pressed) m |= BTN.B;
         if (gp.buttons[9]?.pressed) m |= BTN.START;
+        if (gp.buttons[8]?.pressed) m |= BTN.SELECT;
         if (gp.buttons[4]?.pressed) spell = true;
         if (gp.buttons[5]?.pressed) dash = true;
         if (gp.buttons[6]?.pressed || (gp.buttons[6]?.value || 0) > 0.35) rew = true;
@@ -397,7 +401,7 @@
 
       const randSeed = () => [((Math.random() * 0xFFFFFFFF) >>> 0), ((Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0)];
       const [sLo, sHi] = randSeed();
-      const META_KEY = 'ambermage_meta_v1';
+      const META_KEY = 'ambermage_mv_v1';
       ex.init(sLo, sHi, 48000);
       try {
         const saved = localStorage.getItem(META_KEY);
