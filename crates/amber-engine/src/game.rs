@@ -168,12 +168,13 @@ pub struct MetaSave {
     pub deaths: u32,
     pub wins: u32,
     pub run_ticks: u32,
+    pub biomes_discovered: u8,
 }
 
 impl MetaSave {
     pub fn encode(&self) -> String {
         format!(
-            "mv1,{},{},{},{},{},{},{},{},{},{},{}",
+            "mv1,{},{},{},{},{},{},{},{},{},{},{},{}",
             if self.has_save { 1 } else { 0 },
             self.shrine_room,
             self.visited_mask,
@@ -185,12 +186,13 @@ impl MetaSave {
             self.gold,
             self.deaths,
             self.wins,
-        ) + &format!(",{}", self.run_ticks)
+            self.run_ticks,
+        ) + &format!(",{}", self.biomes_discovered)
     }
 
     pub fn decode(s: &str) -> Self {
         let p: Vec<&str> = s.trim().split(',').collect();
-        if p.len() != 13 || p[0] != "mv1" {
+        if (p.len() != 13 && p.len() != 14) || p[0] != "mv1" {
             return Self::default();
         }
         Self {
@@ -206,6 +208,7 @@ impl MetaSave {
             deaths: p[10].parse().unwrap_or(0),
             wins: p[11].parse().unwrap_or(0),
             run_ticks: p[12].parse().unwrap_or(0),
+            biomes_discovered: p.get(13).and_then(|v| v.parse().ok()).unwrap_or(0),
         }
     }
 
@@ -294,6 +297,8 @@ pub struct WorldState {
     pub shockwaves: Vec<(f32, f32, u8, u32)>,
     pub muzzle_flash: u8,
     pub banner: Option<(String, String, u32, u16)>,
+    pub biome_card: Option<(u32, u16)>,
+    pub biomes_discovered: u8,
     pub room_toast: u16,
     pub boss_intro: u8,
     pub boss_dps_bucket: f32,
@@ -366,13 +371,11 @@ impl AmberGame {
         self.transition = None;
         self.audio.reset_music();
         self.enter_room(0, 240.0, 240.0, None);
+        // Trigger Dusk Citadel discovery card cleanly on a fresh New Game!
         if start_playing {
-            self.world.banner = Some((
-                "CITADEL GATE".into(),
-                "WEST: BOOTS  ·  UP: 3-SEAL GATE".into(),
-                0xFFB042,
-                150,
-            ));
+            self.world.biomes_discovered = 1;
+            self.world.biome_card = Some((1, 180));
+            self.world.room_toast = 0;
         }
     }
 
@@ -389,6 +392,7 @@ impl AmberGame {
         w.gold = self.meta.gold;
         w.deaths = self.meta.deaths;
         w.run_ticks = self.meta.run_ticks;
+        w.biomes_discovered = self.meta.biomes_discovered;
         w.items = self.meta.items_vec();
         w.stats = Stats::from_items(&w.items);
         w.synergies = Synergy::detect_all(&w.items);
@@ -429,6 +433,7 @@ impl AmberGame {
         self.meta.gold = self.world.gold;
         self.meta.deaths = self.world.deaths;
         self.meta.run_ticks = self.world.run_ticks;
+        self.meta.biomes_discovered = self.world.biomes_discovered;
         let mut vis = 0u32;
         let mut taken = 0u32;
         for (i, r) in self.world.rooms.iter().enumerate() {
@@ -507,6 +512,8 @@ impl AmberGame {
             shockwaves: Vec::new(),
             muzzle_flash: 0,
             banner: None,
+            biome_card: None,
+            biomes_discovered: 0,
             room_toast: 0,
             boss_intro: 0,
             boss_dps_bucket: 0.0,
@@ -575,6 +582,17 @@ impl AmberGame {
 
         let room = &mut self.world.rooms[room_idx];
         room.visited = true;
+        let cur_biome = room.biome;
+        // First time entering each biome triggers a stylized Hollow Knight-style Discovery Card!
+        let b_bit = 1u8 << ((cur_biome.saturating_sub(1)) % 5);
+        let newly_discovered =
+            self.world.mode == Mode::Playing && (self.world.biomes_discovered & b_bit) == 0;
+        if newly_discovered {
+            self.world.biomes_discovered |= b_bit;
+            self.world.biome_card = Some((cur_biome, 180));
+            self.world.room_toast = 0;
+            self.audio.trigger(Sfx::ItemGet);
+        }
         // Respawn regular enemies on revisit (classic Metroidvania feel!), but NEVER respawn defeated bosses!
         let is_boss_room = room.kind == RoomKind::Boss;
         let boss_done = room
@@ -588,12 +606,13 @@ impl AmberGame {
             room.cleared = false;
         }
 
-        let biome_scale: f32 = match room.biome {
+        // Deliberate Metroidvania progression curve: venturing deep without upgrades hurts!
+        let biome_scale: f32 = match cur_biome {
             1 => 1.0,
-            2 => 1.35,
-            3 => 1.75,
-            4 => 2.15,
-            _ => 2.6,
+            2 => 1.48,
+            3 => 1.98,
+            4 => 2.55,
+            _ => 3.25,
         };
 
         if !room.cleared {
@@ -603,9 +622,9 @@ impl AmberGame {
                     EnemyKind::Gargoyle => (7.0, false),
                     EnemyKind::FlutterWisp => (5.0, false),
                     EnemyKind::HopSlime => (6.0, false),
-                    EnemyKind::IronSentinel => (50.0, true),
-                    EnemyKind::PyroArchon => (56.0, true),
-                    EnemyKind::SolarSovereign => (82.0, true),
+                    EnemyKind::IronSentinel => (58.0, true),
+                    EnemyKind::PyroArchon => (64.0, true),
+                    EnemyKind::SolarSovereign => (96.0, true),
                 };
                 let elite_mult = if sp.is_elite { 1.65 } else { 1.0 };
                 let hp = (base_hp * if is_boss { biome_scale * 0.85 } else { biome_scale } * elite_mult)
@@ -633,6 +652,9 @@ impl AmberGame {
                     hurt_flash: 0,
                 });
             }
+        }
+        if newly_discovered {
+            self.sync_save();
         }
     }
 
@@ -944,6 +966,9 @@ impl AmberGame {
         if self.world.shake > 0 { self.world.shake -= 1; }
         if let Some((_, _, _, ref mut f)) = self.world.banner {
             if *f > 1 { *f -= 1; } else { self.world.banner = None; }
+        }
+        if let Some((_, ref mut f)) = self.world.biome_card {
+            if *f > 1 { *f -= 1; } else { self.world.biome_card = None; }
         }
         if self.world.hitstop > 0 {
             self.world.hitstop -= 1;
@@ -2368,11 +2393,11 @@ impl AmberGame {
             1,
         );
 
-        // Draw interconnected 19-room grid
-        let ox = 200;
-        let oy = 132;
+        // Draw interconnected 23-room grid cleanly (gy -4..=2 fits with zero header overlap!)
+        let ox = 202;
+        let oy = 148;
         let step_x = 34;
-        let step_y = 26;
+        let step_y = 24;
         for (i, r) in self.world.rooms.iter().enumerate() {
             let rx = ox + r.gx * step_x;
             let ry = oy + r.gy * step_y;
@@ -2543,6 +2568,43 @@ impl AmberGame {
                 stroke_rect(fb, 108, 50, 264, 32, col);
                 draw_text_shadow(fb, 240 - t1.len() as i32 * 3, 56, t1, col, 1);
                 draw_text_shadow(fb, 240 - t2.len() as i32 * 3, 68, t2, 0xECFCFF, 1);
+            }
+
+            // Stylized Hollow Knight / Castlevania-inspired Biome Discovery Title Card!
+            if let Some((biome_id, frames_left)) = self.world.biome_card {
+                let elapsed = 180u16.saturating_sub(frames_left);
+                let alpha = if elapsed < 24 {
+                    (elapsed as u32 * 220) / 24
+                } else if frames_left < 36 {
+                    (frames_left as u32 * 220) / 36
+                } else {
+                    220
+                };
+                let b = floor_biome(biome_id);
+                let cy = 86;
+                // Soft dark ribbon wash fading across the screen
+                fill_rect_alpha(fb, 24, cy - 26, SCREEN_W as i32 - 48, 56, 0x07050E, (alpha * 7) / 10);
+                fill_rect_alpha(fb, 54, cy - 28, SCREEN_W as i32 - 108, 60, 0x07050E, alpha / 3);
+                // Tapered ornamental top & bottom rule lines with diamond flourishes!
+                let line_w = ((alpha * 256) / 220) as i32;
+                let lx = 240 - line_w / 2;
+                fill_rect_alpha(fb, lx, cy - 18, line_w, 2, b.mote_color, alpha);
+                fill_rect_alpha(fb, lx, cy + 22, line_w, 2, b.mote_color, alpha);
+                if line_w > 40 {
+                    // Small diamond center & end ornaments
+                    fill_rect_alpha(fb, 238, cy - 20, 4, 5, 0xFFF7B8, alpha);
+                    fill_rect_alpha(fb, lx - 3, cy - 19, 4, 4, b.mote_color, alpha);
+                    fill_rect_alpha(fb, lx + line_w - 1, cy - 19, 4, 4, b.mote_color, alpha);
+                    fill_rect_alpha(fb, 238, cy + 20, 4, 5, 0xFFF7B8, alpha);
+                    fill_rect_alpha(fb, lx - 3, cy + 21, 4, 4, b.mote_color, alpha);
+                    fill_rect_alpha(fb, lx + line_w - 1, cy + 21, 4, 4, b.mote_color, alpha);
+                }
+                if alpha > 75 {
+                    let title_x = 240 - (b.name.len() as i32 * 6);
+                    draw_text_shadow(fb, title_x, cy - 10, b.name, 0xFFF7E0, 2);
+                    let sub_x = 240 - (b.sub.len() as i32 * 3);
+                    draw_text_shadow(fb, sub_x, cy + 10, b.sub, b.mote_color, 1);
+                }
             }
         }
 

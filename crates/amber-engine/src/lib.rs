@@ -24,9 +24,9 @@ mod tests {
     use std::collections::{HashSet, VecDeque};
 
     #[test]
-    fn world_has_19_reciprocally_connected_rooms_and_clear_doors() {
+    fn world_has_23_reciprocally_connected_rooms_and_clear_doors() {
         let rooms = build_world();
-        assert_eq!(rooms.len(), 19);
+        assert_eq!(rooms.len(), 23);
 
         // Verify reciprocal doorway links & unobstructed door shafts
         let find = |x: i32, y: i32| rooms.iter().find(|r| r.gx == x && r.gy == y);
@@ -78,7 +78,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 19, "All 19 rooms must be reachable in the world graph!");
+        assert_eq!(seen.len(), 23, "All 23 rooms must be reachable in the world graph!");
     }
 
     #[test]
@@ -210,5 +210,35 @@ mod tests {
         let _ = g.step_frame(InputState::default(), false, false);
         let _ = g.step_frame(InputState { p1: btn::SELECT, p2: 0 }, false, false);
         assert_eq!(g.world.mode, Mode::Paused);
+    }
+
+    #[test]
+    fn biome_discovery_card_triggers_once_per_biome_and_persists() {
+        let mut g = AmberGame::new(48_000, 0);
+        g.restart(0, true);
+        assert_eq!(g.world.biome_card.map(|(b, _)| b), Some(1));
+
+        // Step into Sunken Crypt (Flooded Descent) -> fires Biome 2 card!
+        g.world.biome_card = None;
+        let crypt = g.world.rooms.iter().position(|r| r.name == "FLOODED DESCENT").unwrap();
+        g.world.cur_room = crypt;
+        g.world.px = 450.0;
+        g.world.py = 240.0;
+        g.world.room_grace = 0;
+        let _ = g.step_frame(InputState::default(), false, false);
+        let west = g.world.rooms.iter().position(|r| r.name == "WEST CLOISTER").unwrap();
+        g.world.cur_room = west;
+        g.world.px = 2.0;
+        g.world.py = 240.0;
+        let _ = g.step_frame(InputState { p1: btn::LEFT, p2: 0 }, false, false);
+        assert_eq!(g.world.rooms[g.world.cur_room].name, "FLOODED DESCENT");
+        assert_eq!(g.world.biome_card.map(|(b, _)| b), Some(2), "First entry to Sunken Crypt must show discovery card!");
+
+        // Persist & reload -> Sunken Crypt already discovered, no duplicate popup!
+        let enc = g.export_meta();
+        let mut g2 = AmberGame::new(48_000, 0);
+        g2.load_meta(&enc);
+        g2.continue_from_save();
+        assert_ne!(g2.world.biomes_discovered & (1 << 1), 0);
     }
 }
