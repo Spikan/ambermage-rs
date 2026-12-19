@@ -20,7 +20,7 @@ pub use world::{build_world, DoorSide, GateKind, WorldRoom};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rooms::{RoomTile, ROOM_W};
+    use rooms::RoomTile;
     use std::collections::{HashSet, VecDeque};
 
     #[test]
@@ -37,25 +37,25 @@ mod tests {
             assert_eq!(r.door_d, find(r.gx, r.gy + 1).is_some(), "{} door_d mismatch", r.name);
 
             if r.door_d {
-                for x in 13..=16 {
-                    assert_eq!(r.tiles[15 * ROOM_W + x], RoomTile::Platform, "{} door_d grate", r.name);
-                    assert_eq!(r.tiles[16 * ROOM_W + x], RoomTile::Air, "{} door_d open", r.name);
+                for x in r.door_d_col..=(r.door_d_col + 3) {
+                    assert_eq!(r.tiles[(r.h - 2) * r.w + x], RoomTile::Platform, "{} door_d grate", r.name);
+                    assert_eq!(r.tiles[(r.h - 1) * r.w + x], RoomTile::Air, "{} door_d open", r.name);
                 }
             }
             if r.door_u {
-                for x in 13..=16 {
-                    assert_eq!(r.tiles[0 * ROOM_W + x], RoomTile::Air, "{} door_u y=0", r.name);
-                    assert_eq!(r.tiles[1 * ROOM_W + x], RoomTile::Air, "{} door_u y=1", r.name);
+                for x in r.door_u_col..=(r.door_u_col + 3) {
+                    assert_eq!(r.tiles[x], RoomTile::Air, "{} door_u y=0", r.name);
+                    assert_eq!(r.tiles[r.w + x], RoomTile::Air, "{} door_u y=1", r.name);
                 }
             }
             if r.door_l {
-                for y in 11..=14 {
-                    assert_eq!(r.tiles[y * ROOM_W], RoomTile::Air, "{} door_l", r.name);
+                for y in r.door_l_row..=(r.door_l_row + 3) {
+                    assert_eq!(r.tiles[y * r.w], RoomTile::Air, "{} door_l", r.name);
                 }
             }
             if r.door_r {
-                for y in 11..=14 {
-                    assert_eq!(r.tiles[y * ROOM_W + (ROOM_W - 1)], RoomTile::Air, "{} door_r", r.name);
+                for y in r.door_r_row..=(r.door_r_row + 3) {
+                    assert_eq!(r.tiles[y * r.w + (r.w - 1)], RoomTile::Air, "{} door_r", r.name);
                 }
             }
         }
@@ -168,12 +168,18 @@ mod tests {
         let mut g = AmberGame::new(48_000, 0);
         g.restart(0, true);
 
-        // Move into West Cloister which has 2 living HopSlimes
+        // Move into wide 60x17 West Cloister (960px wide!) and verify camera scrolls smoothly!
         let west = g.world.rooms.iter().position(|r| r.name == "WEST CLOISTER").unwrap();
+        assert_eq!(g.world.rooms[west].w, 60);
         g.world.cur_room = west;
         g.world.rooms[west].cleared = false;
         g.world.room_grace = 0;
-        g.world.px = 478.0;
+        g.world.px = 760.0;
+        g.world.py = 240.0;
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert!(g.world.cam_x > 0.0, "Camera must scroll smoothly inside wide 60x17 hall!");
+
+        g.world.px = 958.0;
         g.world.py = 240.0;
         let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, false, false);
         assert_eq!(g.world.rooms[g.world.cur_room].name, "CITADEL GATE", "Normal rooms must let players leave past living enemies!");

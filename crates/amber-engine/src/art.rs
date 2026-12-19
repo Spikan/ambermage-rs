@@ -6,7 +6,7 @@
 //! - Subtle edge vignette so torches, spells, and silhouettes pop with real depth.
 
 use crate::font::{fill_rect, fill_rect_alpha, put_px, SCREEN_H, SCREEN_W};
-use crate::rooms::{Biome, RoomKind, RoomTile, ROOM_H, ROOM_W, TILE};
+use crate::rooms::{Biome, RoomKind, RoomTile, TILE};
 use crate::world::WorldRoom;
 
 #[inline]
@@ -236,24 +236,33 @@ pub fn draw_room_tiles(
     fb: &mut [u32],
     room: &WorldRoom,
     b: Biome,
+    cam_x: i32,
+    cam_y: i32,
     sx_off: i32,
     sy_off: i32,
     down_open: bool,
     tick: u32,
 ) {
+    let rw = room.w as i32;
+    let rh = room.h as i32;
     let at = |tx: i32, ty: i32| -> RoomTile {
-        if tx < 0 || ty < 0 || tx >= ROOM_W as i32 || ty >= ROOM_H as i32 {
+        if tx < 0 || ty < 0 || tx >= rw || ty >= rh {
             RoomTile::Solid
         } else {
-            room.tiles[ty as usize * ROOM_W + tx as usize]
+            room.tiles[ty as usize * room.w + tx as usize]
         }
     };
 
-    for ty in 0..ROOM_H as i32 {
-        for tx in 0..ROOM_W as i32 {
-            let t = room.tiles[ty as usize * ROOM_W + tx as usize];
-            let x = tx * TILE + sx_off;
-            let y = ty * TILE + sy_off;
+    let tx0 = (cam_x / TILE - 1).max(0);
+    let tx1 = ((cam_x + SCREEN_W as i32) / TILE + 1).min(rw - 1);
+    let ty0 = (cam_y / TILE - 1).max(0);
+    let ty1 = ((cam_y + SCREEN_H as i32) / TILE + 1).min(rh - 1);
+
+    for ty in ty0..=ty1 {
+        for tx in tx0..=tx1 {
+            let t = room.tiles[ty as usize * room.w + tx as usize];
+            let x = tx * TILE - cam_x + sx_off;
+            let y = ty * TILE - cam_y + sy_off;
             match t {
                 RoomTile::Solid => {
                     let h = tile_hash(tx, ty, b.id as u32 + 13);
@@ -327,7 +336,11 @@ pub fn draw_room_tiles(
                     }
                 }
                 RoomTile::Platform => {
-                    let is_exit_grate = down_open && room.door_d && ty == 15 && (13..=16).contains(&tx);
+                    let is_exit_grate = down_open
+                        && room.door_d
+                        && ty == rh - 2
+                        && tx >= room.door_d_col as i32
+                        && tx <= room.door_d_col as i32 + 3;
                     if is_exit_grate {
                         let pulse = if (tick / 10) % 2 == 0 { 0x9DEFFF } else { 0x42C8E8 };
                         fill_rect(fb, x, y, TILE, 6, 0x162936);

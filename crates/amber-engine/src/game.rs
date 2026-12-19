@@ -11,10 +11,10 @@ use crate::font::{
     SCREEN_W,
 };
 use crate::items::{draw_coin_icon, draw_item_icon, ItemId, Stats, Synergy};
-use crate::rooms::{floor_biome, EnemyKind, PedestalKind, RoomKind, RoomTile, ROOM_H, ROOM_W, TILE};
+use crate::rooms::{floor_biome, EnemyKind, PedestalKind, RoomKind, RoomTile, TILE};
 use crate::sprites::{
     draw_gargoyle, draw_hardhat, draw_iron_sentinel, draw_mage_themed, draw_pedestal,
-    draw_pyro_archon, draw_slime, draw_solar_sovereign, draw_special_door, draw_urn, draw_wisp,
+    draw_pyro_archon, draw_slime, draw_solar_sovereign, draw_urn, draw_wisp,
 };
 use crate::traits::{btn, InputState};
 use crate::world::{build_world, DoorSide, GateKind, WorldRoom};
@@ -261,6 +261,8 @@ pub struct WorldState {
     pub bosses_defeated: u8,
     pub px: f32,
     pub py: f32,
+    pub cam_x: f32,
+    pub cam_y: f32,
     pub vx: f32,
     pub vy: f32,
     pub facing_right: bool,
@@ -472,6 +474,8 @@ impl AmberGame {
             bosses_defeated: 0,
             px: 240.0,
             py: 240.0,
+            cam_x: 0.0,
+            cam_y: 0.0,
             vx: 0.0,
             vy: 0.0,
             facing_right: true,
@@ -531,6 +535,24 @@ impl AmberGame {
         (self.world.gates_open & (1u8 << flag_id)) != 0
     }
 
+    fn snap_camera(&mut self) {
+        let r = &self.world.rooms[self.world.cur_room];
+        let max_cx = ((r.w as i32 * TILE) - SCREEN_W as i32).max(0) as f32;
+        let max_cy = ((r.h as i32 * TILE) - SCREEN_H as i32).max(0) as f32;
+        self.world.cam_x = (self.world.px - SCREEN_W as f32 * 0.5).clamp(0.0, max_cx);
+        self.world.cam_y = (self.world.py - SCREEN_H as f32 * 0.55).clamp(0.0, max_cy);
+    }
+
+    fn update_camera(&mut self) {
+        let r = &self.world.rooms[self.world.cur_room];
+        let max_cx = ((r.w as i32 * TILE) - SCREEN_W as i32).max(0) as f32;
+        let max_cy = ((r.h as i32 * TILE) - SCREEN_H as i32).max(0) as f32;
+        let tx = (self.world.px - SCREEN_W as f32 * 0.5).clamp(0.0, max_cx);
+        let ty = (self.world.py - SCREEN_H as f32 * 0.55).clamp(0.0, max_cy);
+        self.world.cam_x += (tx - self.world.cam_x) * 0.16;
+        self.world.cam_y += (ty - self.world.cam_y) * 0.16;
+    }
+
     fn enter_room(&mut self, room_idx: usize, spawn_x: f32, spawn_y: f32, trans_dir: Option<(i32, i32)>) {
         if let Some((dx, dy)) = trans_dir {
             self.render_room_into_prev();
@@ -539,6 +561,7 @@ impl AmberGame {
         self.world.cur_room = room_idx;
         self.world.px = spawn_x;
         self.world.py = spawn_y;
+        self.snap_camera();
         self.world.projectiles.clear();
         self.world.pickups.clear();
         self.world.afterimages.clear();
@@ -1035,6 +1058,7 @@ impl AmberGame {
             self.spawn_dust(self.world.px, self.world.py, 0.0, 5);
             self.audio.trigger(Sfx::Land);
         }
+        self.update_camera();
 
         // Normal rooms ALWAYS stay open so you can dash past or retreat! Only Boss arenas & elemental gates lock!
         if !self.room_boss_locked() && self.world.room_grace == 0 {
@@ -1237,7 +1261,9 @@ impl AmberGame {
 
     fn tile_at(&self, tx: i32, ty: i32) -> RoomTile {
         let room = &self.world.rooms[self.world.cur_room];
-        if tx < 0 || ty < 0 || tx >= ROOM_W as i32 || ty >= ROOM_H as i32 {
+        let rw = room.w as i32;
+        let rh = room.h as i32;
+        if tx < 0 || ty < 0 || tx >= rw || ty >= rh {
             return RoomTile::Solid;
         }
         let boss_lock = self.room_boss_locked();
@@ -1245,23 +1271,28 @@ impl AmberGame {
         let blocked_r = boss_lock || self.side_locked_gate(DoorSide::Right).is_some();
         let blocked_u = boss_lock || self.side_locked_gate(DoorSide::Up).is_some();
         let blocked_d = boss_lock || self.side_locked_gate(DoorSide::Down).is_some();
-        if tx == 0 && (11..=14).contains(&ty) && room.door_l && blocked_l { return RoomTile::Solid; }
-        if tx == ROOM_W as i32 - 1 && (11..=14).contains(&ty) && room.door_r && blocked_r { return RoomTile::Solid; }
-        if ty <= 1 && (13..=16).contains(&tx) && room.door_u && blocked_u { return RoomTile::Solid; }
-        if ty >= 15 && (13..=16).contains(&tx) && room.door_d && blocked_d { return RoomTile::Solid; }
-        room.tiles[ty as usize * ROOM_W + tx as usize]
+        let lr = room.door_l_row as i32;
+        let rr = room.door_r_row as i32;
+        let uc = room.door_u_col as i32;
+        let dc = room.door_d_col as i32;
+        if tx == 0 && ty >= lr && ty <= lr + 3 && room.door_l && blocked_l { return RoomTile::Solid; }
+        if tx == rw - 1 && ty >= rr && ty <= rr + 3 && room.door_r && blocked_r { return RoomTile::Solid; }
+        if ty <= 1 && tx >= uc && tx <= uc + 3 && room.door_u && blocked_u { return RoomTile::Solid; }
+        if ty >= rh - 2 && tx >= dc && tx <= dc + 3 && room.door_d && blocked_d { return RoomTile::Solid; }
+        room.tiles[ty as usize * room.w + tx as usize]
     }
 
     fn resolve_x(&mut self, hw: f32, h: f32) {
         let min_ty = ((self.world.py - h + 2.0) / TILE as f32).floor() as i32;
         let max_ty = ((self.world.py - 2.0) / TILE as f32).floor() as i32;
         let room = &self.world.rooms[self.world.cur_room];
+        let rw = room.w as i32;
         let boss_lock = self.room_boss_locked();
         let open_r = !boss_lock && self.side_locked_gate(DoorSide::Right).is_none();
         let open_l = !boss_lock && self.side_locked_gate(DoorSide::Left).is_none();
         if self.world.vx > 0.0 {
             let tx = ((self.world.px + hw) / TILE as f32).floor() as i32;
-            if tx >= ROOM_W as i32 && open_r && room.door_r { return; }
+            if tx >= rw && open_r && room.door_r { return; }
             for ty in min_ty..=max_ty {
                 if self.tile_at(tx, ty) == RoomTile::Solid {
                     self.world.px = tx as f32 * TILE as f32 - hw;
@@ -1287,6 +1318,8 @@ impl AmberGame {
         let max_tx = ((self.world.px + hw - 1.5) / TILE as f32).floor() as i32;
         let down_open = !self.room_boss_locked() && self.side_locked_gate(DoorSide::Down).is_none();
         let has_door_d = self.world.rooms[self.world.cur_room].door_d;
+        let floor_ty = self.world.rooms[self.world.cur_room].h as i32 - 2;
+        let d_col = self.world.rooms[self.world.cur_room].door_d_col as i32;
         if self.world.vy >= 0.0 {
             let ty = (self.world.py / TILE as f32).floor() as i32;
             for tx in min_tx..=max_tx {
@@ -1294,8 +1327,8 @@ impl AmberGame {
                 if t == RoomTile::Spike && self.world.dash_timer == 0 {
                     self.hurt_player();
                 }
-                let is_exit_grate = down_open && has_door_d && ty == 15 && (13..=16).contains(&tx);
-                let allow_drop = drop_through && is_exit_grate || (drop_through && t == RoomTile::Platform && ty != 15);
+                let is_exit_grate = down_open && has_door_d && ty == floor_ty && tx >= d_col && tx <= d_col + 3;
+                let allow_drop = (drop_through && is_exit_grate) || (drop_through && t == RoomTile::Platform && ty != floor_ty);
                 if t == RoomTile::Solid
                     || (t == RoomTile::Platform && !allow_drop && prev_y <= ty as f32 * TILE as f32 + 4.0)
                 {
@@ -1346,25 +1379,40 @@ impl AmberGame {
 
     fn check_doors(&mut self, down_held: bool) {
         let cur = self.world.cur_room;
-        let (gx, gy) = (self.world.rooms[cur].gx, self.world.rooms[cur].gy);
-        let in_door_x = self.world.px >= 13.0 * 16.0 - 4.0 && self.world.px <= 17.0 * 16.0 + 4.0;
-        let target = if self.world.px < 4.0 && self.world.rooms[cur].door_l && self.side_locked_gate(DoorSide::Left).is_none() {
-            Some((gx - 1, gy, SCREEN_W as f32 - 30.0, 15.0 * 16.0, (-1, 0)))
-        } else if self.world.px > SCREEN_W as f32 - 4.0 && self.world.rooms[cur].door_r && self.side_locked_gate(DoorSide::Right).is_none() {
-            Some((gx + 1, gy, 30.0, 15.0 * 16.0, (1, 0)))
-        } else if self.world.py < 24.0 && self.world.rooms[cur].door_u && in_door_x && self.side_locked_gate(DoorSide::Up).is_none() {
-            Some((gx, gy - 1, 240.0, 14.5 * 16.0, (0, -1)))
-        } else if self.world.rooms[cur].door_d
-            && in_door_x
+        let r = &self.world.rooms[cur];
+        let (gx, gy) = (r.gx, r.gy);
+        let room_px_w = (r.w as i32 * TILE) as f32;
+        let room_px_h = (r.h as i32 * TILE) as f32;
+        let in_u_x = self.world.px >= r.door_u_col as f32 * 16.0 - 4.0
+            && self.world.px <= (r.door_u_col as f32 + 4.0) * 16.0 + 4.0;
+        let in_d_x = self.world.px >= r.door_d_col as f32 * 16.0 - 4.0
+            && self.world.px <= (r.door_d_col as f32 + 4.0) * 16.0 + 4.0;
+        let floor_y = room_px_h - 32.0;
+
+        let dir = if self.world.px < 4.0 && r.door_l && self.side_locked_gate(DoorSide::Left).is_none() {
+            Some((gx - 1, gy, (-1, 0)))
+        } else if self.world.px > room_px_w - 4.0 && r.door_r && self.side_locked_gate(DoorSide::Right).is_none() {
+            Some((gx + 1, gy, (1, 0)))
+        } else if self.world.py < 24.0 && r.door_u && in_u_x && self.side_locked_gate(DoorSide::Up).is_none() {
+            Some((gx, gy - 1, (0, -1)))
+        } else if r.door_d
+            && in_d_x
             && self.side_locked_gate(DoorSide::Down).is_none()
-            && (self.world.py > 246.0 || (down_held && self.world.py >= 238.0))
+            && (self.world.py > floor_y + 6.0 || (down_held && self.world.py >= floor_y - 2.0))
         {
-            Some((gx, gy + 1, 240.0, 44.0, (0, 1)))
+            Some((gx, gy + 1, (0, 1)))
         } else {
             None
         };
-        if let Some((nx, ny, sx, sy, tdir)) = target {
-            if let Some(idx) = self.world.rooms.iter().position(|r| r.gx == nx && r.gy == ny) {
+        if let Some((nx, ny, tdir)) = dir {
+            if let Some(idx) = self.world.rooms.iter().position(|rr| rr.gx == nx && rr.gy == ny) {
+                let d = &self.world.rooms[idx];
+                let (sx, sy) = match tdir {
+                    (-1, 0) => ((d.w as f32 * 16.0) - 30.0, (d.door_r_row + 4) as f32 * 16.0),
+                    (1, 0) => (30.0, (d.door_l_row + 4) as f32 * 16.0),
+                    (0, -1) => ((d.door_d_col + 2) as f32 * 16.0, (d.h - 2) as f32 * 16.0 - 8.0),
+                    _ => ((d.door_u_col + 2) as f32 * 16.0, 44.0),
+                };
                 self.enter_room(idx, sx, sy, Some(tdir));
             }
         }
@@ -1398,7 +1446,12 @@ impl AmberGame {
 
     fn update_enemies(&mut self, hw: f32, h: f32) {
         let slow_mult = if self.world.chrono_slow > 0 { 0.45 } else { 1.0 };
-        let biome = self.world.rooms[self.world.cur_room].biome;
+        let r_ref = &self.world.rooms[self.world.cur_room];
+        let biome = r_ref.biome;
+        let room_px_w = (r_ref.w as i32 * TILE) as f32;
+        let floor_y = (r_ref.h as i32 - 2) as f32 * 16.0;
+        let cam_mid_x = self.world.cam_x + SCREEN_W as f32 * 0.5;
+        let cam_mid_y = self.world.cam_y + SCREEN_H as f32 * 0.5;
         let b_spd_base = (1.85 + (biome as f32 - 1.0) * 0.30).min(3.5);
         let px = self.world.px;
         let py = self.world.py;
@@ -1408,6 +1461,10 @@ impl AmberGame {
         for e in &mut self.world.enemies {
             if !e.alive { continue; }
             if e.spawn_in > 0 { e.spawn_in -= 1; continue; }
+            // Keep off-screen enemies in scrolling rooms asleep so you never take blind sniper hits!
+            if (e.x - cam_mid_x).abs() > 300.0 || (e.y - cam_mid_y).abs() > 210.0 {
+                continue;
+            }
             if e.hurt_flash > 0 { e.hurt_flash -= 1; }
             if e.chill > 0 { e.chill -= 1; }
             let is_boss = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign);
@@ -1426,7 +1483,7 @@ impl AmberGame {
                     e.telegraph = (62..88).contains(&cycle);
                     if !e.shielded {
                         let dir = if px < e.x { -1.0 } else { 1.0 };
-                        e.x = (e.x + dir * 0.55 * spd).clamp(32.0, SCREEN_W as f32 - 32.0);
+                        e.x = (e.x + dir * 0.55 * spd).clamp(32.0, room_px_w - 32.0);
                         if cycle == 88 {
                             for dy in [-0.28f32, 0.0, 0.28] {
                                 shots.push(Projectile {
@@ -1469,7 +1526,7 @@ impl AmberGame {
                 }
                 EnemyKind::HopSlime => {
                     e.timer = e.timer.wrapping_add(if e.is_elite { 2 } else { 1 });
-                    if e.y >= 15.0 * 16.0 - 0.1 {
+                    if e.y >= floor_y - 0.1 {
                         let wait = e.timer % 68;
                         e.telegraph = (38..67).contains(&wait);
                         if wait >= 66 {
@@ -1480,10 +1537,10 @@ impl AmberGame {
                     } else {
                         e.vy += 0.24 * spd;
                     }
-                    e.x = (e.x + e.vx * spd).clamp(28.0, SCREEN_W as f32 - 28.0);
+                    e.x = (e.x + e.vx * spd).clamp(28.0, room_px_w - 28.0);
                     e.y += e.vy * spd;
-                    if e.y >= 15.0 * 16.0 {
-                        e.y = 15.0 * 16.0;
+                    if e.y >= floor_y {
+                        e.y = floor_y;
                         e.vy = 0.0;
                         e.vx = 0.0;
                     }
@@ -1604,13 +1661,16 @@ impl AmberGame {
     }
 
     fn try_unlock_gate_hit(&mut self, pr: &Projectile, tx: i32, ty: i32) -> bool {
-        let side = if tx <= 0 && (11..=14).contains(&ty) {
+        let r = &self.world.rooms[self.world.cur_room];
+        let (rw, rh) = (r.w as i32, r.h as i32);
+        let (lr, rr, uc, dc) = (r.door_l_row as i32, r.door_r_row as i32, r.door_u_col as i32, r.door_d_col as i32);
+        let side = if tx <= 0 && ty >= lr && ty <= lr + 3 {
             DoorSide::Left
-        } else if tx >= ROOM_W as i32 - 1 && (11..=14).contains(&ty) {
+        } else if tx >= rw - 1 && ty >= rr && ty <= rr + 3 {
             DoorSide::Right
-        } else if ty <= 1 && (13..=16).contains(&tx) {
+        } else if ty <= 1 && tx >= uc && tx <= uc + 3 {
             DoorSide::Up
-        } else if ty >= 15 && (13..=16).contains(&tx) {
+        } else if ty >= rh - 2 && tx >= dc && tx <= dc + 3 {
             DoorSide::Down
         } else {
             return false;
@@ -1767,6 +1827,7 @@ impl AmberGame {
         let mut chain_src = None;
         let mut shown_dmg = dmg;
         let biome = self.world.rooms[self.world.cur_room].biome;
+        let room_px_w = (self.world.rooms[self.world.cur_room].w as i32 * TILE) as f32;
         if let Some(e) = self.world.enemies.get_mut(idx) {
             if !e.alive { return; }
             let is_boss = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign);
@@ -1786,7 +1847,7 @@ impl AmberGame {
             // Crisp recoil knockback on regular enemies so hits feel physical!
             if !is_boss {
                 let kdir = if e.x >= self.world.px { 1.0 } else { -1.0 };
-                e.x = (e.x + kdir * 3.5).clamp(28.0, SCREEN_W as f32 - 28.0);
+                e.x = (e.x + kdir * 3.5).clamp(28.0, room_px_w - 28.0);
             }
             pop_pos = Some((e.x, e.y - if is_boss { 36.0 } else { 22.0 }));
             chain_src = Some((e.x, e.y - 10.0));
@@ -1845,6 +1906,8 @@ impl AmberGame {
     fn update_pickups(&mut self) {
         let px = self.world.px;
         let py = self.world.py - 10.0;
+        let room_px_w = (self.world.rooms[self.world.cur_room].w as i32 * TILE) as f32;
+        let floor_y = (self.world.rooms[self.world.cur_room].h as i32 - 2) as f32 * 16.0;
         let mut healed = 0;
         let mut gained_gold = 0;
         let mut keep = Vec::with_capacity(self.world.pickups.len());
@@ -1853,9 +1916,9 @@ impl AmberGame {
             pk.life -= 1;
             pk.vy = (pk.vy + 0.25).min(5.0);
             pk.vx *= 0.94;
-            pk.x = (pk.x + pk.vx).clamp(24.0, SCREEN_W as f32 - 24.0);
+            pk.x = (pk.x + pk.vx).clamp(24.0, room_px_w - 24.0);
             pk.y += pk.vy;
-            if pk.y >= 15.0 * 16.0 { pk.y = 15.0 * 16.0; pk.vy = 0.0; }
+            if pk.y >= floor_y { pk.y = floor_y; pk.vy = 0.0; }
             if (pk.x - px).abs() < 13.0 && (pk.y - py).abs() < 16.0 {
                 match pk.kind {
                     PickupKind::Coin => gained_gold += 1,
@@ -1948,39 +2011,110 @@ impl AmberGame {
         self.prev_room_fb = buf;
     }
 
-    fn draw_gate_overlay(&self, fb: &mut [u32], side: DoorSide, kind: GateKind, sx_off: i32, sy_off: i32) {
-        let col = kind.color();
-        let pulse = (self.world.tick / 10) % 2 == 0;
-        let bright = if pulse { 0xFFFFFF } else { col };
+    fn draw_world_door(&self, fb: &mut [u32], room: &WorldRoom, side: DoorSide, dest_kind: RoomKind, open: bool, cam_x: i32, cam_y: i32, sx_off: i32, sy_off: i32) {
+        let pulse = (self.world.tick / 12) % 2 == 0;
+        let (frame_c, accent_c, glow_c) = match dest_kind {
+            RoomKind::Boss => (0x7A1828, 0xFF4757, if pulse { 0xFF2E4C } else { 0xFF9F43 }),
+            RoomKind::Treasure => (0x8F6519, 0xFFE26A, if pulse { 0xFFF7B8 } else { 0xFFB042 }),
+            _ => (0x4A4169, 0x7CF3FF, if pulse { 0xFFFFFF } else { 0x7CF3FF }),
+        };
+        let ox = sx_off - cam_x;
+        let oy = sy_off - cam_y;
         match side {
             DoorSide::Left => {
-                fill_rect(fb, 2 + sx_off, 176 + sy_off, 14, 64, 0x100B18);
-                fill_rect(fb, 4 + sx_off, 178 + sy_off, 10, 60, col);
-                draw_text_shadow(fb, 18 + sx_off, 202 + sy_off, kind.label(), bright, 1);
+                let y = room.door_l_row as i32 * TILE + oy;
+                fill_rect(fb, ox, y - 4, 18, 72, 0x100B18);
+                fill_rect(fb, ox, y - 2, 16, 68, frame_c);
+                if open {
+                    fill_rect(fb, ox, y + 2, 12, 60, 0x0A0812);
+                    fill_rect(fb, ox + 12, y + 2, 2, 60, accent_c);
+                    draw_text_shadow(fb, ox + 18, y + 26, "<", glow_c, 1);
+                } else {
+                    fill_rect(fb, ox + 4, y + 2, 8, 60, accent_c);
+                }
             }
             DoorSide::Right => {
-                fill_rect(fb, 464 + sx_off, 176 + sy_off, 14, 64, 0x100B18);
-                fill_rect(fb, 466 + sx_off, 178 + sy_off, 10, 60, col);
-                draw_text_shadow(fb, 424 + sx_off, 202 + sy_off, kind.label(), bright, 1);
+                let x = room.w as i32 * TILE - 18 + ox;
+                let y = room.door_r_row as i32 * TILE + oy;
+                fill_rect(fb, x, y - 4, 18, 72, 0x100B18);
+                fill_rect(fb, x + 2, y - 2, 16, 68, frame_c);
+                if open {
+                    fill_rect(fb, x + 6, y + 2, 12, 60, 0x0A0812);
+                    fill_rect(fb, x + 4, y + 2, 2, 60, accent_c);
+                    draw_text_shadow(fb, x - 6, y + 26, ">", glow_c, 1);
+                } else {
+                    fill_rect(fb, x + 6, y + 2, 8, 60, accent_c);
+                }
             }
             DoorSide::Up => {
-                fill_rect(fb, 208 + sx_off, 18 + sy_off, 64, 14, 0x100B18);
-                fill_rect(fb, 210 + sx_off, 20 + sy_off, 60, 10, col);
-                if kind == GateKind::ThreeSeals {
-                    for s in 0..3u8 {
-                        let lit = (self.world.seals & (1u8 << s)) != 0;
-                        fill_rect(fb, 218 + s as i32 * 18 + sx_off, 36 + sy_off, 8, 8, if lit { 0xFFD23F } else { 0x2D2440 });
-                        stroke_rect(fb, 218 + s as i32 * 18 + sx_off, 36 + sy_off, 8, 8, if lit { 0xFFFFFF } else { 0x7A7096 });
-                    }
-                    draw_text_shadow(fb, 210 + sx_off, 48 + sy_off, "3 SEALS", bright, 1);
+                let x = room.door_u_col as i32 * TILE + ox;
+                fill_rect(fb, x - 4, oy, 72, 28, 0x100B18);
+                fill_rect(fb, x - 2, oy, 68, 26, frame_c);
+                if open {
+                    fill_rect(fb, x + 2, oy, 60, 22, 0x0A0812);
+                    fill_rect(fb, x - 2, oy + 22, 68, 2, accent_c);
+                    draw_text_shadow(fb, x + 29, oy + 28, "^", glow_c, 1);
                 } else {
-                    draw_text_shadow(fb, 222 + sx_off, 36 + sy_off, kind.label(), bright, 1);
+                    fill_rect(fb, x + 2, oy + 16, 60, 6, accent_c);
                 }
             }
             DoorSide::Down => {
-                fill_rect(fb, 208 + sx_off, 238 + sy_off, 64, 10, 0x100B18);
-                fill_rect(fb, 210 + sx_off, 240 + sy_off, 60, 6, col);
-                draw_text_shadow(fb, 214 + sx_off, 224 + sy_off, kind.label(), bright, 1);
+                let x = room.door_d_col as i32 * TILE + ox;
+                let y = (room.h as i32 - 2) * TILE + oy;
+                fill_rect(fb, x - 4, y - 2, 72, 34, 0x100B18);
+                fill_rect(fb, x - 2, y, 68, 32, frame_c);
+                if open {
+                    fill_rect(fb, x + 2, y, 60, 6, glow_c);
+                    fill_rect(fb, x + 2, y + 6, 60, 24, 0x0A0812);
+                    draw_text_shadow(fb, x + 29, y - 10, "v", glow_c, 1);
+                } else {
+                    fill_rect(fb, x + 2, y, 60, 6, accent_c);
+                }
+            }
+        }
+    }
+
+    fn draw_gate_overlay(&self, fb: &mut [u32], room: &WorldRoom, side: DoorSide, kind: GateKind, cam_x: i32, cam_y: i32, sx_off: i32, sy_off: i32) {
+        let col = kind.color();
+        let pulse = (self.world.tick / 10) % 2 == 0;
+        let bright = if pulse { 0xFFFFFF } else { col };
+        let ox = sx_off - cam_x;
+        let oy = sy_off - cam_y;
+        match side {
+            DoorSide::Left => {
+                let y = room.door_l_row as i32 * TILE + oy;
+                fill_rect(fb, 2 + ox, y, 14, 64, 0x100B18);
+                fill_rect(fb, 4 + ox, y + 2, 10, 60, col);
+                draw_text_shadow(fb, 18 + ox, y + 26, kind.label(), bright, 1);
+            }
+            DoorSide::Right => {
+                let x = room.w as i32 * TILE - 16 + ox;
+                let y = room.door_r_row as i32 * TILE + oy;
+                fill_rect(fb, x, y, 14, 64, 0x100B18);
+                fill_rect(fb, x + 2, y + 2, 10, 60, col);
+                draw_text_shadow(fb, x - 40, y + 26, kind.label(), bright, 1);
+            }
+            DoorSide::Up => {
+                let x = room.door_u_col as i32 * TILE + ox;
+                fill_rect(fb, x, 18 + oy, 64, 14, 0x100B18);
+                fill_rect(fb, x + 2, 20 + oy, 60, 10, col);
+                if kind == GateKind::ThreeSeals {
+                    for s in 0..3u8 {
+                        let lit = (self.world.seals & (1u8 << s)) != 0;
+                        fill_rect(fb, x + 10 + s as i32 * 18, 36 + oy, 8, 8, if lit { 0xFFD23F } else { 0x2D2440 });
+                        stroke_rect(fb, x + 10 + s as i32 * 18, 36 + oy, 8, 8, if lit { 0xFFFFFF } else { 0x7A7096 });
+                    }
+                    draw_text_shadow(fb, x + 2, 48 + oy, "3 SEALS", bright, 1);
+                } else {
+                    draw_text_shadow(fb, x + 14, 36 + oy, kind.label(), bright, 1);
+                }
+            }
+            DoorSide::Down => {
+                let x = room.door_d_col as i32 * TILE + ox;
+                let y = (room.h as i32 - 2) * TILE + oy;
+                fill_rect(fb, x, y - 2, 64, 10, 0x100B18);
+                fill_rect(fb, x + 2, y, 60, 6, col);
+                draw_text_shadow(fb, x + 6, y - 14, kind.label(), bright, 1);
             }
         }
     }
@@ -1988,6 +2122,10 @@ impl AmberGame {
     fn render_room_to(&self, fb: &mut [u32]) {
         let sx_off = if self.world.shake > 0 { ((self.world.tick as i32 * 7) % 5) - 2 } else { 0 };
         let sy_off = if self.world.shake > 0 { ((self.world.tick as i32 * 13) % 5) - 2 } else { 0 };
+        let cam_xi = self.world.cam_x.round() as i32;
+        let cam_yi = self.world.cam_y.round() as i32;
+        let ox = sx_off - cam_xi;
+        let oy = sy_off - cam_yi;
         let room = &self.world.rooms[self.world.cur_room];
         let b_info = floor_biome(room.biome);
 
@@ -1997,11 +2135,11 @@ impl AmberGame {
         // 2. Flickering wall torches with warm radial glow halos
         for &(tx, ty) in &room.torches {
             let flick = ((self.world.tick / 4 + tx as u32) % 3) as i32;
-            fill_rect_alpha(fb, tx - 24 + sx_off, ty - 26 + sy_off, 48, 48, b_info.mote_color, 18 + flick as u32 * 4);
-            fill_rect_alpha(fb, tx - 14 + sx_off, ty - 16 + sy_off, 28, 28, b_info.mote_color, 38 + flick as u32 * 8);
-            fill_rect(fb, tx - 2 + sx_off, ty + sy_off, 4, 10, 0x4A3022);
-            fill_rect(fb, tx - 3 + sx_off, ty - 6 - flick + sy_off, 6, 7 + flick, b_info.mote_color);
-            fill_rect(fb, tx - 1 + sx_off, ty - 3 + sy_off, 2, 4, 0xFFF7B8);
+            fill_rect_alpha(fb, tx - 24 + ox, ty - 26 + oy, 48, 48, b_info.mote_color, 18 + flick as u32 * 4);
+            fill_rect_alpha(fb, tx - 14 + ox, ty - 16 + oy, 28, 28, b_info.mote_color, 38 + flick as u32 * 8);
+            fill_rect(fb, tx - 2 + ox, ty + oy, 4, 10, 0x4A3022);
+            fill_rect(fb, tx - 3 + ox, ty - 6 - flick + oy, 6, 7 + flick, b_info.mote_color);
+            fill_rect(fb, tx - 1 + ox, ty - 3 + oy, 2, 4, 0xFFF7B8);
         }
         for m in 0..12u32 {
             let mx = ((m * 41 + room.biome * 19) % (SCREEN_W as u32 - 32)) as i32 + 16;
@@ -2012,27 +2150,27 @@ impl AmberGame {
 
         // 3. Neighbor-aware textured masonry tiles, moss/vines, corbelled ledges & gleaming spikes!
         let down_open = !self.room_boss_locked() && self.side_locked_gate(DoorSide::Down).is_none();
-        draw_room_tiles(fb, room, b_info, sx_off, sy_off, down_open, self.world.tick);
+        draw_room_tiles(fb, room, b_info, cam_xi, cam_yi, sx_off, sy_off, down_open, self.world.tick);
 
-        // Doors + Locked Ability Gates! (Normal rooms stay open even with enemies alive!)
+        // Doors + Locked Ability Gates! (World-positioned across wide halls & tall shafts!)
         let boss_lock = self.room_boss_locked();
-        if room.door_l { draw_special_door(fb, 0, self.door_dest_kind(-1, 0), !boss_lock && self.side_locked_gate(DoorSide::Left).is_none(), self.world.tick); }
-        if room.door_r { draw_special_door(fb, 1, self.door_dest_kind(1, 0), !boss_lock && self.side_locked_gate(DoorSide::Right).is_none(), self.world.tick); }
-        if room.door_u { draw_special_door(fb, 2, self.door_dest_kind(0, -1), !boss_lock && self.side_locked_gate(DoorSide::Up).is_none(), self.world.tick); }
-        if room.door_d { draw_special_door(fb, 3, self.door_dest_kind(0, 1), !boss_lock && self.side_locked_gate(DoorSide::Down).is_none(), self.world.tick); }
+        if room.door_l { self.draw_world_door(fb, room, DoorSide::Left, self.door_dest_kind(-1, 0), !boss_lock && self.side_locked_gate(DoorSide::Left).is_none(), cam_xi, cam_yi, sx_off, sy_off); }
+        if room.door_r { self.draw_world_door(fb, room, DoorSide::Right, self.door_dest_kind(1, 0), !boss_lock && self.side_locked_gate(DoorSide::Right).is_none(), cam_xi, cam_yi, sx_off, sy_off); }
+        if room.door_u { self.draw_world_door(fb, room, DoorSide::Up, self.door_dest_kind(0, -1), !boss_lock && self.side_locked_gate(DoorSide::Up).is_none(), cam_xi, cam_yi, sx_off, sy_off); }
+        if room.door_d { self.draw_world_door(fb, room, DoorSide::Down, self.door_dest_kind(0, 1), !boss_lock && self.side_locked_gate(DoorSide::Down).is_none(), cam_xi, cam_yi, sx_off, sy_off); }
         if boss_lock {
             draw_text_shadow(fb, 206 + sx_off, 48 + sy_off, "BOSS SEALED", if (self.world.tick / 12) % 2 == 0 { 0xFF6B6B } else { 0xFFE26A }, 1);
         }
         for g in &room.gates {
             if !self.is_gate_unlocked(g.kind, g.flag_id) {
-                self.draw_gate_overlay(fb, g.side, g.kind, sx_off, sy_off);
+                self.draw_gate_overlay(fb, room, g.side, g.kind, cam_xi, cam_yi, sx_off, sy_off);
             }
         }
 
         // Save Shrine beacon!
         if let Some((shx, shy)) = room.shrine {
-            let cx = shx as i32 + sx_off;
-            let by = shy as i32 + sy_off;
+            let cx = shx as i32 + ox;
+            let by = shy as i32 + oy;
             let bob = ((self.world.tick as f32 * 0.1).sin() * 3.0) as i32;
             fill_rect_alpha(fb, cx - 18, by - 46, 36, 46, 0x57E37A, 40);
             fill_rect(fb, cx - 10, by - 10, 20, 10, 0x263B3A);
@@ -2047,33 +2185,33 @@ impl AmberGame {
 
         // Urns
         for u in &room.urns {
-            if !u.broken { draw_urn(fb, u.x as i32 + sx_off, u.y as i32 + sy_off); }
+            if !u.broken { draw_urn(fb, u.x as i32 + ox, u.y as i32 + oy); }
         }
 
         // Pedestals
         for p in &room.pedestals {
             if !p.taken {
-                draw_pedestal(fb, p.x as i32 + sx_off, p.y as i32 + sy_off, p.kind, 0, self.world.gold, self.world.tick);
-                if (self.world.px - p.x).abs() < 46.0 {
+                draw_pedestal(fb, p.x as i32 + ox, p.y as i32 + oy, p.kind, 0, self.world.gold, self.world.tick);
+                if (self.world.px - p.x).abs() < 46.0 && (self.world.py - p.y).abs() < 56.0 {
                     let (label, desc, lcol) = match p.kind {
                         PedestalKind::Relic(it) | PedestalKind::AltarDeal(it) => (it.name(), it.desc(), it.color()),
                         PedestalKind::HeartPotion => ("HEART POTION", "FULL HP", 0xFF5A8A),
                         PedestalKind::SoulOrb => ("SOUL SHIELD", "+2 BLUE SHIELDS", 0x5CEBFF),
                     };
-                    draw_text_shadow(fb, p.x as i32 - desc.len() as i32 * 3 + sx_off, p.y as i32 - 54 + sy_off, desc, 0xB8C6DB, 1);
-                    draw_text_shadow(fb, p.x as i32 - label.len() as i32 * 3 + sx_off, p.y as i32 - 64 + sy_off, label, lcol, 1);
-                    draw_text_shadow(fb, p.x as i32 - 24 + sx_off, p.y as i32 - 74 + sy_off, "UP: TAKE", 0xFFF2A6, 1);
+                    draw_text_shadow(fb, p.x as i32 - desc.len() as i32 * 3 + ox, p.y as i32 - 54 + oy, desc, 0xB8C6DB, 1);
+                    draw_text_shadow(fb, p.x as i32 - label.len() as i32 * 3 + ox, p.y as i32 - 64 + oy, label, lcol, 1);
+                    draw_text_shadow(fb, p.x as i32 - 24 + ox, p.y as i32 - 74 + oy, "UP: TAKE", 0xFFF2A6, 1);
                 }
             }
         }
 
         // Afterimages & Pickups
         for &(ax, ay, _fr, life) in &self.world.afterimages {
-            fill_rect_alpha(fb, ax as i32 - 7 + sx_off, ay as i32 - 22 + sy_off, 14, 22, 0xFFB042, life as u32 * 18);
+            fill_rect_alpha(fb, ax as i32 - 7 + ox, ay as i32 - 22 + oy, 14, 22, 0xFFB042, life as u32 * 18);
         }
         for pk in &self.world.pickups {
-            let x = pk.x as i32 + sx_off;
-            let y = pk.y as i32 - 5 + sy_off;
+            let x = pk.x as i32 + ox;
+            let y = pk.y as i32 - 5 + oy;
             match pk.kind {
                 PickupKind::Coin => draw_coin_icon(fb, x, y, self.world.tick),
                 PickupKind::Heart => {
@@ -2087,8 +2225,8 @@ impl AmberGame {
         // Enemies
         for e in &self.world.enemies {
             if !e.alive { continue; }
-            let ex = e.x as i32 + sx_off;
-            let ey = e.y as i32 + sy_off;
+            let ex = e.x as i32 + ox;
+            let ey = e.y as i32 + oy;
             if e.spawn_in > 0 {
                 let r = (e.spawn_in as i32 / 2) + 4;
                 stroke_rect(fb, ex - r, ey - 10 - r, r * 2, r * 2, if e.is_elite { 0xFFD23F } else { 0x7CF3FF });
@@ -2106,7 +2244,7 @@ impl AmberGame {
                         let dy = (self.world.py - 11.0) - (e.y - 12.0);
                         for step in 1..10 {
                             let t = step as f32 / 10.0;
-                            fill_rect(fb, (e.x + dx * t) as i32 + sx_off, (e.y - 12.0 + dy * t) as i32 + sy_off, 2, 2, 0xFFE26A);
+                            fill_rect(fb, (e.x + dx * t) as i32 + ox, (e.y - 12.0 + dy * t) as i32 + oy, 2, 2, 0xFFE26A);
                         }
                     }
                     draw_gargoyle(fb, ex, ey, self.world.px >= e.x, ch, e.telegraph);
@@ -2139,15 +2277,15 @@ impl AmberGame {
             for s in 0..10 {
                 let t = s as f32 / 10.0;
                 let jit = if s % 2 == 0 { 2.0 } else { -2.0 };
-                fill_rect(fb, (a.x0 + (a.x1 - a.x0) * t) as i32 + sx_off, (a.y0 + (a.y1 - a.y0) * t + jit) as i32 + sy_off, 2, 2, 0x6EF7FF);
+                fill_rect(fb, (a.x0 + (a.x1 - a.x0) * t) as i32 + ox, (a.y0 + (a.y1 - a.y0) * t + jit) as i32 + oy, 2, 2, 0x6EF7FF);
             }
         }
         for d in &self.world.dmg_pops {
-            draw_text_shadow(fb, d.x as i32 - d.text.len() as i32 * 3 + sx_off, d.y as i32 + sy_off, &d.text, d.color, 1);
+            draw_text_shadow(fb, d.x as i32 - d.text.len() as i32 * 3 + ox, d.y as i32 + oy, &d.text, d.color, 1);
         }
         for pr in &self.world.projectiles {
-            let x = pr.x as i32 + sx_off;
-            let y = pr.y as i32 + sy_off;
+            let x = pr.x as i32 + ox;
+            let y = pr.y as i32 + oy;
             let sz = pr.size;
             fill_rect(fb, x - sz / 2 - 1, y - sz / 2 - 1, sz + 2, sz + 2, 0x170E1A);
             fill_rect(fb, x - sz / 2, y - sz / 2, sz, sz, if pr.friendly { pr.color } else { 0xFF2E6E });
@@ -2159,8 +2297,8 @@ impl AmberGame {
             let charge_lv = if self.world.charge_ticks >= 44 { 2 } else if self.world.charge_ticks >= 16 { 1 } else { 0 };
             draw_mage_themed(
                 fb,
-                self.world.px as i32 + sx_off,
-                self.world.py as i32 + sy_off,
+                self.world.px as i32 + ox,
+                self.world.py as i32 + oy,
                 self.world.facing_right,
                 self.world.on_ground,
                 self.world.vx.abs() > 0.2,
@@ -2175,29 +2313,29 @@ impl AmberGame {
             let base_ang = self.world.tick as f32 * 0.09;
             for i in 0..n {
                 let ang = base_ang + (i as f32 / n as f32) * std::f32::consts::TAU;
-                let ox = (self.world.px + ang.cos() * 26.0) as i32 + sx_off;
-                let oy = (self.world.py - 12.0 + ang.sin() * 26.0) as i32 + sy_off;
-                fill_rect(fb, ox - 4, oy - 4, 8, 8, 0x170E1A);
-                fill_rect(fb, ox - 3, oy - 3, 6, 6, 0x57E37A);
-                put_px(fb, ox - 1, oy - 1, 0xE8FFE8);
+                let orx = (self.world.px + ang.cos() * 26.0) as i32 + ox;
+                let ory = (self.world.py - 12.0 + ang.sin() * 26.0) as i32 + oy;
+                fill_rect(fb, orx - 4, ory - 4, 8, 8, 0x170E1A);
+                fill_rect(fb, orx - 3, ory - 3, 6, 6, 0x57E37A);
+                put_px(fb, orx - 1, ory - 1, 0xE8FFE8);
             }
         }
 
         for pt in &self.world.particles {
-            fill_rect(fb, pt.x as i32 + sx_off, pt.y as i32 + sy_off, pt.size, pt.size, pt.color);
+            fill_rect(fb, pt.x as i32 + ox, pt.y as i32 + oy, pt.size, pt.size, pt.color);
         }
 
         // Expanding shockwave rings on dash & enemy kills!
         for &(swx, swy, life, col) in &self.world.shockwaves {
             let r = (22 - life as i32).max(4) + 2;
-            stroke_rect(fb, swx as i32 - r + sx_off, swy as i32 - r + sy_off, r * 2, r * 2, col);
+            stroke_rect(fb, swx as i32 - r + ox, swy as i32 - r + oy, r * 2, r * 2, col);
         }
 
         // Staff muzzle flare on cast!
         if self.world.muzzle_flash > 0 && self.world.mode != Mode::Dead {
             let dir = if self.world.facing_right { 1 } else { -1 };
-            let mx = self.world.px as i32 + dir * 13 + sx_off;
-            let my = self.world.py as i32 - 14 + sy_off;
+            let mx = self.world.px as i32 + dir * 13 + ox;
+            let my = self.world.py as i32 - 14 + oy;
             let sz = 4 + self.world.muzzle_flash as i32 * 2;
             fill_rect_alpha(fb, mx - sz / 2, my - sz / 2, sz, sz, 0xFFF2A6, 175);
             fill_rect(fb, mx - 2, my - 2, 4, 4, 0xFFFFFF);

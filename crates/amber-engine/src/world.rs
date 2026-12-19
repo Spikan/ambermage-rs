@@ -73,12 +73,20 @@ pub struct WorldRoom {
     pub biome: u32,
     pub gx: i32,
     pub gy: i32,
+    pub w: usize,
+    pub h: usize,
     pub kind: RoomKind,
     pub tiles: Vec<RoomTile>,
     pub door_l: bool,
     pub door_r: bool,
     pub door_u: bool,
     pub door_d: bool,
+    /// Top tile row of the 4-tile-tall left/right doorway (`h - 6` by default).
+    pub door_l_row: usize,
+    pub door_r_row: usize,
+    /// Left tile column of the 4-tile-wide up/down doorway (`w/2 - 2` by default).
+    pub door_u_col: usize,
+    pub door_d_col: usize,
     pub cleared: bool,
     pub visited: bool,
     pub spawns: Vec<EnemySpawn>,
@@ -101,62 +109,89 @@ pub struct WorldSpec {
     pub kind: RoomKind,
 }
 
-fn fill(tiles: &mut [RoomTile], x0: usize, y0: usize, x1: usize, y1: usize, t: RoomTile) {
-    for y in y0..=y1.min(ROOM_H - 1) {
-        for x in x0..=x1.min(ROOM_W - 1) {
-            tiles[y * ROOM_W + x] = t;
+fn fill_sz(tiles: &mut [RoomTile], rw: usize, rh: usize, x0: usize, y0: usize, x1: usize, y1: usize, t: RoomTile) {
+    for y in y0..=y1.min(rh - 1) {
+        for x in x0..=x1.min(rw - 1) {
+            tiles[y * rw + x] = t;
         }
     }
 }
 
-fn base_box(door_l: bool, door_r: bool, door_u: bool, door_d: bool) -> Vec<RoomTile> {
-    let mut tiles = vec![RoomTile::Air; ROOM_W * ROOM_H];
-    for x in 0..ROOM_W {
+fn fill(tiles: &mut [RoomTile], x0: usize, y0: usize, x1: usize, y1: usize, t: RoomTile) {
+    fill_sz(tiles, ROOM_W, ROOM_H, x0, y0, x1, y1, t);
+}
+
+fn base_box_sz(
+    rw: usize,
+    rh: usize,
+    door_l: bool,
+    door_r: bool,
+    door_u: bool,
+    door_d: bool,
+    l_row: usize,
+    r_row: usize,
+    u_col: usize,
+    d_col: usize,
+) -> Vec<RoomTile> {
+    let mut tiles = vec![RoomTile::Air; rw * rh];
+    for x in 0..rw {
         tiles[x] = RoomTile::Solid;
-        tiles[ROOM_W + x] = RoomTile::Solid;
-        tiles[15 * ROOM_W + x] = RoomTile::Solid;
-        tiles[16 * ROOM_W + x] = RoomTile::Solid;
+        tiles[rw + x] = RoomTile::Solid;
+        tiles[(rh - 2) * rw + x] = RoomTile::Solid;
+        tiles[(rh - 1) * rw + x] = RoomTile::Solid;
     }
-    for y in 0..ROOM_H {
-        tiles[y * ROOM_W] = RoomTile::Solid;
-        tiles[y * ROOM_W + (ROOM_W - 1)] = RoomTile::Solid;
+    for y in 0..rh {
+        tiles[y * rw] = RoomTile::Solid;
+        tiles[y * rw + (rw - 1)] = RoomTile::Solid;
     }
-    carve_doors(&mut tiles, door_l, door_r, door_u, door_d);
+    carve_doors_sz(&mut tiles, rw, rh, door_l, door_r, door_u, door_d, l_row, r_row, u_col, d_col);
     tiles
 }
 
-fn carve_doors(tiles: &mut [RoomTile], door_l: bool, door_r: bool, door_u: bool, door_d: bool) {
+#[allow(clippy::too_many_arguments)]
+fn carve_doors_sz(
+    tiles: &mut [RoomTile],
+    rw: usize,
+    rh: usize,
+    door_l: bool,
+    door_r: bool,
+    door_u: bool,
+    door_d: bool,
+    l_row: usize,
+    r_row: usize,
+    u_col: usize,
+    d_col: usize,
+) {
     if door_l {
-        for y in 11..=14 {
-            tiles[y * ROOM_W] = RoomTile::Air;
-            tiles[y * ROOM_W + 1] = RoomTile::Air;
+        for y in l_row..=(l_row + 3).min(rh - 3) {
+            tiles[y * rw] = RoomTile::Air;
+            tiles[y * rw + 1] = RoomTile::Air;
         }
     }
     if door_r {
-        for y in 11..=14 {
-            tiles[y * ROOM_W + (ROOM_W - 1)] = RoomTile::Air;
-            tiles[y * ROOM_W + (ROOM_W - 2)] = RoomTile::Air;
+        for y in r_row..=(r_row + 3).min(rh - 3) {
+            tiles[y * rw + (rw - 1)] = RoomTile::Air;
+            tiles[y * rw + (rw - 2)] = RoomTile::Air;
         }
     }
     if door_u {
-        for x in 13..=16 {
+        for x in u_col..=(u_col + 3).min(rw - 2) {
             tiles[x] = RoomTile::Air;
-            tiles[ROOM_W + x] = RoomTile::Air;
-            tiles[2 * ROOM_W + x] = RoomTile::Air;
-            tiles[3 * ROOM_W + x] = RoomTile::Air;
+            tiles[rw + x] = RoomTile::Air;
+            tiles[2 * rw + x] = RoomTile::Air;
+            tiles[3 * rw + x] = RoomTile::Air;
         }
-        // Safe stepping platforms to climb up through ceiling doors
-        fill(tiles, 12, 6, 17, 6, RoomTile::Platform);
-        fill(tiles, 10, 10, 14, 10, RoomTile::Platform);
-        fill(tiles, 15, 10, 19, 10, RoomTile::Platform);
+        fill_sz(tiles, rw, rh, u_col.saturating_sub(1), 6, u_col + 4, 6, RoomTile::Platform);
+        fill_sz(tiles, rw, rh, u_col.saturating_sub(3), 10, u_col + 1, 10, RoomTile::Platform);
+        fill_sz(tiles, rw, rh, u_col + 2, 10, u_col + 6, 10, RoomTile::Platform);
     }
     if door_d {
-        for x in 13..=16 {
-            tiles[12 * ROOM_W + x] = RoomTile::Air;
-            tiles[13 * ROOM_W + x] = RoomTile::Air;
-            tiles[14 * ROOM_W + x] = RoomTile::Air;
-            tiles[15 * ROOM_W + x] = RoomTile::Platform;
-            tiles[16 * ROOM_W + x] = RoomTile::Air;
+        for x in d_col..=(d_col + 3).min(rw - 2) {
+            tiles[(rh - 5) * rw + x] = RoomTile::Air;
+            tiles[(rh - 4) * rw + x] = RoomTile::Air;
+            tiles[(rh - 3) * rw + x] = RoomTile::Air;
+            tiles[(rh - 2) * rw + x] = RoomTile::Platform;
+            tiles[(rh - 1) * rw + x] = RoomTile::Air;
         }
     }
 }
@@ -198,7 +233,16 @@ pub fn build_world() -> Vec<WorldRoom> {
         let door_r = has(sp.gx + 1, sp.gy);
         let door_u = has(sp.gx, sp.gy - 1);
         let door_d = has(sp.gx, sp.gy + 1);
-        let mut tiles = base_box(door_l, door_r, door_u, door_d);
+        // Flagship scrolling rooms: wide 2-screen halls & tall 2-screen vertical shafts!
+        let (rw, rh, l_row, r_row) = match (sp.gx, sp.gy) {
+            (-1, 0) | (1, 0) | (2, 0) => (60, 17, 11, 11), // Wide 960x270 scrolling halls!
+            (-2, 0) => (30, 34, 28, 11),                   // Tall 480x540 Crypt shaft (enter top-right, descend!)
+            (0, -2) => (30, 34, 28, 28),                   // Tall 480x540 Solar Spire climb!
+            _ => (ROOM_W, ROOM_H, 11, 11),
+        };
+        let u_col = rw / 2 - 2;
+        let d_col = rw / 2 - 2;
+        let mut tiles = base_box_sz(rw, rh, door_l, door_r, door_u, door_d, l_row, r_row, u_col, d_col);
         let mut spawns = Vec::new();
         let mut pedestals = Vec::new();
         let mut urns = vec![
@@ -223,29 +267,49 @@ pub fn build_world() -> Vec<WorldRoom> {
                 torches = vec![(96, 136), (176, 180), (304, 180), (384, 136)];
             }
             (-1, 0) => {
-                // West Cloister: Wind Boots pedestal + gentle slime intro
-                fill(&mut tiles, 6, 12, 10, 12, RoomTile::Platform);
-                fill(&mut tiles, 19, 12, 23, 12, RoomTile::Platform);
-                fill(&mut tiles, 13, 9, 16, 9, RoomTile::Platform);
+                // West Cloister (WIDE 60x17 hall!): sweeping approach to the glowing Wind Boots pedestal!
+                fill_sz(&mut tiles, rw, rh, 8, 12, 13, 12, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 18, 10, 23, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 27, 9, 33, 9, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 38, 11, 44, 11, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 49, 12, 54, 12, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 20, 14, 24, 14, RoomTile::Spike);
+                fill_sz(&mut tiles, rw, rh, 36, 14, 39, 14, RoomTile::Spike);
                 pedestals.push(Pedestal {
                     kind: PedestalKind::Relic(ItemId::WindBoots),
-                    x: 240.0,
+                    x: 480.0,
                     y: 9.0 * 16.0,
                     price: 0,
                     taken: false,
                 });
-                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 140.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 340.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 240.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 480.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 740.0, y: 240.0, is_elite: false });
+                torches = vec![(140, 148), (320, 132), (480, 110), (660, 132), (840, 148)];
+                urns = vec![
+                    Urn { x: 80.0, y: 240.0, broken: false },
+                    Urn { x: 480.0, y: 240.0, broken: false },
+                    Urn { x: 880.0, y: 240.0, broken: false },
+                ];
             }
             (1, 0) => {
-                // East Causeway: Elevated central wall nudging players to use Wind Boots (Double Jump)!
-                fill(&mut tiles, 13, 7, 16, 14, RoomTile::Solid);
-                fill(&mut tiles, 9, 11, 12, 11, RoomTile::Platform);
-                fill(&mut tiles, 17, 11, 20, 11, RoomTile::Platform);
-                fill(&mut tiles, 12, 6, 17, 6, RoomTile::Platform);
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 120.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 360.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 240.0, y: 80.0, is_elite: false });
+                // East Causeway (WIDE 60x17 bridge!): double-jump parapet leading to Clockwork Vault!
+                fill_sz(&mut tiles, rw, rh, 12, 11, 17, 11, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 26, 7, 30, 14, RoomTile::Solid);
+                fill_sz(&mut tiles, rw, rh, 21, 11, 25, 11, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 31, 11, 35, 11, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 25, 6, 31, 6, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 40, 10, 46, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 49, 12, 54, 12, RoomTile::Platform);
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 220.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 440.0, y: 80.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 690.0, y: 10.0 * 16.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 780.0, y: 240.0, is_elite: false });
+                torches = vec![(120, 148), (340, 136), (560, 136), (820, 148)];
+                urns = vec![
+                    Urn { x: 84.0, y: 240.0, broken: false },
+                    Urn { x: 880.0, y: 240.0, broken: false },
+                ];
             }
             (0, -1) => {
                 // Grand Nave: Monumental 3-Seal Gate blocking the Solar Spire!
@@ -278,14 +342,20 @@ pub fn build_world() -> Vec<WorldRoom> {
 
             // ── SUNKEN CRYPT ───────────────────────────────────────────────
             (-2, 0) => {
-                // Flooded Descent: spike trenches & sniper positioning
-                fill(&mut tiles, 6, 14, 9, 14, RoomTile::Spike);
-                fill(&mut tiles, 20, 14, 23, 14, RoomTile::Spike);
-                fill(&mut tiles, 5, 11, 10, 11, RoomTile::Platform);
-                fill(&mut tiles, 19, 11, 24, 11, RoomTile::Platform);
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 112.0, y: 11.0 * 16.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 280.0, y: 110.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 210.0, y: 240.0, is_elite: false });
+                // Flooded Descent (TALL 30x34 shaft!): enter top-right, descend stepped Crypt ledges!
+                fill_sz(&mut tiles, rw, rh, 21, 15, 28, 15, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 12, 18, 19, 18, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 4, 21, 11, 21, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 14, 24, 22, 24, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 6, 28, 12, 28, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 18, 28, 24, 28, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 5, 31, 9, 31, RoomTile::Spike);
+                fill_sz(&mut tiles, rw, rh, 20, 31, 24, 31, RoomTile::Spike);
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 128.0, y: 21.0 * 16.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 260.0, y: 280.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 240.0, y: 32.0 * 16.0, is_elite: false });
+                torches = vec![(80, 140), (400, 180), (96, 360), (384, 420)];
+                urns = vec![Urn { x: 48.0, y: 32.0 * 16.0, broken: false }, Urn { x: 432.0, y: 32.0 * 16.0, broken: false }];
             }
             (-2, 1) => {
                 // Cistern Crossing: Crypt Save Shrine + Frost Gate leading down to Tide Sanctum!
@@ -324,14 +394,21 @@ pub fn build_world() -> Vec<WorldRoom> {
 
             // ── CLOCKWORK VAULT ────────────────────────────────────────────
             (2, 0) => {
-                // Gear Hallway: Gungeon-style pillar cover & twin ledges
-                fill(&mut tiles, 8, 12, 9, 14, RoomTile::Solid);
-                fill(&mut tiles, 20, 12, 21, 14, RoomTile::Solid);
-                fill(&mut tiles, 7, 10, 11, 10, RoomTile::Platform);
-                fill(&mut tiles, 18, 10, 22, 10, RoomTile::Platform);
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 190.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 318.0, y: 10.0 * 16.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 240.0, y: 76.0, is_elite: false });
+                // Gear Hallway (WIDE 60x17 gallery!): brass pillars, cover fighting & exit down to Cinder!
+                fill_sz(&mut tiles, rw, rh, 12, 12, 13, 14, RoomTile::Solid);
+                fill_sz(&mut tiles, rw, rh, 24, 12, 25, 14, RoomTile::Solid);
+                fill_sz(&mut tiles, rw, rh, 36, 12, 37, 14, RoomTile::Solid);
+                fill_sz(&mut tiles, rw, rh, 48, 12, 49, 14, RoomTile::Solid);
+                fill_sz(&mut tiles, rw, rh, 10, 10, 15, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 22, 9, 28, 9, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 34, 10, 40, 10, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 46, 9, 52, 9, RoomTile::Platform);
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 280.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 400.0, y: 9.0 * 16.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 560.0, y: 80.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 760.0, y: 9.0 * 16.0, is_elite: true });
+                torches = vec![(140, 140), (360, 130), (600, 130), (820, 140)];
+                urns = vec![Urn { x: 80.0, y: 240.0, broken: false }, Urn { x: 880.0, y: 240.0, broken: false }];
             }
             (3, 0) => {
                 // Relay Atrium: Clockwork Save Shrine + Spark Gate leading right to Boss!
@@ -422,18 +499,22 @@ pub fn build_world() -> Vec<WorldRoom> {
 
             // ── SOLAR SPIRE (FINALE) ───────────────────────────────────────
             (0, -2) => {
-                // Spire Ascent: Final Save Shrine + optional Prism Split upgrade before the Sovereign!
-                shrine = Some((196.0, 240.0));
-                fill(&mut tiles, 4, 11, 9, 11, RoomTile::Platform);
-                fill(&mut tiles, 20, 11, 25, 11, RoomTile::Platform);
+                // Spire Ascent (TALL 30x34 cathedral climb!): Save Shrine at base -> double-jump climb -> Prism Split!
+                shrine = Some((192.0, 32.0 * 16.0));
+                fill_sz(&mut tiles, rw, rh, 4, 28, 10, 28, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 19, 25, 25, 25, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 7, 21, 14, 21, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 17, 18, 25, 18, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 5, 14, 12, 14, RoomTile::Platform);
+                fill_sz(&mut tiles, rw, rh, 11, 10, 18, 10, RoomTile::Platform);
                 pedestals.push(Pedestal {
                     kind: PedestalKind::Relic(ItemId::PrismSplit),
-                    x: 364.0,
-                    y: 11.0 * 16.0,
+                    x: 356.0,
+                    y: 18.0 * 16.0,
                     price: 0,
                     taken: false,
                 });
-                torches = vec![(80, 108), (160, 160), (320, 160), (400, 108)];
+                torches = vec![(76, 440), (404, 440), (76, 260), (404, 260), (76, 120), (404, 120)];
                 urns.clear();
             }
             _ => {
@@ -450,7 +531,7 @@ pub fn build_world() -> Vec<WorldRoom> {
         }
 
         // Guarantee doorways remain unobstructed after handcrafted placements
-        carve_doors(&mut tiles, door_l, door_r, door_u, door_d);
+        carve_doors_sz(&mut tiles, rw, rh, door_l, door_r, door_u, door_d, l_row, r_row, u_col, d_col);
 
         let cleared = spawns.is_empty();
         rooms.push(WorldRoom {
@@ -459,12 +540,18 @@ pub fn build_world() -> Vec<WorldRoom> {
             biome: sp.biome,
             gx: sp.gx,
             gy: sp.gy,
+            w: rw,
+            h: rh,
             kind: sp.kind,
             tiles,
             door_l,
             door_r,
             door_u,
             door_d,
+            door_l_row: l_row,
+            door_r_row: r_row,
+            door_u_col: u_col,
+            door_d_col: d_col,
             cleared,
             visited: id == 0,
             spawns,
