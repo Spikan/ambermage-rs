@@ -30,10 +30,45 @@ mod tests {
 
         let find = |x: i32, y: i32| rooms.iter().find(|r| r.gx == x && r.gy == y);
         for r in &rooms {
-            assert_eq!(r.door_l, find(r.gx - 1, r.gy).is_some(), "{} door_l mismatch", r.name);
-            assert_eq!(r.door_r, find(r.gx + 1, r.gy).is_some(), "{} door_r mismatch", r.name);
-            assert_eq!(r.door_u, find(r.gx, r.gy - 1).is_some(), "{} door_u mismatch", r.name);
-            assert_eq!(r.door_d, find(r.gx, r.gy + 1).is_some(), "{} door_d mismatch", r.name);
+            // Every declared door must have a reciprocal door in the target room
+            for (has_d, dx, dy, side) in [
+                (r.door_l, -1, 0, DoorSide::Left),
+                (r.door_r, 1, 0, DoorSide::Right),
+                (r.door_u, 0, -1, DoorSide::Up),
+                (r.door_d, 0, 1, DoorSide::Down),
+            ] {
+                if !has_d { continue; }
+                let nbr = find(r.gx + dx, r.gy + dy).expect("door points to missing room");
+                let back = match side {
+                    DoorSide::Left => nbr.door_r,
+                    DoorSide::Right => nbr.door_l,
+                    DoorSide::Up => nbr.door_d,
+                    DoorSide::Down => nbr.door_u,
+                };
+                assert!(back, "{} {:?} -> {} is not reciprocal!", r.name, side, nbr.name);
+
+                // STRICT: NO accidental un-gated cross-biome leaks anywhere in the world!
+                if r.biome != nbr.biome {
+                    let opp = match side {
+                        DoorSide::Left => DoorSide::Right,
+                        DoorSide::Right => DoorSide::Left,
+                        DoorSide::Up => DoorSide::Down,
+                        DoorSide::Down => DoorSide::Up,
+                    };
+                    let gated_here = r.gates.iter().any(|g| g.side == side);
+                    let gated_there = nbr.gates.iter().any(|g| g.side == opp);
+                    assert!(
+                        gated_here || gated_there,
+                        "UNGATED CROSS-BIOME LEAK: {} (b{}) {:?} <-> {} (b{})",
+                        r.name, r.biome, side, nbr.name, nbr.biome
+                    );
+                }
+            }
+
+            // Specifically assert East Cloister (1,0) does NOT leak down into Clockwork Vault!
+            if r.name == "EAST CLOISTER" {
+                assert!(!r.door_d, "East Cloister must NEVER open down into Dynamo Vault!");
+            }
 
             if r.door_d {
                 for x in r.door_d_col..=(r.door_d_col + 3) {

@@ -247,15 +247,48 @@ pub fn build_world() -> Vec<WorldRoom> {
         WorldSpec { name: "SUNLESS GROTTO", gx: -3, gy: 1, biome: 2, kind: RoomKind::Treasure },
     ];
 
-    let coords: Vec<(i32, i32)> = specs.iter().map(|s| (s.gx, s.gy)).collect();
-    let has = |x: i32, y: i32| coords.contains(&(x, y));
+    // Explicit reciprocal world edges — NO accidental cross-biome leaks from grid adjacency!
+    let edges: &[((i32, i32), (i32, i32))] = &[
+        // Dusk Citadel (Hub)
+        ((0, 0), (0, -1)),   // Citadel Gate <-> Grand Nave
+        ((0, 0), (0, 1)),    // Citadel Gate [SOLAR] <-> Citadel Cellar
+        ((0, 0), (1, 0)),    // Citadel Gate <-> East Cloister
+        ((1, 0), (2, 0)),    // East Cloister <-> Citadel Keep (Boss 1)
+        ((2, 0), (3, 0)),    // Citadel Keep <-> Relic Alcove (Wind Boots!)
+        // Citadel <-> Sunken Crypt
+        ((0, 0), (-1, 0)),   // Citadel Gate [FROST] <-> Flooded Descent
+        ((-1, 0), (-1, 1)),  // Flooded Descent <-> Cistern Crossing (Shrine)
+        ((-1, 1), (-2, 1)),  // Cistern Crossing <-> Aqueduct Hall
+        ((-2, 1), (-3, 1)),  // Aqueduct Hall <-> Sunless Grotto
+        ((-2, 1), (-2, 2)),  // Aqueduct Hall <-> Tide Sanctum (Boss 2)
+        ((-2, 2), (-1, 2)),  // Tide Sanctum <-> Tidal Lock
+        ((-1, 2), (-1, 1)),  // Tidal Lock <-> Cistern Crossing (shortcut!)
+        // Sunken Crypt <-> Clockwork Vault
+        ((-1, 2), (0, 2)),   // Tidal Lock [SPARK] <-> Gear Hallway
+        ((0, 2), (1, 2)),    // Gear Hallway <-> Relay Atrium (Shrine)
+        ((1, 2), (1, 1)),    // Relay Atrium <-> Dynamo Vault (optional!)
+        ((1, 2), (2, 2)),    // Relay Atrium <-> Pendulum Foundry (Boss 3)
+        ((2, 2), (3, 2)),    // Pendulum Foundry <-> Furnace Bridge
+        // Clockwork Vault <-> Cinder Sanctum
+        ((3, 2), (3, 1)),    // Furnace Bridge [SOLAR] <-> Ember Shaft (Shrine)
+        ((3, 1), (4, 1)),    // Ember Shaft <-> Crucible Gauntlet
+        ((4, 1), (4, 0)),    // Crucible Gauntlet <-> Cinder Throne (Boss 4)
+        ((4, 0), (3, 0)),    // Cinder Throne <-> Relic Alcove [SOLAR] shortcut!
+        // Grand Nave <-> Solar Spire
+        ((0, -1), (0, -2)),  // Grand Nave [3 SEALS] <-> Spire Ascent (Shrine)
+        ((0, -2), (0, -3)),  // Spire Ascent <-> Solar Sanctum (Final Boss)
+    ];
+    let connected = |a: (i32, i32), b: (i32, i32)| {
+        edges.iter().any(|&(u, v)| (u == a && v == b) || (u == b && v == a))
+    };
 
     let mut rooms = Vec::with_capacity(specs.len());
     for (id, sp) in specs.iter().enumerate() {
-        let door_l = has(sp.gx - 1, sp.gy);
-        let door_r = has(sp.gx + 1, sp.gy);
-        let door_u = has(sp.gx, sp.gy - 1);
-        let door_d = has(sp.gx, sp.gy + 1);
+        let here = (sp.gx, sp.gy);
+        let door_l = connected(here, (sp.gx - 1, sp.gy));
+        let door_r = connected(here, (sp.gx + 1, sp.gy));
+        let door_u = connected(here, (sp.gx, sp.gy - 1));
+        let door_d = connected(here, (sp.gx, sp.gy + 1));
         let (rw, rh, l_row, r_row) = match (sp.gx, sp.gy) {
             (1, 0) | (-2, 1) | (0, 2) => (60, 17, 11, 11), // Wide 960x270 scrolling halls!
             (-1, 0) => (30, 34, 28, 11),                   // Tall Crypt shaft (enter right-top, descend!)
