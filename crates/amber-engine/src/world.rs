@@ -354,7 +354,7 @@ pub fn build_world() -> Vec<WorldRoom> {
                 spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 240.0, y: 240.0, is_elite: true });
             }
             (1, 0) => {
-                // East Cloister (WIDE 60x17 opening gauntlet): chokepoint wall, spikes & active guards!
+                // East Cloister (WIDE 60x17 opening room): clean readable intro with 3 spaced enemies!
                 fill_sz(&mut tiles, rw, rh, 8, 12, 13, 12, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 18, 10, 24, 10, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 27, 11, 30, 14, RoomTile::Solid);
@@ -364,12 +364,9 @@ pub fn build_world() -> Vec<WorldRoom> {
                 fill_sz(&mut tiles, rw, rh, 38, 11, 45, 11, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 49, 12, 54, 12, RoomTile::Platform);
                 fill_sz(&mut tiles, rw, rh, 19, 14, 24, 14, RoomTile::Spike);
-                fill_sz(&mut tiles, rw, rh, 37, 14, 42, 14, RoomTile::Spike);
-                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 200.0, y: 240.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 340.0, y: 10.0 * 16.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 480.0, y: 88.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 680.0, y: 11.0 * 16.0, is_elite: false });
-                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 840.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 220.0, y: 240.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 464.0, y: 10.0 * 16.0, is_elite: false });
+                spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 740.0, y: 11.0 * 16.0, is_elite: false });
                 torches = vec![(140, 148), (340, 136), (560, 136), (820, 148)];
             }
             (2, 0) => {

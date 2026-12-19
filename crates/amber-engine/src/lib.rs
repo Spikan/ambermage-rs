@@ -273,5 +273,27 @@ mod tests {
         let _ = g3.step_frame(InputState::default(), false, false);
         let _ = g3.step_frame(InputState { p1: btn::START, p2: 0 }, false, false);
         assert!(g3.should_quit, "Selecting EXIT on Title Screen must set should_quit!");
+
+        // HardHat on elevated platform in East Cloister must NEVER walk off & fly!
+        let mut g4 = AmberGame::new(48_000, 0);
+        g4.restart(0, true);
+        let east = g4.world.rooms.iter().position(|r| r.name == "EAST CLOISTER").unwrap();
+        g4.world.cur_room = east;
+        g4.world.rooms[east].cleared = false;
+        g4.world.enemies = vec![game::Enemy {
+            kind: rooms::EnemyKind::HardHat,
+            x: 464.0, y: 160.0, vx: 0.0, vy: 0.0, hp: 6, max_hp: 6,
+            alive: true, timer: 50, spawn_in: 0, is_elite: false,
+            shielded: false, telegraph: false, chill: 0, hurt_flash: 0,
+        }];
+        g4.world.px = 200.0;
+        g4.world.py = 240.0;
+        g4.world.cam_x = 200.0;
+        for _ in 0..90 {
+            let _ = g4.step_frame(InputState::default(), false, false);
+        }
+        let hh = &g4.world.enemies[0];
+        assert!(hh.x >= 400.0 && hh.x <= 528.0, "HardHat walked off platform to x={}", hh.x);
+        assert!((hh.y - 160.0).abs() < 1.0, "HardHat floated to y={}", hh.y);
     }
 }

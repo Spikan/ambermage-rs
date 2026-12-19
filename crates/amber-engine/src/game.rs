@@ -608,27 +608,27 @@ impl AmberGame {
             room.cleared = false;
         }
 
-        // Deliberate Metroidvania resistance: tougher enemies, steeper biome jumps, meatier bosses!
+        // Balanced Metroidvania progression: fair opening in Dusk Citadel, steeper late-game biomes!
         let biome_scale: f32 = match cur_biome {
             1 => 1.0,
-            2 => 1.65,
-            3 => 2.25,
-            4 => 2.95,
-            _ => 3.85,
+            2 => 1.55,
+            3 => 2.15,
+            4 => 2.80,
+            _ => 3.60,
         };
 
         if !room.cleared {
             for (ei, sp) in room.spawns.iter().enumerate() {
                 let (base_hp, is_boss) = match sp.kind {
-                    EnemyKind::HardHat => (9.0, false),
-                    EnemyKind::Gargoyle => (10.0, false),
-                    EnemyKind::FlutterWisp => (7.0, false),
-                    EnemyKind::HopSlime => (8.0, false),
-                    EnemyKind::IronSentinel => (82.0, true),
-                    EnemyKind::PyroArchon => (92.0, true),
-                    EnemyKind::SolarSovereign => (145.0, true),
+                    EnemyKind::HardHat => (6.0, false),
+                    EnemyKind::Gargoyle => (6.0, false),
+                    EnemyKind::FlutterWisp => (5.0, false),
+                    EnemyKind::HopSlime => (5.0, false),
+                    EnemyKind::IronSentinel => (56.0, true),
+                    EnemyKind::PyroArchon => (78.0, true),
+                    EnemyKind::SolarSovereign => (128.0, true),
                 };
-                let elite_mult = if sp.is_elite { 1.75 } else { 1.0 };
+                let elite_mult = if sp.is_elite { 1.65 } else { 1.0 };
                 let hp = (base_hp * if is_boss { biome_scale * 0.85 } else { biome_scale } * elite_mult)
                     .round()
                     .max(4.0) as i32;
@@ -1488,11 +1488,30 @@ impl AmberGame {
         let slow_mult = if self.world.chrono_slow > 0 { 0.45 } else { 1.0 };
         let r_ref = &self.world.rooms[self.world.cur_room];
         let biome = r_ref.biome;
-        let room_px_w = (r_ref.w as i32 * TILE) as f32;
-        let floor_y = (r_ref.h as i32 - 2) as f32 * 16.0;
+        let rw = r_ref.w as i32;
+        let rh = r_ref.h as i32;
+        let tiles_ref = &r_ref.tiles;
+        let is_support = |x: f32, y: f32| -> bool {
+            let tx = (x / 16.0).floor() as i32;
+            let ty = (y / 16.0).floor() as i32;
+            if tx < 0 || tx >= rw || ty < 0 || ty >= rh {
+                return true;
+            }
+            matches!(tiles_ref[ty as usize * rw as usize + tx as usize], RoomTile::Solid | RoomTile::Platform)
+        };
+        let is_wall = |x: f32, y: f32| -> bool {
+            let tx = (x / 16.0).floor() as i32;
+            let ty = (y / 16.0).floor() as i32;
+            if tx < 0 || tx >= rw || ty < 0 || ty >= rh {
+                return true;
+            }
+            tiles_ref[ty as usize * rw as usize + tx as usize] == RoomTile::Solid
+        };
+        let room_px_w = (rw * TILE) as f32;
+        let floor_y = (rh - 2) as f32 * 16.0;
         let cam_mid_x = self.world.cam_x + SCREEN_W as f32 * 0.5;
         let cam_mid_y = self.world.cam_y + SCREEN_H as f32 * 0.5;
-        let b_spd_base = (2.25 + (biome as f32 - 1.0) * 0.34).min(4.1);
+        let b_spd_base = (1.95 + (biome as f32 - 1.0) * 0.34).min(3.9);
         let px = self.world.px;
         let py = self.world.py;
         let mut shots = Vec::new();
@@ -1521,11 +1540,29 @@ impl AmberGame {
                     let cycle = e.timer % 140;
                     e.shielded = cycle < 46;
                     e.telegraph = (62..88).contains(&cycle);
-                    if !e.shielded {
+                    // Gravity & ground landing so HardHat can NEVER float in midair!
+                    let grounded = is_support(e.x, e.y + 1.0);
+                    if !grounded {
+                        e.vy = (e.vy + 0.28 * spd).min(5.5);
+                        let prev_y = e.y;
+                        e.y += e.vy * spd;
+                        let new_ty = (e.y / 16.0).floor() as i32;
+                        if is_support(e.x, e.y) && prev_y <= new_ty as f32 * 16.0 + 4.0 {
+                            e.y = new_ty as f32 * 16.0;
+                            e.vy = 0.0;
+                        } else if e.y >= floor_y {
+                            e.y = floor_y;
+                            e.vy = 0.0;
+                        }
+                    } else if !e.shielded {
                         let dir = if px < e.x { -1.0 } else { 1.0 };
-                        e.x = (e.x + dir * 0.55 * spd).clamp(32.0, room_px_w - 32.0);
+                        let next_x = (e.x + dir * 0.55 * spd).clamp(32.0, room_px_w - 32.0);
+                        // Stop cleanly at platform ledges & walls instead of walking off into air!
+                        if is_support(next_x + dir * 8.0, e.y + 2.0) && !is_wall(next_x + dir * 9.0, e.y - 8.0) {
+                            e.x = next_x;
+                        }
                         if cycle == 88 {
-                            for dy in [-0.28f32, 0.0, 0.28] {
+                            for dy in [-0.25f32, 0.0, 0.25] {
                                 shots.push(Projectile {
                                     x: e.x + dir * 8.0, y: e.y - 9.0,
                                     vx: dir * b_spd_base, vy: dy * b_spd_base,
@@ -1588,8 +1625,9 @@ impl AmberGame {
                 EnemyKind::IronSentinel => {
                     e.timer = e.timer.wrapping_add(if enrage { 2 } else { 1 });
                     let dir = if px < e.x { -1.0 } else { 1.0 };
-                    let cyc = e.timer % 110;
-                    e.telegraph = (18..34).contains(&cyc) || (56..76).contains(&cyc);
+                    let period = if enrage { 112 } else { 128 };
+                    let cyc = e.timer % period;
+                    e.telegraph = (18..36).contains(&cyc) || (64..86).contains(&cyc);
                     e.vy += 0.28 * spd;
                     e.y += e.vy * spd;
                     e.x = (e.x + e.vx * spd).clamp(40.0, SCREEN_W as f32 - 40.0);
@@ -1598,13 +1636,13 @@ impl AmberGame {
                         e.vy = 0.0;
                         e.vx *= 0.85;
                     }
-                    if cyc == 34 {
-                        e.vy = -6.5;
-                        e.vx = dir * if enrage { 3.1 } else { 2.5 };
-                    } else if cyc == 76 {
+                    if cyc == 36 {
+                        e.vy = -6.2;
+                        e.vx = dir * if enrage { 2.8 } else { 2.2 };
+                    } else if cyc == 86 {
                         let ang = ((py - 12.0) - (e.y - 22.0)).atan2(px - e.x);
-                        let bs = (b_spd_base * 1.25).min(3.4);
-                        let spread: &[f32] = if enrage { &[-0.45, -0.22, 0.0, 0.22, 0.45] } else { &[-0.28, 0.0, 0.28] };
+                        let bs = (b_spd_base * 1.15).min(3.2);
+                        let spread: &[f32] = if enrage { &[-0.42, -0.21, 0.0, 0.21, 0.42] } else { &[-0.26, 0.0, 0.26] };
                         for &off in spread {
                             shots.push(Projectile {
                                 x: e.x, y: e.y - 22.0,
@@ -1693,11 +1731,7 @@ impl AmberGame {
                 && (px - e.x).abs() < hw + ehw - 2.0
                 && ((py - h * 0.5) - ey_mid).abs() < h * 0.5 + eh * 0.5 - 2.0
             {
-                let heavy = e.is_elite
-                    || matches!(
-                        e.kind,
-                        EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign
-                    );
+                let heavy = e.is_elite || e.kind == EnemyKind::SolarSovereign;
                 hurt_dmg = hurt_dmg.max(if heavy { 2 } else { 1 });
             }
         }
@@ -1984,7 +2018,7 @@ impl AmberGame {
 
     fn hurt_player_dmg(&mut self, dmg: i32) {
         if self.world.hurt_timer > 0 || self.world.mode != Mode::Playing { return; }
-        self.world.hurt_timer = 34;
+        self.world.hurt_timer = 46;
         self.world.vy = -3.8;
         self.world.shake = 5 + dmg.min(2) as u8;
         if self.world.soul_hp > 0 {
