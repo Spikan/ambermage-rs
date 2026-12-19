@@ -35,8 +35,10 @@ pub enum EnemyKind {
     FlutterWisp,
     /// Bouncing slime jumper with crouch telegraph
     HopSlime,
-    /// Floor boss! Hopping cannon colossus with clear crouch/flash telegraphs
+    /// Floor 1 boss: hopping cannon colossus with clear crouch/flash telegraphs
     IronSentinel,
+    /// Floor 2+ boss: levitating arcane sovereign firing spiral rings & spreads
+    PyroArchon,
 }
 
 #[derive(Debug, Clone)]
@@ -50,6 +52,8 @@ pub struct EnemySpawn {
 pub enum PedestalKind {
     Relic(ItemId),
     HeartPotion, // heals +4 HP (sold in Shop!)
+    SoulOrb,     // +2 temporary Arcane Shield Hearts (sold in Shop!)
+    AltarDeal(ItemId), // Sun Altar deal: trade 2 max/current HP for a Relic!
 }
 
 #[derive(Debug, Clone)]
@@ -59,6 +63,13 @@ pub struct Pedestal {
     pub y: f32,
     pub price: u32, // 0 = free (Starter/Treasure/Boss drop), >0 = Shop!
     pub taken: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Urn {
+    pub x: f32,
+    pub y: f32,
+    pub broken: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -75,6 +86,7 @@ pub struct RoomData {
     pub visited: bool,
     pub spawns: Vec<EnemySpawn>,
     pub pedestals: Vec<Pedestal>,
+    pub urns: Vec<Urn>,
     pub floor_portal: bool,
 }
 
@@ -192,6 +204,7 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
         let tiles = build_room_tiles(kind, door_l, door_r, door_u, door_d, rng.range(3));
         let mut spawns = Vec::new();
         let mut pedestals = Vec::new();
+        let mut urns = Vec::new();
 
         match kind {
             RoomKind::Start => {
@@ -204,6 +217,8 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                         taken: false,
                     });
                 }
+                urns.push(Urn { x: 64.0, y: 15.0 * 16.0, broken: false });
+                urns.push(Urn { x: 416.0, y: 15.0 * 16.0, broken: false });
             }
             RoomKind::Treasure => {
                 pedestals.push(Pedestal {
@@ -222,24 +237,24 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                 });
             }
             RoomKind::Shop => {
-                // Cozy merchant shop: 2 discounted Relics + 1 Heart Potion!
+                // Cozy merchant shop: 1 Relic + 1 Soul Shield Orb + 1 Heart Potion!
                 pedestals.push(Pedestal {
                     kind: PedestalKind::Relic(next_item()),
-                    x: 144.0,
+                    x: 132.0,
                     y: 15.0 * 16.0,
                     price: 12,
                     taken: false,
                 });
                 pedestals.push(Pedestal {
-                    kind: PedestalKind::Relic(next_item()),
+                    kind: PedestalKind::SoulOrb,
                     x: 240.0,
                     y: 15.0 * 16.0,
-                    price: 15,
+                    price: 6,
                     taken: false,
                 });
                 pedestals.push(Pedestal {
                     kind: PedestalKind::HeartPotion,
-                    x: 336.0,
+                    x: 348.0,
                     y: 15.0 * 16.0,
                     price: 5,
                     taken: false,
@@ -263,13 +278,22 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                     };
                     spawns.push(EnemySpawn { kind: ek, x: ex, y: ey });
                 }
+                // Breakable arcane urns (Isaac-style micro-rewards!)
+                let urn_spots = [68.0, 412.0];
+                for &ux in &urn_spots {
+                    if rng.range(100) < 75 {
+                        urns.push(Urn { x: ux, y: 15.0 * 16.0, broken: false });
+                    }
+                }
             }
             RoomKind::Boss => {
-                spawns.push(EnemySpawn {
-                    kind: EnemyKind::IronSentinel,
-                    x: 340.0,
-                    y: 15.0 * 16.0,
-                });
+                let boss_kind = if floor % 2 == 1 {
+                    EnemyKind::IronSentinel
+                } else {
+                    EnemyKind::PyroArchon
+                };
+                let by = if boss_kind == EnemyKind::PyroArchon { 120.0 } else { 15.0 * 16.0 };
+                spawns.push(EnemySpawn { kind: boss_kind, x: 340.0, y: by });
             }
         }
 
@@ -287,6 +311,7 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
             visited: i == 0,
             spawns,
             pedestals,
+            urns,
             floor_portal: false,
         });
     }

@@ -16,7 +16,7 @@ use crate::rooms::{
 };
 use crate::sprites::{
     draw_amber_mage, draw_gargoyle, draw_hardhat, draw_iron_sentinel, draw_merchant,
-    draw_pedestal, draw_slime, draw_wisp,
+    draw_pedestal, draw_pyro_archon, draw_slime, draw_special_door, draw_urn, draw_wisp,
 };
 use crate::traits::{btn, InputState};
 
@@ -93,6 +93,15 @@ pub struct Particle {
     pub size: i32,
 }
 
+#[derive(Debug, Clone)]
+pub struct DamagePop {
+    pub x: f32,
+    pub y: f32,
+    pub text: String,
+    pub color: u32,
+    pub life: u8,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Title,
@@ -132,6 +141,9 @@ pub struct WorldState {
     pub charge_ticks: u16,
     pub hurt_timer: u8,
     pub hp: i32,
+    pub soul_hp: i32,
+    pub floor_red_hit: bool,
+    pub boss_intro: u8,
     pub gold: u32,
     pub score: u32,
     pub items: Vec<ItemId>,
@@ -141,6 +153,7 @@ pub struct WorldState {
     pub projectiles: Vec<Projectile>,
     pub pickups: Vec<Pickup>,
     pub particles: Vec<Particle>,
+    pub dmg_pops: Vec<DamagePop>,
     pub afterimages: Vec<(f32, f32, bool, u8)>,
     pub banner: Option<(String, String, u32, u16)>,
     pub chrono_slow: u8,
@@ -227,6 +240,9 @@ impl AmberGame {
             charge_ticks: 0,
             hurt_timer: 0,
             hp: stats.max_hp,
+            soul_hp: 0,
+            floor_red_hit: false,
+            boss_intro: 0,
             gold: 6,
             score: 0,
             items: Vec::new(),
@@ -236,6 +252,7 @@ impl AmberGame {
             projectiles: Vec::new(),
             pickups: Vec::new(),
             particles: Vec::new(),
+            dmg_pops: Vec::new(),
             afterimages: Vec::new(),
             banner: None,
             chrono_slow: 0,
@@ -262,10 +279,14 @@ impl AmberGame {
         self.world.pickups.clear();
         self.world.afterimages.clear();
         self.world.enemies.clear();
+        self.world.dmg_pops.clear();
         self.world.room_grace = 18;
 
         let room = &mut self.world.rooms[room_idx];
         room.visited = true;
+        if room.kind == RoomKind::Boss && !room.cleared {
+            self.world.boss_intro = 68;
+        }
         if !room.cleared {
             for sp in &room.spawns {
                 let hp = match sp.kind {
@@ -274,6 +295,7 @@ impl AmberGame {
                     EnemyKind::FlutterWisp => 2 + (self.world.floor as i32 - 1),
                     EnemyKind::HopSlime => 3 + (self.world.floor as i32 - 1),
                     EnemyKind::IronSentinel => 28 + (self.world.floor as i32 - 1) * 12,
+                    EnemyKind::PyroArchon => 34 + (self.world.floor as i32 - 1) * 14,
                 };
                 self.world.enemies.push(Enemy {
                     kind: sp.kind,
@@ -285,7 +307,7 @@ impl AmberGame {
                     max_hp: hp,
                     alive: true,
                     timer: 15,
-                    spawn_in: 30, // crisp fair materialization telegraph!
+                    spawn_in: 30,
                     shielded: false,
                     telegraph: false,
                     chill: 0,
@@ -297,6 +319,7 @@ impl AmberGame {
 
     fn next_floor(&mut self) {
         self.world.floor += 1;
+        self.world.floor_red_hit = false;
         let next_seed = self.world.seed.wrapping_add(self.world.floor as u64 * 0x9E37);
         let mut rng = Rng::new(next_seed);
         self.world.rooms = generate_floor(self.world.floor, next_seed, &mut rng);
@@ -360,6 +383,13 @@ impl AmberGame {
                 self.transition = None;
             }
             return self.audio.step_frame_stereo(true, false);
+        }
+
+        // Dramatic Isaac-style Boss VS splash card before battle starts!
+        if self.world.boss_intro > 0 {
+            self.world.boss_intro -= 1;
+            self.world.tick = self.world.tick.wrapping_add(1);
+            return self.audio.step_frame_stereo(true, true);
         }
 
         let p1 = input.p1;
@@ -530,16 +560,26 @@ impl AmberGame {
             self.check_doors(down_now);
         }
 
-        // Pedestals: Free (walk over) vs Shop (press UP to buy!)
+        // Pedestals: Free (walk over) vs Shop/Altar (press UP to buy/accept!)
         let mut claimed = None;
         for (i, p) in self.world.rooms[self.world.cur_room].pedestals.iter().enumerate() {
             if !p.taken && (self.world.px - p.x).abs() < 18.0 && (self.world.py - p.y).abs() < 28.0 {
-                if p.price == 0 {
-                    claimed = Some((i, p.kind, 0));
-                    break;
-                } else if up_edge && self.world.gold >= p.price {
-                    claimed = Some((i, p.kind, p.price));
-                    break;
+                match p.kind {
+                    PedestalKind::AltarDeal(_) => {
+                        if up_edge && self.world.hp > 2 {
+                            claimed = Some((i, p.kind, 0));
+                            break;
+                        }
+                    }
+                    _ if p.price == 0 => {
+                        claimed = Some((i, p.kind, 0));
+                        break;
+                    }
+                    _ if up_edge && self.world.gold >= p.price => {
+                        claimed = Some((i, p.kind, p.price));
+                        break;
+                    }
+                    _ => {}
                 }
             }
         }
@@ -553,12 +593,37 @@ impl AmberGame {
             self.world.gold = self.world.gold.saturating_sub(cost);
             match kind {
                 PedestalKind::Relic(it) => self.grant_item(it),
+                PedestalKind::AltarDeal(it) => {
+                    self.world.hp = (self.world.hp - 2).max(1);
+                    self.grant_item(it);
+                }
                 PedestalKind::HeartPotion => {
                     self.world.hp = (self.world.hp + 4).min(self.world.stats.max_hp);
                     self.world.banner = Some(("HEART POTION".into(), "+4 HP RESTORED".into(), 0xFF5A8A, 90));
                     self.audio.trigger(Sfx::ItemGet);
                     self.spawn_burst(self.world.px, self.world.py - 12.0, 0xFF5A8A, 12);
                 }
+                PedestalKind::SoulOrb => {
+                    self.world.soul_hp = (self.world.soul_hp + 2).min(6);
+                    self.world.banner = Some(("SOUL SHIELD".into(), "+2 ARCANE SHIELDS".into(), 0x5CEBFF, 95));
+                    self.audio.trigger(Sfx::ItemGet);
+                    self.spawn_burst(self.world.px, self.world.py - 12.0, 0x5CEBFF, 12);
+                }
+            }
+        }
+
+        // Dash straight through breakable Arcane Urns!
+        if self.world.dash_timer > 0 {
+            let cur = self.world.cur_room;
+            let mut broke = Vec::new();
+            for u in &mut self.world.rooms[cur].urns {
+                if !u.broken && (self.world.px - u.x).abs() < 16.0 && (self.world.py - u.y).abs() < 24.0 {
+                    u.broken = true;
+                    broke.push((u.x, u.y));
+                }
+            }
+            for (ux, uy) in broke {
+                self.on_urn_broken(ux, uy);
             }
         }
 
@@ -576,6 +641,10 @@ impl AmberGame {
         self.update_projectiles();
         self.update_pickups();
         self.update_particles();
+        self.world.dmg_pops.retain_mut(|d| {
+            d.y -= 0.45;
+            if d.life > 1 { d.life -= 1; true } else { false }
+        });
 
         self.world.afterimages.retain_mut(|a| {
             if a.3 > 1 { a.3 -= 1; true } else { false }
@@ -590,18 +659,36 @@ impl AmberGame {
                 let bonus = ItemId::ALL[self.world.rng.range(ItemId::ALL.len())];
                 self.world.rooms[cur].pedestals.push(Pedestal {
                     kind: PedestalKind::Relic(bonus),
-                    x: 160.0,
+                    x: 156.0,
                     y: 15.0 * 16.0,
                     price: 0,
                     taken: false,
                 });
+                // Isaac-style Sun Altar Devil Deal if you beat the floor without taking Vital HP damage!
+                if !self.world.floor_red_hit {
+                    let deal = ItemId::ALL[self.world.rng.range(ItemId::ALL.len())];
+                    self.world.rooms[cur].pedestals.push(Pedestal {
+                        kind: PedestalKind::AltarDeal(deal),
+                        x: 324.0,
+                        y: 15.0 * 16.0,
+                        price: 0,
+                        taken: false,
+                    });
+                    self.world.banner = Some((
+                        "SUN ALTAR OPENED!".into(),
+                        "NO-HIT DEAL: TRADE 2 HP -> RELIC".into(),
+                        0xFF6B6B,
+                        200,
+                    ));
+                } else {
+                    self.world.banner = Some((
+                        "BOSS DEFEATED!".into(),
+                        "CLAIM RELIC -> ENTER PORTAL".into(),
+                        0xFFD23F,
+                        180,
+                    ));
+                }
                 self.world.score += 1000 * self.world.floor;
-                self.world.banner = Some((
-                    "BOSS DEFEATED!".into(),
-                    "CLAIM RELIC -> ENTER PORTAL".into(),
-                    0xFFD23F,
-                    180,
-                ));
                 self.audio.trigger(Sfx::BossWin);
             } else {
                 self.audio.trigger(Sfx::DoorOpen);
@@ -799,6 +886,40 @@ impl AmberGame {
         }
     }
 
+    fn on_urn_broken(&mut self, ux: f32, uy: f32) {
+        self.audio.trigger(Sfx::Hit);
+        self.spawn_burst(ux, uy - 8.0, 0xC97A50, 8);
+        let roll = self.world.rng.range(100);
+        if roll < 55 {
+            self.world.pickups.push(Pickup {
+                kind: PickupKind::Coin,
+                x: ux, y: uy - 6.0, vx: 0.0, vy: -2.4, life: 600,
+            });
+        } else if roll < 78 {
+            self.world.pickups.push(Pickup {
+                kind: PickupKind::Heart,
+                x: ux, y: uy - 6.0, vx: 0.0, vy: -2.4, life: 600,
+            });
+        } else if roll < 88 {
+            self.world.soul_hp = (self.world.soul_hp + 1).min(6);
+            self.world.dmg_pops.push(DamagePop {
+                x: ux, y: uy - 22.0, text: "+SHIELD".into(), color: 0x5CEBFF, life: 42,
+            });
+        }
+    }
+
+    fn door_dest_kind(&self, dx: i32, dy: i32) -> RoomKind {
+        let cur = &self.world.rooms[self.world.cur_room];
+        let nx = cur.gx + dx;
+        let ny = cur.gy + dy;
+        self.world
+            .rooms
+            .iter()
+            .find(|r| r.gx == nx && r.gy == ny)
+            .map(|r| r.kind)
+            .unwrap_or(RoomKind::Combat)
+    }
+
     fn check_doors(&mut self, down_held: bool) {
         let cur = self.world.cur_room;
         let (gx, gy) = (self.world.rooms[cur].gx, self.world.rooms[cur].gy);
@@ -982,10 +1103,35 @@ impl AmberGame {
                         }
                     }
                 }
+                EnemyKind::PyroArchon => {
+                    e.timer = e.timer.wrapping_add(1);
+                    let cyc = e.timer % 110;
+                    e.telegraph = (48..66).contains(&cyc);
+                    e.x = 240.0 + (e.timer as f32 * 0.025 * spd).sin() * 145.0;
+                    e.y = 104.0 + (e.timer as f32 * 0.05 * spd).sin() * 24.0;
+                    if cyc == 66 {
+                        // Crisp 8-way rotating spiral burst!
+                        let base = (e.timer as f32) * 0.13;
+                        for k in 0..8 {
+                            let ang = base + (k as f32 / 8.0) * std::f32::consts::TAU;
+                            shots.push(Projectile {
+                                x: e.x, y: e.y,
+                                vx: ang.cos() * 2.2, vy: ang.sin() * 2.2,
+                                damage: 1, size: 5, color: 0xFF3377, friendly: false,
+                                bounces: 0, pierce: 0, sawblade: false, frost: false,
+                                cluster: 0, homing: 0, charged: false, life: 170, hit_ids: Vec::new(),
+                            });
+                        }
+                    }
+                }
             }
 
-            let (ehw, eh) = if e.kind == EnemyKind::IronSentinel { (18.0, 40.0) } else { (9.0, 16.0) };
-            let ey_mid = if e.kind == EnemyKind::FlutterWisp { e.y } else { e.y - eh * 0.5 };
+            let (ehw, eh) = match e.kind {
+                EnemyKind::IronSentinel => (18.0, 40.0),
+                EnemyKind::PyroArchon => (18.0, 32.0),
+                _ => (9.0, 16.0),
+            };
+            let ey_mid = if matches!(e.kind, EnemyKind::FlutterWisp | EnemyKind::PyroArchon) { e.y } else { e.y - eh * 0.5 };
             if self.world.dash_timer == 0
                 && (px - e.x).abs() < hw + ehw - 2.0
                 && ((py - h * 0.5) - ey_mid).abs() < h * 0.5 + eh * 0.5 - 2.0
@@ -1007,6 +1153,8 @@ impl AmberGame {
         let mut hits: Vec<(usize, i32, bool)> = Vec::new();
         let mut deflected = false;
         let mut hurt = false;
+        let mut broken_urns = Vec::new();
+        let mut deflect_pops = Vec::new();
 
         let projs = std::mem::take(&mut self.world.projectiles);
         for mut pr in projs {
@@ -1067,16 +1215,29 @@ impl AmberGame {
             }
 
             if pr.friendly {
+                // Friendly shots also shatter Arcane Urns!
+                let cur_r = self.world.cur_room;
+                for u in &mut self.world.rooms[cur_r].urns {
+                    if !u.broken && (pr.x - u.x).abs() < 12.0 && (pr.y - (u.y - 8.0)).abs() < 14.0 {
+                        u.broken = true;
+                        broken_urns.push((u.x, u.y));
+                    }
+                }
                 let mut remove = false;
                 for (ei, e) in self.world.enemies.iter().enumerate() {
                     if !e.alive || e.spawn_in > 0 || pr.hit_ids.contains(&ei) { continue; }
-                    let (ehw, eh) = if e.kind == EnemyKind::IronSentinel { (18.0, 40.0) } else { (10.0, 18.0) };
-                    let ey_mid = if e.kind == EnemyKind::FlutterWisp { e.y } else { e.y - eh * 0.5 };
+                    let (ehw, eh) = match e.kind {
+                        EnemyKind::IronSentinel => (18.0, 40.0),
+                        EnemyKind::PyroArchon => (18.0, 32.0),
+                        _ => (10.0, 18.0),
+                    };
+                    let ey_mid = if matches!(e.kind, EnemyKind::FlutterWisp | EnemyKind::PyroArchon) { e.y } else { e.y - eh * 0.5 };
                     if (pr.x - e.x).abs() < ehw + pr.size as f32 * 0.5
                         && (pr.y - ey_mid).abs() < eh * 0.5 + pr.size as f32 * 0.5
                     {
                         if e.shielded && !pr.charged && !pr.sawblade {
                             deflected = true;
+                            deflect_pops.push((e.x, e.y - 20.0));
                             remove = true;
                         } else {
                             hits.push((ei, pr.damage, pr.frost));
@@ -1103,6 +1264,14 @@ impl AmberGame {
         self.world.projectiles = alive;
         self.world.projectiles.extend(spawns);
         if deflected { self.audio.trigger(Sfx::Deflect); }
+        for (dx, dy) in deflect_pops {
+            self.world.dmg_pops.push(DamagePop {
+                x: dx, y: dy, text: "DINK".into(), color: 0xB8C6DB, life: 22,
+            });
+        }
+        for (ux, uy) in broken_urns {
+            self.on_urn_broken(ux, uy);
+        }
         for (ei, dmg, frost) in hits {
             self.damage_enemy(ei, dmg, frost);
         }
@@ -1136,15 +1305,24 @@ impl AmberGame {
 
     fn damage_enemy(&mut self, idx: usize, dmg: i32, frost: bool) {
         let mut killed = None;
+        let mut pop_pos = None;
         if let Some(e) = self.world.enemies.get_mut(idx) {
             if !e.alive { return; }
             e.hp -= dmg;
             e.hurt_flash = 5;
             if frost { e.chill = 100; }
+            pop_pos = Some((e.x, e.y - if matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon) { 36.0 } else { 22.0 }));
             if e.hp <= 0 {
                 e.alive = false;
-                killed = Some((e.x, e.y - 10.0, e.kind == EnemyKind::IronSentinel));
+                killed = Some((e.x, e.y - 10.0, matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon)));
             }
+        }
+        if let Some((px, py)) = pop_pos {
+            self.world.dmg_pops.push(DamagePop {
+                x: px, y: py, text: format!("{dmg}"),
+                color: if frost { 0x7CF3FF } else if dmg >= 3 { 0xFFD23F } else { 0xFFB042 },
+                life: 24,
+            });
         }
         if let Some((ex, ey, is_boss)) = killed {
             self.world.score += if is_boss { 500 } else { 100 };
@@ -1216,10 +1394,18 @@ impl AmberGame {
 
     fn hurt_player(&mut self) {
         if self.world.hurt_timer > 0 || self.world.mode != Mode::Playing { return; }
-        self.world.hp -= 1;
         self.world.hurt_timer = 58;
         self.world.vy = -3.8;
         self.world.shake = 5;
+        // Arcane Shield Hearts (blue souls) absorb hits FIRST without ruining your No-Hit Sun Altar deal!
+        if self.world.soul_hp > 0 {
+            self.world.soul_hp -= 1;
+            self.audio.trigger(Sfx::Deflect);
+            self.spawn_burst(self.world.px, self.world.py - 12.0, 0x5CEBFF, 10);
+            return;
+        }
+        self.world.hp -= 1;
+        self.world.floor_red_hit = true;
         if self.world.hp <= 0 {
             self.world.hp = 0;
             self.world.mode = Mode::Dead;
@@ -1332,22 +1518,16 @@ impl AmberGame {
             }
         }
 
-        // Unmistakable door barriers (locked) or glowing exit chevrons (open!)
-        if !room.cleared {
-            let bar = if (self.world.tick / 8) % 2 == 0 { 0xFFA233 } else { 0xFFE26A };
-            if room.door_l { fill_rect(fb, sx_off, 11 * TILE + sy_off, 6, 4 * TILE, bar); }
-            if room.door_r { fill_rect(fb, (ROOM_W as i32 - 1) * TILE + 10 + sx_off, 11 * TILE + sy_off, 6, 4 * TILE, bar); }
-            if room.door_u { fill_rect(fb, 13 * TILE + sx_off, 16 + sy_off, 4 * TILE, 6, bar); }
-            if room.door_d { fill_rect(fb, 13 * TILE + sx_off, 15 * TILE - 4 + sy_off, 4 * TILE, 6, bar); }
-        } else {
-            let pulse = (self.world.tick / 16) % 2 == 0;
-            let arrow_c = if pulse { 0xFFFFFF } else { 0x7CF3FF };
-            let bob = if pulse { 1 } else { 0 };
-            if room.door_l { draw_text_shadow(fb, 6 + sx_off, 12 * TILE + 10 + sy_off, "<", arrow_c, 1); }
-            if room.door_r { draw_text_shadow(fb, SCREEN_W as i32 - 12 + sx_off, 12 * TILE + 10 + sy_off, ">", arrow_c, 1); }
-            if room.door_u { draw_text_shadow(fb, 237 + sx_off, 16 - bob + sy_off, "^", arrow_c, 1); }
-            if room.door_d {
-                draw_text_shadow(fb, 237 + sx_off, 15 * TILE - 12 + bob + sy_off, "v", arrow_c, 1);
+        // Unmistakable Isaac-style ornate Doors (Boss Skull / Treasure Crown / Shop Coin!)
+        if room.door_l { draw_special_door(fb, 0, self.door_dest_kind(-1, 0), room.cleared, self.world.tick); }
+        if room.door_r { draw_special_door(fb, 1, self.door_dest_kind(1, 0), room.cleared, self.world.tick); }
+        if room.door_u { draw_special_door(fb, 2, self.door_dest_kind(0, -1), room.cleared, self.world.tick); }
+        if room.door_d { draw_special_door(fb, 3, self.door_dest_kind(0, 1), room.cleared, self.world.tick); }
+
+        // Breakable Arcane Urns
+        for u in &room.urns {
+            if !u.broken {
+                draw_urn(fb, u.x as i32 + sx_off, u.y as i32 + sy_off);
             }
         }
 
@@ -1370,15 +1550,20 @@ impl AmberGame {
                 draw_pedestal(fb, p.x as i32 + sx_off, p.y as i32 + sy_off, p.kind, p.price, self.world.gold, self.world.tick);
                 if (self.world.px - p.x).abs() < 42.0 {
                     let label = match p.kind {
-                        PedestalKind::Relic(it) => it.name(),
+                        PedestalKind::Relic(it) | PedestalKind::AltarDeal(it) => it.name(),
                         PedestalKind::HeartPotion => "HEART POTION",
+                        PedestalKind::SoulOrb => "SOUL SHIELD",
                     };
                     let lcol = match p.kind {
-                        PedestalKind::Relic(it) => it.color(),
+                        PedestalKind::Relic(it) | PedestalKind::AltarDeal(it) => it.color(),
                         PedestalKind::HeartPotion => 0xFF5A8A,
+                        PedestalKind::SoulOrb => 0x5CEBFF,
                     };
                     draw_text_shadow(fb, p.x as i32 - (label.len() as i32 * 3) + sx_off, p.y as i32 - 56 + sy_off, label, lcol, 1);
-                    if p.price > 0 {
+                    if matches!(p.kind, PedestalKind::AltarDeal(_)) {
+                        let hint = if self.world.hp > 2 { "UP: TRADE 2 HP" } else { "NEED 3+ HP" };
+                        draw_text_shadow(fb, p.x as i32 - (hint.len() as i32 * 3) + sx_off, p.y as i32 - 66 + sy_off, hint, 0xFF6B6B, 1);
+                    } else if p.price > 0 {
                         let hint = if self.world.gold >= p.price { "UP: BUY" } else { "NEED GOLD" };
                         draw_text_shadow(fb, p.x as i32 - (hint.len() as i32 * 3) + sx_off, p.y as i32 - 66 + sy_off, hint, 0xECFCFF, 1);
                     }
@@ -1429,7 +1614,20 @@ impl AmberGame {
                     stroke_rect(fb, SCREEN_W as i32 - 22, 68, 10, max_h + 4, 0xFFE26A);
                     fill_rect(fb, SCREEN_W as i32 - 20, 70 + (max_h - fill_h), 6, fill_h, 0xFF5A5A);
                 }
+                EnemyKind::PyroArchon => {
+                    draw_pyro_archon(fb, ex, ey, ch, e.hurt_flash > 0, e.telegraph, self.world.tick);
+                    let max_h = 84;
+                    let fill_h = ((e.hp.max(0) * max_h) / e.max_hp.max(1)).min(max_h);
+                    fill_rect(fb, SCREEN_W as i32 - 22, 68, 10, max_h + 4, 0x101321);
+                    stroke_rect(fb, SCREEN_W as i32 - 22, 68, 10, max_h + 4, 0xFF4757);
+                    fill_rect(fb, SCREEN_W as i32 - 20, 70 + (max_h - fill_h), 6, fill_h, 0xFF7B29);
+                }
             }
+        }
+
+        // Floating Damage Numbers
+        for d in &self.world.dmg_pops {
+            draw_text_shadow(fb, d.x as i32 - (d.text.len() as i32 * 3) + sx_off, d.y as i32 + sy_off, &d.text, d.color, 1);
         }
 
         // High-contrast Projectiles (enemy orbs = bright magenta-red with white core!)
@@ -1526,21 +1724,29 @@ impl AmberGame {
 
         let fb = &mut self.fb;
 
-        // Top HUD (HP + Gold + Floor/Score + Relic strip + Synergy badges + Mini-map!)
+        // Top HUD (Vital HP + Arcane Shield Hearts + Gold + Floor/Score + Relic strip + Mini-map!)
         if self.world.mode != Mode::Title {
-            fill_rect_alpha(fb, 6, 4, 294, 22, 0x0B0814, 190);
-            stroke_rect(fb, 6, 4, 294, 22, 0xE86318);
-            for i in 0..self.world.stats.max_hp.min(14) {
+            fill_rect_alpha(fb, 6, 4, 336, 22, 0x0B0814, 190);
+            stroke_rect(fb, 6, 4, 336, 22, 0xE86318);
+            let mut pip_x = 12;
+            for i in 0..self.world.stats.max_hp.min(12) {
                 let col = if i < self.world.hp { 0xFFB042 } else { 0x261B33 };
-                fill_rect(fb, 12 + i * 7, 9, 5, 11, col);
-                if i < self.world.hp { put_px(fb, 13 + i * 7, 10, 0xFFF2A6); }
+                fill_rect(fb, pip_x, 9, 5, 11, col);
+                if i < self.world.hp { put_px(fb, pip_x + 1, 10, 0xFFF2A6); }
+                pip_x += 7;
             }
-            draw_coin_icon(fb, 122, 14, self.world.tick);
-            draw_text_shadow(fb, 130, 11, &format!("{}", self.world.gold), 0xFFD23F, 1);
-            draw_text_shadow(fb, 166, 11, &format!("F{}  {}", self.world.floor, self.world.score), 0xECFCFF, 1);
+            for _ in 0..self.world.soul_hp.min(6) {
+                fill_rect(fb, pip_x, 9, 5, 11, 0x38D1FF);
+                put_px(fb, pip_x + 1, 10, 0xFFFFFF);
+                pip_x += 7;
+            }
+            let info_x = pip_x.max(122) + 6;
+            draw_coin_icon(fb, info_x, 14, self.world.tick);
+            draw_text_shadow(fb, info_x + 8, 11, &format!("{}", self.world.gold), 0xFFD23F, 1);
+            draw_text_shadow(fb, info_x + 36, 11, &format!("F{}  {}", self.world.floor, self.world.score), 0xECFCFF, 1);
 
             if !self.world.synergies.is_empty() {
-                draw_text_shadow(fb, 240, 11, &format!("SYN:{}", self.world.synergies.len()), 0x9EFFE2, 1);
+                draw_text_shadow(fb, info_x + 104, 11, &format!("SYN:{}", self.world.synergies.len()), 0x9EFFE2, 1);
             }
 
             // Mini-map top-right (White=You, Red=Boss, Gold=Treasure, Mint=Shop, Cyan=Visited)
@@ -1579,6 +1785,23 @@ impl AmberGame {
             }
         }
 
+        // Dramatic Isaac-style Boss VS Splash Card!
+        if self.world.boss_intro > 0 {
+            let boss_name = if self.world.floor % 2 == 1 { "IRON SENTINEL" } else { "PYRO ARCHON" };
+            fill_rect_alpha(fb, 0, 74, SCREEN_W as i32, 116, 0x09040C, 220);
+            fill_rect(fb, 0, 74, SCREEN_W as i32, 3, 0xFF4757);
+            fill_rect(fb, 0, 187, SCREEN_W as i32, 3, 0xFF4757);
+            draw_amber_mage(fb, 110, 164, true, true, false, false, true, false, 2, self.world.tick);
+            draw_text_shadow(fb, 226, 120, "VS", 0xFFD23F, 3);
+            if self.world.floor % 2 == 1 {
+                draw_iron_sentinel(fb, 368, 168, false, false, true, self.world.tick);
+            } else {
+                draw_pyro_archon(fb, 368, 134, false, false, true, self.world.tick);
+            }
+            draw_text_shadow(fb, 66, 86, "AMBER MAGE", 0xFFB042, 1);
+            draw_text_shadow(fb, 322, 86, boss_name, 0xFF6B6B, 1);
+        }
+
         if self.show_debug {
             stroke_rect(fb, self.world.px as i32 - 6, self.world.py as i32 - 22, 12, 22, 0x00FF88);
             for e in &self.world.enemies {
@@ -1611,11 +1834,12 @@ impl AmberGame {
                 draw_text_shadow(fb, 112, 238, "DOWN ON 'v' GRATE: EXIT DOWN   M: MUSIC   R: NEW", 0x9C94B8, 1);
             }
             Mode::Dead => {
-                fill_rect_alpha(fb, 112, 92, 256, 76, 0x0B0814, 215);
-                stroke_rect(fb, 112, 92, 256, 76, 0xFF5A5A);
-                draw_text_shadow(fb, 148, 106, "FALL OF MAGE", 0xFF7B7B, 2);
-                draw_text_shadow(fb, 128, 130, &format!("FLOOR {}  |  SCORE {}  |  RELICS {}", self.world.floor, self.world.score, self.world.items.len()), 0xFFE26A, 1);
-                draw_text_shadow(fb, 136, 148, "ENTER/A: NEW RUN  |  L2: REWIND", 0xECFCFF, 1);
+                fill_rect_alpha(fb, 102, 86, 276, 88, 0x0B0814, 220);
+                stroke_rect(fb, 102, 86, 276, 88, 0xFF5A5A);
+                draw_text_shadow(fb, 148, 100, "FALL OF MAGE", 0xFF7B7B, 2);
+                draw_text_shadow(fb, 124, 124, &format!("FLOOR {}  |  SCORE {}  |  RELICS {}", self.world.floor, self.world.score, self.world.items.len()), 0xFFE26A, 1);
+                draw_text_shadow(fb, 162, 138, &format!("SEED {:08X}", (self.world.seed & 0xFFFF_FFFF) as u32), 0x9C94B8, 1);
+                draw_text_shadow(fb, 134, 154, "ENTER/A: NEW RUN  |  L2: REWIND", 0xECFCFF, 1);
             }
             Mode::Playing => {}
         }

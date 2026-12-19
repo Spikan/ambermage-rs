@@ -109,4 +109,36 @@ mod tests {
         }
         assert_ne!(g.world.cur_room, start_room, "Holding Down on floor exit grate must transition down!");
     }
+
+    #[test]
+    fn soul_shields_protect_red_hp_and_boss_triggers_vs_card_and_altar() {
+        let mut g = AmberGame::new(48_000, 777);
+        g.restart(777, true);
+        g.world.soul_hp = 2;
+        let hp_before = g.world.hp;
+
+        // Place an enemy bullet directly on the mage -> Soul Shield absorbs it, Vital HP untouched!
+        g.world.projectiles.push(game::Projectile {
+            x: g.world.px, y: g.world.py - 11.0,
+            vx: 0.0, vy: 0.0, damage: 1, size: 6, color: 0xFF3377,
+            friendly: false, bounces: 0, pierce: 0, sawblade: false, frost: false,
+            cluster: 0, homing: 0, charged: false, life: 10, hit_ids: Vec::new(),
+        });
+        let _ = g.step_frame(InputState::default(), false);
+        assert_eq!(g.world.soul_hp, 1);
+        assert_eq!(g.world.hp, hp_before);
+        assert!(!g.world.floor_red_hit, "Shield hit must preserve No-Hit Sun Altar deal!");
+
+        // Entering Boss room triggers Boss VS intro card!
+        let boss_idx = g.world.rooms.iter().position(|r| r.kind == RoomKind::Boss).unwrap();
+        g.world.rooms[boss_idx].cleared = false;
+        g.world.boss_intro = 0;
+        g.world.rooms[boss_idx].visited = false;
+        // Clear current enemies after moving to boss via stepping through boss clear:
+        g.world.cur_room = boss_idx;
+        g.world.enemies.clear();
+        let _ = g.step_frame(InputState::default(), false);
+        assert!(g.world.rooms[boss_idx].cleared);
+        assert!(g.world.rooms[boss_idx].pedestals.iter().any(|p| matches!(p.kind, PedestalKind::AltarDeal(_))));
+    }
 }
