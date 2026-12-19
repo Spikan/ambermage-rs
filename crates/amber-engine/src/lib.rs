@@ -161,4 +161,47 @@ mod tests {
         assert_eq!(g2.world.cur_room, g2.world.shrine_room);
         assert_eq!(g2.world.items, vec![ItemId::WindBoots]);
     }
+
+    #[test]
+    fn normal_rooms_stay_open_with_enemies_and_start_opens_pause_menu() {
+        let mut g = AmberGame::new(48_000, 0);
+        g.restart(0, true);
+
+        // Move into West Cloister which has 2 living HopSlimes
+        let west = g.world.rooms.iter().position(|r| r.name == "WEST CLOISTER").unwrap();
+        g.world.cur_room = west;
+        g.world.rooms[west].cleared = false;
+        g.world.room_grace = 0;
+        g.world.px = 478.0;
+        g.world.py = 240.0;
+        let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, false, false);
+        assert_eq!(g.world.rooms[g.world.cur_room].name, "CITADEL GATE", "Normal rooms must let players leave past living enemies!");
+        for _ in 0..14 { let _ = g.step_frame(InputState::default(), false, false); }
+
+        // Boss rooms MUST remain sealed while boss is alive
+        let boss = g.world.rooms.iter().position(|r| r.name == "TIDE SANCTUM").unwrap();
+        g.world.cur_room = boss;
+        g.world.rooms[boss].cleared = false;
+        g.world.boss_intro = 0;
+        g.world.room_grace = 0;
+        g.world.px = 240.0;
+        g.world.py = 18.0;
+        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false);
+        assert_eq!(g.world.rooms[g.world.cur_room].name, "TIDE SANCTUM", "Boss arena must stay sealed until defeated!");
+
+        // START opens Pause Menu -> DOWN twice -> RELICS & STATS -> START back -> SELECT to Map
+        g.world.prev_start = false;
+        let _ = g.step_frame(InputState { p1: btn::START, p2: 0 }, false, false);
+        assert_eq!(g.world.mode, Mode::PauseMenu);
+        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false);
+        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false);
+        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState { p1: btn::START, p2: 0 }, false, false);
+        assert_eq!(g.world.mode, Mode::StatsView);
+        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState { p1: btn::SELECT, p2: 0 }, false, false);
+        assert_eq!(g.world.mode, Mode::Paused);
+    }
 }

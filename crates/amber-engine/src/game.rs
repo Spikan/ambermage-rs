@@ -114,7 +114,9 @@ pub struct DamagePop {
 pub enum Mode {
     Title,
     Playing,
-    Paused,
+    PauseMenu,
+    StatsView,
+    Paused, // World Map
     Dead,
     Won,
 }
@@ -296,10 +298,14 @@ pub struct WorldState {
     pub prev_a: bool,
     pub prev_b: bool,
     pub prev_up: bool,
+    pub prev_down: bool,
     pub prev_dash: bool,
     pub prev_spell: bool,
     pub prev_start: bool,
     pub prev_map: bool,
+    pub title_cursor: u8,
+    pub show_controls: bool,
+    pub pause_cursor: u8,
     pub room_grace: u8,
 }
 
@@ -501,10 +507,14 @@ impl AmberGame {
             prev_a: false,
             prev_b: false,
             prev_up: false,
+            prev_down: false,
             prev_dash: false,
             prev_spell: false,
             prev_start: false,
             prev_map: false,
+            title_cursor: 0,
+            show_controls: false,
+            pause_cursor: 0,
             room_grace: 0,
         }
     }
@@ -714,6 +724,7 @@ impl AmberGame {
 
         let a_edge = a_now && !self.world.prev_a;
         let up_edge = up_now && !self.world.prev_up;
+        let down_edge = down_now && !self.world.prev_down;
         let dash_edge = dash_pressed && !self.world.prev_dash;
         let spell_edge = spell_pressed && !self.world.prev_spell;
         let start_edge = start_now && !self.world.prev_start;
@@ -722,6 +733,7 @@ impl AmberGame {
         self.world.prev_a = a_now;
         self.world.prev_b = b_now;
         self.world.prev_up = up_now;
+        self.world.prev_down = down_now;
         self.world.prev_dash = dash_pressed;
         self.world.prev_spell = spell_pressed;
         self.world.prev_start = start_now;
@@ -739,32 +751,103 @@ impl AmberGame {
         match self.world.mode {
             Mode::Title => {
                 self.world.tick = self.world.tick.wrapping_add(1);
-                if up_edge && self.meta.has_save {
-                    // Fresh new game from title when UP is pressed!
-                    self.meta = MetaSave::default();
-                    self.meta_dirty = true;
-                    self.restart(0, true);
-                } else if a_edge || b_now || start_edge {
-                    if self.meta.has_save {
-                        self.continue_from_save();
-                    } else {
-                        self.world.mode = Mode::Playing;
-                        self.sync_save();
-                        self.world.banner = Some((
-                            "CITADEL GATE".into(),
-                            "WEST: BOOTS  ·  UP: 3-SEAL GATE".into(),
-                            0xFFB042,
-                            150,
-                        ));
+                if self.world.show_controls {
+                    if a_edge || start_edge || map_edge || up_edge || down_edge {
+                        self.world.show_controls = false;
+                        self.audio.trigger(Sfx::Pickup);
                     }
+                    return self.audio.step_frame_stereo_floor(false, false, biome);
+                }
+                let item_count = if self.meta.has_save { 3u8 } else { 2u8 };
+                if self.world.title_cursor >= item_count {
+                    self.world.title_cursor = 0;
+                }
+                if up_edge {
+                    self.world.title_cursor = (self.world.title_cursor + item_count - 1) % item_count;
+                    self.audio.trigger(Sfx::Pickup);
+                } else if down_edge {
+                    self.world.title_cursor = (self.world.title_cursor + 1) % item_count;
+                    self.audio.trigger(Sfx::Pickup);
+                } else if a_edge || start_edge {
+                    let choice = if self.meta.has_save {
+                        self.world.title_cursor
+                    } else {
+                        self.world.title_cursor + 1
+                    };
+                    match choice {
+                        0 => {
+                            self.continue_from_save();
+                            self.audio.trigger(Sfx::Pickup);
+                        }
+                        1 => {
+                            self.meta = MetaSave::default();
+                            self.meta_dirty = true;
+                            self.restart(0, true);
+                            self.sync_save();
+                            self.audio.trigger(Sfx::Pickup);
+                        }
+                        _ => {
+                            self.world.show_controls = true;
+                            self.audio.trigger(Sfx::Pickup);
+                        }
+                    }
+                }
+                return self.audio.step_frame_stereo_floor(false, false, biome);
+            }
+            Mode::PauseMenu => {
+                self.world.tick = self.world.tick.wrapping_add(1);
+                const MENU_N: u8 = 6;
+                if map_edge {
+                    self.world.mode = Mode::Paused;
+                    self.audio.trigger(Sfx::Pickup);
+                } else if up_edge {
+                    self.world.pause_cursor = (self.world.pause_cursor + MENU_N - 1) % MENU_N;
+                    self.audio.trigger(Sfx::Pickup);
+                } else if down_edge {
+                    self.world.pause_cursor = (self.world.pause_cursor + 1) % MENU_N;
+                    self.audio.trigger(Sfx::Pickup);
+                } else if a_edge || start_edge {
+                    match self.world.pause_cursor {
+                        0 => self.world.mode = Mode::Playing,
+                        1 => self.world.mode = Mode::Paused,
+                        2 => self.world.mode = Mode::StatsView,
+                        3 => self.audio.music_enabled = !self.audio.music_enabled,
+                        4 => {
+                            let shrine = self.world.shrine_room;
+                            self.world.mode = Mode::Playing;
+                            self.world.hp = self.world.stats.max_hp;
+                            self.world.spell_charges = self.world.spell_charges.max(1);
+                            self.enter_room(shrine, 240.0, 240.0, None);
+                        }
+                        _ => {
+                            self.sync_save();
+                            self.world.mode = Mode::Title;
+                            self.world.title_cursor = 0;
+                            self.world.show_controls = false;
+                        }
+                    }
+                    self.audio.trigger(Sfx::Pickup);
+                }
+                return self.audio.step_frame_stereo_floor(false, false, biome);
+            }
+            Mode::StatsView => {
+                self.world.tick = self.world.tick.wrapping_add(1);
+                if map_edge {
+                    self.world.mode = Mode::Paused;
+                    self.audio.trigger(Sfx::Pickup);
+                } else if start_edge || a_edge {
+                    self.world.mode = Mode::PauseMenu;
                     self.audio.trigger(Sfx::Pickup);
                 }
                 return self.audio.step_frame_stereo_floor(false, false, biome);
             }
             Mode::Paused => {
                 self.world.tick = self.world.tick.wrapping_add(1);
-                if map_edge || start_edge || a_edge {
+                if map_edge || a_edge {
                     self.world.mode = Mode::Playing;
+                    self.audio.trigger(Sfx::Pickup);
+                } else if start_edge {
+                    self.world.mode = Mode::PauseMenu;
                     self.audio.trigger(Sfx::Pickup);
                 }
                 return self.audio.step_frame_stereo_floor(false, false, biome);
@@ -773,7 +856,6 @@ impl AmberGame {
                 self.world.tick = self.world.tick.wrapping_add(1);
                 self.update_particles();
                 if start_edge || a_edge {
-                    // Respawn cleanly at last Save Shrine keeping progress!
                     let shrine = self.world.shrine_room;
                     self.world.mode = Mode::Playing;
                     self.world.hp = self.world.stats.max_hp;
@@ -804,6 +886,12 @@ impl AmberGame {
                 return self.audio.step_frame_stereo_floor(false, false, biome);
             }
             Mode::Playing => {
+                if start_edge {
+                    self.world.mode = Mode::PauseMenu;
+                    self.world.pause_cursor = 0;
+                    self.audio.trigger(Sfx::Pickup);
+                    return self.audio.step_frame_stereo_floor(false, false, biome);
+                }
                 if map_edge {
                     self.world.mode = Mode::Paused;
                     self.audio.trigger(Sfx::Pickup);
@@ -926,7 +1014,8 @@ impl AmberGame {
         self.world.on_ground = false;
         self.resolve_y(hw, h, prev_y, down_now);
 
-        if self.world.rooms[self.world.cur_room].cleared && self.world.room_grace == 0 {
+        // Normal rooms ALWAYS stay open so you can dash past or retreat! Only Boss arenas & elemental gates lock!
+        if !self.room_boss_locked() && self.world.room_grace == 0 {
             self.check_doors(down_now);
         }
 
@@ -1106,6 +1195,12 @@ impl AmberGame {
         self.audio.trigger(if charged { Sfx::ChargeRelease } else { Sfx::Cast });
     }
 
+    /// Only Boss arenas seal doors during combat — normal rooms let you move freely like a classic Metroidvania!
+    fn room_boss_locked(&self) -> bool {
+        let r = &self.world.rooms[self.world.cur_room];
+        r.kind == RoomKind::Boss && !r.cleared
+    }
+
     fn side_locked_gate(&self, side: DoorSide) -> Option<(GateKind, u8)> {
         let room = &self.world.rooms[self.world.cur_room];
         for g in &room.gates {
@@ -1121,10 +1216,11 @@ impl AmberGame {
         if tx < 0 || ty < 0 || tx >= ROOM_W as i32 || ty >= ROOM_H as i32 {
             return RoomTile::Solid;
         }
-        let blocked_l = !room.cleared || self.side_locked_gate(DoorSide::Left).is_some();
-        let blocked_r = !room.cleared || self.side_locked_gate(DoorSide::Right).is_some();
-        let blocked_u = !room.cleared || self.side_locked_gate(DoorSide::Up).is_some();
-        let blocked_d = !room.cleared || self.side_locked_gate(DoorSide::Down).is_some();
+        let boss_lock = self.room_boss_locked();
+        let blocked_l = boss_lock || self.side_locked_gate(DoorSide::Left).is_some();
+        let blocked_r = boss_lock || self.side_locked_gate(DoorSide::Right).is_some();
+        let blocked_u = boss_lock || self.side_locked_gate(DoorSide::Up).is_some();
+        let blocked_d = boss_lock || self.side_locked_gate(DoorSide::Down).is_some();
         if tx == 0 && (11..=14).contains(&ty) && room.door_l && blocked_l { return RoomTile::Solid; }
         if tx == ROOM_W as i32 - 1 && (11..=14).contains(&ty) && room.door_r && blocked_r { return RoomTile::Solid; }
         if ty <= 1 && (13..=16).contains(&tx) && room.door_u && blocked_u { return RoomTile::Solid; }
@@ -1136,8 +1232,9 @@ impl AmberGame {
         let min_ty = ((self.world.py - h + 2.0) / TILE as f32).floor() as i32;
         let max_ty = ((self.world.py - 2.0) / TILE as f32).floor() as i32;
         let room = &self.world.rooms[self.world.cur_room];
-        let open_r = room.cleared && self.side_locked_gate(DoorSide::Right).is_none();
-        let open_l = room.cleared && self.side_locked_gate(DoorSide::Left).is_none();
+        let boss_lock = self.room_boss_locked();
+        let open_r = !boss_lock && self.side_locked_gate(DoorSide::Right).is_none();
+        let open_l = !boss_lock && self.side_locked_gate(DoorSide::Left).is_none();
         if self.world.vx > 0.0 {
             let tx = ((self.world.px + hw) / TILE as f32).floor() as i32;
             if tx >= ROOM_W as i32 && open_r && room.door_r { return; }
@@ -1164,7 +1261,7 @@ impl AmberGame {
     fn resolve_y(&mut self, hw: f32, h: f32, prev_y: f32, drop_through: bool) {
         let min_tx = ((self.world.px - hw + 1.5) / TILE as f32).floor() as i32;
         let max_tx = ((self.world.px + hw - 1.5) / TILE as f32).floor() as i32;
-        let down_open = self.world.rooms[self.world.cur_room].cleared && self.side_locked_gate(DoorSide::Down).is_none();
+        let down_open = !self.room_boss_locked() && self.side_locked_gate(DoorSide::Down).is_none();
         let has_door_d = self.world.rooms[self.world.cur_room].door_d;
         if self.world.vy >= 0.0 {
             let ty = (self.world.py / TILE as f32).floor() as i32;
@@ -1891,7 +1988,7 @@ impl AmberGame {
                         stroke_rect(fb, x, y, TILE, TILE, b_info.stone_edge);
                     }
                     RoomTile::Platform => {
-                        let is_exit_grate = room.cleared && room.door_d && ty == 15 && (13..=16).contains(&tx) && self.side_locked_gate(DoorSide::Down).is_none();
+                        let is_exit_grate = !self.room_boss_locked() && room.door_d && ty == 15 && (13..=16).contains(&tx) && self.side_locked_gate(DoorSide::Down).is_none();
                         if is_exit_grate {
                             fill_rect(fb, x, y, TILE, 6, 0x1E2F3A);
                             fill_rect(fb, x + 2, y + 1, TILE - 4, 3, 0x7CF3FF);
@@ -1915,11 +2012,15 @@ impl AmberGame {
             }
         }
 
-        // Doors + Locked Ability Gates!
-        if room.door_l { draw_special_door(fb, 0, self.door_dest_kind(-1, 0), room.cleared && self.side_locked_gate(DoorSide::Left).is_none(), self.world.tick); }
-        if room.door_r { draw_special_door(fb, 1, self.door_dest_kind(1, 0), room.cleared && self.side_locked_gate(DoorSide::Right).is_none(), self.world.tick); }
-        if room.door_u { draw_special_door(fb, 2, self.door_dest_kind(0, -1), room.cleared && self.side_locked_gate(DoorSide::Up).is_none(), self.world.tick); }
-        if room.door_d { draw_special_door(fb, 3, self.door_dest_kind(0, 1), room.cleared && self.side_locked_gate(DoorSide::Down).is_none(), self.world.tick); }
+        // Doors + Locked Ability Gates! (Normal rooms stay open even with enemies alive!)
+        let boss_lock = self.room_boss_locked();
+        if room.door_l { draw_special_door(fb, 0, self.door_dest_kind(-1, 0), !boss_lock && self.side_locked_gate(DoorSide::Left).is_none(), self.world.tick); }
+        if room.door_r { draw_special_door(fb, 1, self.door_dest_kind(1, 0), !boss_lock && self.side_locked_gate(DoorSide::Right).is_none(), self.world.tick); }
+        if room.door_u { draw_special_door(fb, 2, self.door_dest_kind(0, -1), !boss_lock && self.side_locked_gate(DoorSide::Up).is_none(), self.world.tick); }
+        if room.door_d { draw_special_door(fb, 3, self.door_dest_kind(0, 1), !boss_lock && self.side_locked_gate(DoorSide::Down).is_none(), self.world.tick); }
+        if boss_lock {
+            draw_text_shadow(fb, 206 + sx_off, 48 + sy_off, "BOSS SEALED", if (self.world.tick / 12) % 2 == 0 { 0xFF6B6B } else { 0xFFE26A }, 1);
+        }
         for g in &room.gates {
             if !self.is_gate_unlocked(g.kind, g.flag_id) {
                 self.draw_gate_overlay(fb, g.side, g.kind, sx_off, sy_off);
@@ -2190,9 +2291,28 @@ impl AmberGame {
         }
         self.cur_room_fb = cur_buf;
 
+        if self.world.mode == Mode::Title {
+            let mut title_fb = vec![0u32; SCREEN_W * SCREEN_H];
+            self.render_title_screen(&mut title_fb);
+            self.fb = title_fb;
+            return;
+        }
+
         if self.world.mode == Mode::Paused {
             let mut copy = self.fb.clone();
             self.render_pause_map(&mut copy);
+            self.fb = copy;
+            return;
+        }
+        if self.world.mode == Mode::PauseMenu {
+            let mut copy = self.fb.clone();
+            self.render_pause_menu(&mut copy);
+            self.fb = copy;
+            return;
+        }
+        if self.world.mode == Mode::StatsView {
+            let mut copy = self.fb.clone();
+            self.render_stats_view(&mut copy);
             self.fb = copy;
             return;
         }
@@ -2222,7 +2342,7 @@ impl AmberGame {
                 fill_rect(fb, px, 10, 6, 9, if k < self.world.spell_charges { 0xFFD23F } else { 0x2A203A });
                 stroke_rect(fb, px, 10, 6, 9, if k < self.world.spell_charges { 0xFFE26A } else { 0x4A4169 });
             }
-            draw_text_shadow(fb, sp_x + 44, 11, "P:MAP", 0x7CF3FF, 1);
+            draw_text_shadow(fb, sp_x + 44, 11, "START:MENU", 0x7CF3FF, 1);
 
             // Mini-map top-right
             let mm_x = SCREEN_W as i32 - 64;
@@ -2296,33 +2416,6 @@ impl AmberGame {
         }
 
         match self.world.mode {
-            Mode::Title => {
-                fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x090612, 148);
-                draw_mage_themed(fb, SCREEN_W as i32 / 2, 134, true, true, false, false, true, false, 2, self.world.mage_class.palette(), self.world.tick);
-                draw_text_shadow(fb, 114, 24, "AMBER MAGE", 0xFFB042, 4);
-                draw_text_shadow(fb, 108, 60, "A COMPACT 5-BIOME METROIDVANIA", 0xFFE26A, 1);
-                if (self.world.tick / 24) % 2 == 0 {
-                    let cta = if self.meta.has_save {
-                        "ENTER/A: CONTINUE   |   UP: NEW GAME"
-                    } else {
-                        "PRESS START / ENTER / Z"
-                    };
-                    draw_text_shadow(fb, 240 - cta.len() as i32 * 3, 166, cta, 0x7CF3FF, 1);
-                }
-                if self.meta.has_save {
-                    let st = format!(
-                        "SAVE: {}%  ·  SEALS {}/3  ·  RELICS {}  ·  WINS {}",
-                        self.meta.completion_pct(self.world.rooms.len()),
-                        self.meta.seals_count(),
-                        self.meta.items_count(),
-                        self.meta.wins
-                    );
-                    draw_text_shadow(fb, 240 - st.len() as i32 * 3, 184, &st, 0xFFD23F, 1);
-                }
-                draw_text_shadow(fb, 66, 208, "ARROWS/DPAD: MOVE  Z/SPACE: JUMP  X/J: CAST  UP: USE", 0xECFCFF, 1);
-                draw_text_shadow(fb, 66, 224, "SHIFT/R1: DASH  E/Q/L1: NOVA  TAB/P/SEL: WORLD MAP", 0xFFB042, 1);
-                draw_text_shadow(fb, 110, 240, "DOWN ON 'v' GRATE: DROP   M: MUSIC   F8: INFO", 0x9C94B8, 1);
-            }
             Mode::Dead => {
                 fill_rect_alpha(fb, 100, 86, 280, 92, 0x0B0814, 224);
                 stroke_rect(fb, 100, 86, 280, 92, 0xFF5A5A);
@@ -2339,8 +2432,213 @@ impl AmberGame {
                 draw_text_shadow(fb, 128, 132, &format!("RELICS {}  |  DEATHS {}  |  WINS {}", self.world.items.len(), self.world.deaths, self.meta.wins), 0x9EFFE2, 1);
                 draw_text_shadow(fb, 108, 158, "ENTER/A: ROAM WORLD   |   UP: NEW GAME", 0x7CF3FF, 1);
             }
-            Mode::Playing | Mode::Paused => {}
+            Mode::Title | Mode::Playing | Mode::PauseMenu | Mode::StatsView | Mode::Paused => {}
         }
+    }
+
+    fn render_title_screen(&self, fb: &mut [u32]) {
+        // 1. Twilight sky gradient warming into deep amber along the horizon
+        for y in 0..SCREEN_H {
+            let t = y as u32;
+            let (r, g, b) = if t < 150 {
+                (11 + t / 6, 8 + t / 12, 27 + t / 9)
+            } else {
+                let h = t - 150;
+                (36 + h / 2, 20 + h / 5, 43 - (h / 4).min(24))
+            };
+            fb[y * SCREEN_W..(y + 1) * SCREEN_W].fill((r.min(255) << 16) | (g.min(255) << 8) | b.min(255));
+        }
+
+        // 2. Twinkling stars
+        for s in 0..46u32 {
+            let sx = ((s * 97 + 23) % (SCREEN_W as u32 - 8)) as i32 + 4;
+            let sy = ((s * 53 + 11) % 128) as i32 + 4;
+            let blink = ((self.world.tick / 14 + s * 3) % 5) == 0;
+            put_px(fb, sx, sy, if blink { 0xFFF7B8 } else if s % 3 == 0 { 0x9DEFFF } else { 0x6F6594 });
+        }
+
+        // 3. Radiant full moon halo behind the Citadel spire
+        let mx = 240;
+        let my = 92;
+        fill_rect_alpha(fb, mx - 48, my - 48, 96, 96, 0xFFB042, 28);
+        fill_rect_alpha(fb, mx - 34, my - 34, 68, 68, 0xFFE26A, 48);
+        fill_rect(fb, mx - 24, my - 24, 48, 48, 0xFFF2C2);
+        fill_rect(fb, mx - 18, my - 28, 36, 56, 0xFFF2C2);
+        fill_rect(fb, mx - 28, my - 18, 56, 36, 0xFFF2C2);
+
+        // 4. Flanking pixel Citadel towers & distant castle silhouette
+        let castle = 0x161024;
+        let castle_hi = 0x2B2042;
+        fill_rect(fb, 0, 148, 128, 90, castle);
+        fill_rect(fb, 352, 148, 128, 90, castle);
+        // Left & right tall spires
+        for &(tx, th) in &[(24, 96), (72, 118), (382, 118), (432, 96)] {
+            fill_rect(fb, tx, 232 - th, 28, th, castle);
+            fill_rect(fb, tx + 2, 232 - th, 4, th, castle_hi);
+            // Pointed roof
+            for r in 0..16i32 {
+                fill_rect(fb, tx + 13 - r / 2, 232 - th - 16 + r, r + 2, 1, castle);
+            }
+            // Lit warm amber tower windows
+            let wcol = if (self.world.tick / 20 + tx as u32) % 3 == 0 { 0xFFD23F } else { 0xE86318 };
+            fill_rect(fb, tx + 11, 232 - th + 18, 6, 10, wcol);
+            fill_rect(fb, tx + 11, 232 - th + 42, 6, 10, wcol);
+        }
+
+        // 5. Stone bridge deck & twin flickering braziers
+        fill_rect(fb, 0, 224, SCREEN_W as i32, 46, 0x1B142B);
+        fill_rect(fb, 0, 224, SCREEN_W as i32, 4, 0x675C8E);
+        for bx in (0..SCREEN_W as i32).step_by(24) {
+            stroke_rect(fb, bx, 228, 24, 16, 0x2B2042);
+        }
+        for &fx in &[156, 324] {
+            let fl = ((self.world.tick / 4 + fx as u32) % 3) as i32;
+            fill_rect_alpha(fb, fx - 16, 194, 32, 32, 0xFF8838, 42 + fl as u32 * 8);
+            fill_rect(fb, fx - 5, 214, 10, 10, 0x4A3A4F);
+            fill_rect(fb, fx - 4, 206 - fl, 8, 9 + fl, 0xFF6B2B);
+            fill_rect(fb, fx - 2, 209, 4, 5, 0xFFF7B8);
+        }
+
+        // 6. Floating embers rising lazily across the title
+        for m in 0..16u32 {
+            let ex = ((m * 31 + 14) % (SCREEN_W as u32 - 20)) as i32 + 10;
+            let ey = 230 - (((self.world.tick + m * 19) % 210) as i32);
+            fill_rect_alpha(fb, ex, ey, 2, 2, if m % 2 == 0 { 0xFFD23F } else { 0xFF7B29 }, 135);
+        }
+
+        // 7. Heroic Amber Mage standing on the bridge
+        draw_mage_themed(
+            fb,
+            240,
+            224,
+            true,
+            true,
+            false,
+            false,
+            (self.world.tick / 45) % 2 == 0,
+            false,
+            2,
+            self.world.mage_class.palette(),
+            self.world.tick,
+        );
+
+        // 8. Title Banner
+        draw_text_shadow(fb, 114, 22, "AMBER MAGE", 0xFFB042, 4);
+        fill_rect(fb, 132, 56, 216, 2, 0xFFD23F);
+        draw_text_shadow(fb, 166, 63, "CITADEL OF THE SEALS", 0xFFF2C2, 1);
+
+        // 9. Selectable Menu Card
+        let labels: &[&str] = if self.meta.has_save {
+            &["CONTINUE", "NEW GAME", "CONTROLS"]
+        } else {
+            &["NEW GAME", "CONTROLS"]
+        };
+        let box_h = labels.len() as i32 * 16 + 18;
+        fill_rect_alpha(fb, 164, 108, 152, box_h, 0x0B0814, 208);
+        stroke_rect(fb, 164, 108, 152, box_h, 0xFFB042);
+        for (i, &lbl) in labels.iter().enumerate() {
+            let sel = i as u8 == self.world.title_cursor;
+            let y = 118 + i as i32 * 16;
+            if sel {
+                fill_rect_alpha(fb, 170, y - 2, 140, 13, 0xFFB042, 65);
+                draw_text_shadow(fb, 180, y, ">", 0xFFF2A6, 1);
+            }
+            draw_text_shadow(fb, 194, y, lbl, if sel { 0xFFF7B8 } else { 0xB8C6DB }, 1);
+        }
+
+        if self.meta.has_save {
+            let st = format!(
+                "SAVE {}%  ·  SEALS {}/3  ·  RELICS {}",
+                self.meta.completion_pct(self.world.rooms.len()),
+                self.meta.seals_count(),
+                self.meta.items_count()
+            );
+            draw_text_shadow(fb, 240 - st.len() as i32 * 3, 242, &st, 0xFFD23F, 1);
+        } else {
+            draw_text_shadow(fb, 136, 242, "UP/DOWN: SELECT   ENTER/Z: CONFIRM", 0xC8D4E8, 1);
+        }
+
+        // Optional Controls Reference Modal
+        if self.world.show_controls {
+            fill_rect_alpha(fb, 56, 78, 368, 138, 0x090612, 238);
+            stroke_rect(fb, 56, 78, 368, 138, 0x7CF3FF);
+            draw_text_shadow(fb, 198, 90, "CONTROLS", 0x7CF3FF, 2);
+            draw_text_shadow(fb, 76, 118, "MOVE / AIM       : ARROWS / WASD / D-PAD", 0xECFCFF, 1);
+            draw_text_shadow(fb, 76, 132, "JUMP             : Z / SPACE / CROSS", 0xECFCFF, 1);
+            draw_text_shadow(fb, 76, 146, "CAST (CHARGE)    : X / J / SQUARE", 0xECFCFF, 1);
+            draw_text_shadow(fb, 76, 160, "DASH / NOVA      : SHIFT / R1   |   Q / E / L1", 0xFFB042, 1);
+            draw_text_shadow(fb, 76, 174, "PAUSE / MAP      : ENTER / START  |  TAB / P / SEL", 0x57E37A, 1);
+            draw_text_shadow(fb, 76, 188, "USE / SAVE       : UP AT SHRINE OR PEDESTAL", 0xFFE26A, 1);
+            draw_text_shadow(fb, 168, 202, "PRESS ANY KEY TO CLOSE", 0x9C94B8, 1);
+        }
+    }
+
+    fn render_pause_menu(&self, fb: &mut [u32]) {
+        fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x07050E, 196);
+        fill_rect_alpha(fb, 128, 44, 224, 178, 0x0B0814, 238);
+        stroke_rect(fb, 128, 44, 224, 178, 0xFFB042);
+        draw_text_shadow(fb, 196, 56, "PAUSED", 0xFFB042, 2);
+        let room = &self.world.rooms[self.world.cur_room];
+        draw_text_shadow(fb, 240 - room.name.len() as i32 * 3, 76, room.name, 0x7CF3FF, 1);
+
+        let music_lbl = if self.audio.music_enabled { "MUSIC: ON" } else { "MUSIC: OFF" };
+        let items = [
+            "RESUME",
+            "WORLD MAP",
+            "RELICS & STATS",
+            music_lbl,
+            "RESPAWN AT SHRINE",
+            "TITLE SCREEN",
+        ];
+        for (i, &lbl) in items.iter().enumerate() {
+            let sel = i as u8 == self.world.pause_cursor;
+            let y = 96 + i as i32 * 18;
+            if sel {
+                fill_rect_alpha(fb, 140, y - 3, 200, 14, 0xFFB042, 68);
+                draw_text_shadow(fb, 148, y, ">", 0xFFF2A6, 1);
+            }
+            draw_text_shadow(fb, 162, y, lbl, if sel { 0xFFF7B8 } else { 0xC8D4E8 }, 1);
+        }
+        draw_text_shadow(fb, 144, 206, "SELECT/TAB: MAP   ENTER/Z: OK", 0x9C94B8, 1);
+    }
+
+    fn render_stats_view(&self, fb: &mut [u32]) {
+        fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x07050E, 228);
+        stroke_rect(fb, 28, 18, 424, 234, 0x7CF3FF);
+        draw_text_shadow(fb, 42, 28, "RELICS & STATS", 0x7CF3FF, 2);
+        let s = &self.world.stats;
+        let secs = self.world.run_ticks / 60;
+        draw_text_shadow(
+            fb,
+            42,
+            52,
+            &format!(
+                "HP {}/{}  DMG {}  CD {}  JUMPS {}  SEALS {}/3  GOLD {}  TIME {}:{:02}",
+                self.world.hp,
+                s.max_hp,
+                s.damage,
+                s.fire_cooldown,
+                1 + s.air_jumps,
+                self.world.seals_count(),
+                self.world.gold,
+                secs / 60,
+                secs % 60
+            ),
+            0xFFE26A,
+            1,
+        );
+        if self.world.items.is_empty() {
+            draw_text_shadow(fb, 148, 118, "NO RELICS COLLECTED YET", 0x9C94B8, 1);
+            draw_text_shadow(fb, 116, 134, "EXPLORE WEST CLOISTER FOR WIND BOOTS!", 0xFFB042, 1);
+        } else {
+            for (i, &it) in self.world.items.iter().take(10).enumerate() {
+                let y = 72 + i as i32 * 16;
+                draw_item_icon(fb, 42, y - 1, it);
+                draw_text_shadow(fb, 58, y, it.name(), it.color(), 1);
+                draw_text_shadow(fb, 198, y, it.desc(), 0xC8D4E8, 1);
+            }
+        }
+        draw_text_shadow(fb, 152, 236, "ENTER/Z: BACK   SELECT/TAB: MAP", 0x9C94B8, 1);
     }
 }
 

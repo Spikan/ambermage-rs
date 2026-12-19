@@ -167,6 +167,7 @@
   </div>
 
   <div class="topbar">
+    <button class="pill" id="btn-menu">Menu</button>
     <button class="pill" id="btn-map">Map</button>
     <button class="pill" id="tog-touch">Touch</button>
     <button class="pill on" id="tog-music">Music</button>
@@ -214,7 +215,8 @@
 
     // --- Input state ---
     const keys = new Set();
-    let touchMask = 0, touchDash = false, touchSpell = false, touchRew = false, mapPulse = 0;
+    let touchMask = 0, touchDash = false, touchSpell = false, touchRew = false, mapPulse = 0, menuPulse = 0;
+    document.getElementById('btn-menu').addEventListener('click', () => { ensureAudio.unlock(); menuPulse = 2; });
     document.getElementById('btn-map').addEventListener('click', () => { ensureAudio.unlock(); mapPulse = 2; });
 
     const ensureAudio = (() => {
@@ -351,7 +353,7 @@
       if (keys.has('ArrowDown') || keys.has('KeyS')) m |= BTN.DOWN;
       if (keys.has('KeyZ') || keys.has('Space')) m |= BTN.A;
       if (keys.has('KeyX') || keys.has('KeyJ')) m |= BTN.B;
-      if (keys.has('Enter')) m |= BTN.START;
+      if (keys.has('Enter') || menuPulse > 0) { m |= BTN.START; if (menuPulse > 0) menuPulse--; }
       if (keys.has('Tab') || keys.has('KeyP') || mapPulse > 0) { m |= BTN.SELECT; if (mapPulse > 0) mapPulse--; }
       let dash = touchDash || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK');
       let spell = touchSpell || keys.has('KeyQ') || keys.has('KeyE');
