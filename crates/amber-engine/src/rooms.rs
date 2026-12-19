@@ -46,6 +46,7 @@ pub struct EnemySpawn {
     pub kind: EnemyKind,
     pub x: f32,
     pub y: f32,
+    pub is_elite: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,19 +170,35 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
         }
     }
 
-    // Shuffle item pool
-    let mut pool = ItemId::ALL.to_vec();
-    for i in (1..pool.len()).rev() {
-        let j = rng.range(i + 1);
-        pool.swap(i, j);
-    }
-    let mut pool_cursor = 0usize;
-    let mut next_item = || {
-        let it = pool[pool_cursor % pool.len()];
-        pool_cursor += 1;
+    // Rarity-weighted, no-repeat pool across the 28 relics!
+    let mut drawn = Vec::new();
+    let mut pick_item = |rng: &mut Rng| -> ItemId {
+        for _ in 0..40 {
+            let roll = rng.range(100);
+            let want = if roll < 52 {
+                crate::items::Rarity::Common
+            } else if roll < 88 {
+                crate::items::Rarity::Rare
+            } else {
+                crate::items::Rarity::Mythic
+            };
+            let candidates: Vec<ItemId> = ItemId::ALL
+                .iter()
+                .copied()
+                .filter(|it| it.rarity() == want && !drawn.contains(it))
+                .collect();
+            if !candidates.is_empty() {
+                let it = candidates[rng.range(candidates.len())];
+                drawn.push(it);
+                return it;
+            }
+        }
+        let it = ItemId::ALL[rng.range(ItemId::ALL.len())];
+        drawn.push(it);
         it
     };
 
+    let mut combat_order = 0usize;
     let mut rooms = Vec::with_capacity(coords.len());
     for (i, &(gx, gy)) in coords.iter().enumerate() {
         let door_l = coords.contains(&(gx - 1, gy));
@@ -210,7 +227,7 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
             RoomKind::Start => {
                 if floor == 1 {
                     pedestals.push(Pedestal {
-                        kind: PedestalKind::Relic(next_item()),
+                        kind: PedestalKind::Relic(pick_item(rng)),
                         x: 240.0,
                         y: 15.0 * 16.0,
                         price: 0,
@@ -222,14 +239,14 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
             }
             RoomKind::Treasure => {
                 pedestals.push(Pedestal {
-                    kind: PedestalKind::Relic(next_item()),
+                    kind: PedestalKind::Relic(pick_item(rng)),
                     x: 180.0,
                     y: 15.0 * 16.0,
                     price: 0,
                     taken: false,
                 });
                 pedestals.push(Pedestal {
-                    kind: PedestalKind::Relic(next_item()),
+                    kind: PedestalKind::Relic(pick_item(rng)),
                     x: 300.0,
                     y: 15.0 * 16.0,
                     price: 0,
@@ -237,9 +254,8 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                 });
             }
             RoomKind::Shop => {
-                // Cozy merchant shop: 1 Relic + 1 Soul Shield Orb + 1 Heart Potion!
                 pedestals.push(Pedestal {
-                    kind: PedestalKind::Relic(next_item()),
+                    kind: PedestalKind::Relic(pick_item(rng)),
                     x: 132.0,
                     y: 15.0 * 16.0,
                     price: 12,
@@ -261,26 +277,53 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                 });
             }
             RoomKind::Combat => {
-                let count = 3 + (floor as usize).min(2) + rng.range(2);
-                let choices = [
-                    EnemyKind::HardHat,
-                    EnemyKind::Gargoyle,
-                    EnemyKind::FlutterWisp,
-                    EnemyKind::HopSlime,
-                ];
-                let xs = [110.0, 175.0, 305.0, 370.0, 145.0, 335.0];
-                for k in 0..count {
-                    let ek = choices[rng.range(choices.len())];
-                    let ex = xs[(k + rng.range(xs.len())) % xs.len()];
-                    let ey = match ek {
-                        EnemyKind::FlutterWisp => 92.0 + (k as f32 % 3.0) * 28.0,
-                        _ => 15.0 * 16.0,
+                // Curated Floor-1 onboarding: teach ONE enemy mechanic at a time before mixing!
+                if floor == 1 && combat_order < 4 {
+                    let lineup: Vec<(EnemyKind, f32, f32)> = match combat_order {
+                        0 => vec![
+                            (EnemyKind::HopSlime, 160.0, 15.0 * 16.0),
+                            (EnemyKind::HopSlime, 320.0, 15.0 * 16.0),
+                        ],
+                        1 => vec![
+                            (EnemyKind::HardHat, 165.0, 15.0 * 16.0),
+                            (EnemyKind::HopSlime, 330.0, 15.0 * 16.0),
+                        ],
+                        2 => vec![
+                            (EnemyKind::Gargoyle, 130.0, 15.0 * 16.0),
+                            (EnemyKind::Gargoyle, 350.0, 15.0 * 16.0),
+                        ],
+                        _ => vec![
+                            (EnemyKind::FlutterWisp, 160.0, 108.0),
+                            (EnemyKind::HopSlime, 320.0, 15.0 * 16.0),
+                        ],
                     };
-                    spawns.push(EnemySpawn { kind: ek, x: ex, y: ey });
+                    for (ek, ex, ey) in lineup {
+                        spawns.push(EnemySpawn { kind: ek, x: ex, y: ey, is_elite: false });
+                    }
+                } else {
+                    let count = (3 + (floor as usize) + rng.range(2)).min(7);
+                    let choices = [
+                        EnemyKind::HardHat,
+                        EnemyKind::Gargoyle,
+                        EnemyKind::FlutterWisp,
+                        EnemyKind::HopSlime,
+                    ];
+                    let xs = [108.0, 165.0, 315.0, 372.0, 136.0, 344.0, 240.0];
+                    let elite_chance = if floor <= 1 { 0 } else { (18 + floor as usize * 12).min(60) };
+                    for k in 0..count {
+                        let ek = choices[rng.range(choices.len())];
+                        let ex = xs[(k + rng.range(xs.len())) % xs.len()];
+                        let ey = match ek {
+                            EnemyKind::FlutterWisp => 88.0 + (k as f32 % 3.0) * 28.0,
+                            _ => 15.0 * 16.0,
+                        };
+                        let is_elite = rng.range(100) < elite_chance;
+                        spawns.push(EnemySpawn { kind: ek, x: ex, y: ey, is_elite });
+                    }
                 }
-                // Breakable arcane urns (Isaac-style micro-rewards!)
-                let urn_spots = [68.0, 412.0];
-                for &ux in &urn_spots {
+                combat_order += 1;
+
+                for &ux in &[68.0, 412.0] {
                     if rng.range(100) < 75 {
                         urns.push(Urn { x: ux, y: 15.0 * 16.0, broken: false });
                     }
@@ -293,7 +336,7 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                     EnemyKind::PyroArchon
                 };
                 let by = if boss_kind == EnemyKind::PyroArchon { 120.0 } else { 15.0 * 16.0 };
-                spawns.push(EnemySpawn { kind: boss_kind, x: 340.0, y: by });
+                spawns.push(EnemySpawn { kind: boss_kind, x: 340.0, y: by, is_elite: false });
             }
         }
 

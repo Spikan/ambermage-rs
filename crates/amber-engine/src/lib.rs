@@ -165,4 +165,49 @@ mod tests {
         let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false);
         assert_eq!(g.world.floor, 2, "Pressing UP on portal must advance to Floor 2!");
     }
+
+    #[test]
+    fn sunfire_keeps_autofire_and_new_relics_scale_cleanly() {
+        let mut g = AmberGame::new(48_000, 999);
+        g.restart(999, true);
+        assert_eq!(ItemId::ALL.len(), 28);
+
+        // Floor-1 first combat room must be gentle (2 non-elite Hop-Slimes!)
+        let first_combat = g.world.rooms.iter().find(|r| r.kind == RoomKind::Combat).unwrap();
+        assert_eq!(first_combat.spawns.len(), 2);
+        assert!(first_combat.spawns.iter().all(|s| !s.is_elite));
+
+        // Sunfire Core MUST keep auto-firing AND auto-unleash a charged shot while holding B!
+        g.grant_item(ItemId::SunfireCore);
+        g.grant_item(ItemId::ChainSpark);
+        g.grant_item(ItemId::StormTriplet);
+        assert!(g.has_synergy(Synergy::Thunderbolt));
+
+        let mut saw_normal = false;
+        let mut saw_charged = false;
+        for _ in 0..72 {
+            let _ = g.step_frame(InputState { p1: btn::B, p2: 0 }, false);
+            for p in &g.world.projectiles {
+                if p.charged { saw_charged = true; } else { saw_normal = true; }
+            }
+        }
+        assert!(saw_normal, "Sunfire Core must NOT disable normal auto-fire!");
+        assert!(saw_charged, "Sunfire Core must auto-unleash charged Sunblast while holding B!");
+
+        // Phoenix Feather revives once at 4 HP instead of dying!
+        g.grant_item(ItemId::PhoenixFeather);
+        g.world.hp = 1;
+        g.world.soul_hp = 0;
+        g.world.hurt_timer = 0;
+        g.world.projectiles.push(game::Projectile {
+            x: g.world.px, y: g.world.py - 11.0,
+            vx: 0.0, vy: 0.0, damage: 1, size: 6, color: 0xFF3377,
+            friendly: false, bounces: 0, pierce: 0, sawblade: false, frost: false,
+            cluster: 0, homing: 0, charged: false, life: 10, hit_ids: Vec::new(),
+        });
+        let _ = g.step_frame(InputState::default(), false);
+        assert_eq!(g.world.mode, Mode::Playing, "Phoenix Feather must prevent fatal hit!");
+        assert_eq!(g.world.hp, 4);
+        assert_eq!(g.world.revives, 0);
+    }
 }
