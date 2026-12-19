@@ -140,7 +140,8 @@
     #btn-jump { width: 68px; height: 68px; right: 6px; bottom: 4px; border-color: #ffb042; color: #fff2a6; }
     #btn-cast { width: 64px; height: 64px; right: 86px; bottom: 26px; border-color: #7cf3ff; }
     #btn-dash { width: 56px; height: 56px; right: 20px; bottom: 82px; border-color: #57e37a; color: #b8ffca; }
-    #btn-rew  { width: 50px; height: 34px; border-radius: 8px; right: 108px; bottom: 98px; border-color: #c69cff; color: #ede0ff; font-size: 10px; }
+    #btn-spell { width: 52px; height: 42px; border-radius: 10px; right: 98px; bottom: 96px; border-color: #ffd23f; color: #fff2a6; font-size: 10px; }
+    #btn-rew  { width: 46px; height: 30px; border-radius: 8px; right: 156px; bottom: 102px; border-color: #c69cff; color: #ede0ff; font-size: 9px; }
     #loading {
       position: fixed;
       inset: 0;
@@ -183,6 +184,7 @@
       <div class="abtn" id="btn-jump">JUMP</div>
       <div class="abtn" id="btn-cast">CAST</div>
       <div class="abtn" id="btn-dash">DASH</div>
+      <div class="abtn" id="btn-spell">NOVA</div>
       <div class="abtn" id="btn-rew">REW</div>
     </div>
   </div>
@@ -211,7 +213,7 @@
 
     // --- Input state ---
     const keys = new Set();
-    let touchMask = 0, touchDash = false, touchRew = false;
+    let touchMask = 0, touchDash = false, touchSpell = false, touchRew = false;
 
     const ensureAudio = (() => {
       let ac = null, ringL = new Float32Array(32768), ringR = new Float32Array(32768);
@@ -336,6 +338,7 @@
     bindTouchBtn('btn-jump', (v) => { if (v) touchMask |= BTN.A; else touchMask &= ~BTN.A; });
     bindTouchBtn('btn-cast', (v) => { if (v) touchMask |= BTN.B; else touchMask &= ~BTN.B; });
     bindTouchBtn('btn-dash', (v) => { touchDash = v; });
+    bindTouchBtn('btn-spell', (v) => { touchSpell = v; });
     bindTouchBtn('btn-rew',  (v) => { touchRew = v; });
 
     function readInputs() {
@@ -348,6 +351,7 @@
       if (keys.has('KeyX') || keys.has('KeyJ')) m |= BTN.B;
       if (keys.has('Enter')) m |= BTN.START;
       let dash = touchDash || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK');
+      let spell = touchSpell || keys.has('KeyQ') || keys.has('KeyE');
       let rew = touchRew || keys.has('Backspace');
 
       // Standard Browser Gamepad API (PS5 DualSense / Xbox!)
@@ -362,10 +366,11 @@
         if (gp.buttons[0]?.pressed || gp.buttons[1]?.pressed) m |= BTN.A;
         if (gp.buttons[2]?.pressed) m |= BTN.B;
         if (gp.buttons[9]?.pressed) m |= BTN.START;
+        if (gp.buttons[4]?.pressed) spell = true;
         if (gp.buttons[5]?.pressed) dash = true;
         if (gp.buttons[6]?.pressed || (gp.buttons[6]?.value || 0) > 0.35) rew = true;
       }
-      return { mask: m, dash, rew };
+      return { mask: m, dash, spell, rew };
     }
 
     let wasmRestart = null;
@@ -392,7 +397,31 @@
 
       const randSeed = () => [((Math.random() * 0xFFFFFFFF) >>> 0), ((Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0)];
       const [sLo, sHi] = randSeed();
+      const META_KEY = 'ambermage_meta_v1';
       ex.init(sLo, sHi, 48000);
+      try {
+        const saved = localStorage.getItem(META_KEY);
+        if (saved) {
+          const bytes = new TextEncoder().encode(saved);
+          const ptr = ex.meta_import_prepare(bytes.length);
+          if (ptr) {
+            new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+            ex.meta_import_commit();
+          }
+        }
+      } catch {}
+
+      function persistMetaIfDirty() {
+        if (!ex.meta_dirty()) return;
+        try {
+          const n = ex.meta_export_prepare();
+          if (n > 0) {
+            const ptr = ex.meta_buf_ptr();
+            const text = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ptr, n));
+            localStorage.setItem(META_KEY, text);
+          }
+        } catch {}
+      }
 
       wasmRestart = () => {
         ensureAudio.unlock();
@@ -413,8 +442,9 @@
         acc += dt;
         while (acc >= FRAME_MS) {
           acc -= FRAME_MS;
-          const { mask, dash, rew } = readInputs();
-          ex.step(mask, dash ? 1 : 0, rew ? 1 : 0, musicEnabled ? 1 : 0, showDebug ? 1 : 0, stereoWarm ? 1 : 0);
+          const { mask, dash, spell, rew } = readInputs();
+          ex.step(mask, dash ? 1 : 0, spell ? 1 : 0, rew ? 1 : 0, musicEnabled ? 1 : 0, showDebug ? 1 : 0, stereoWarm ? 1 : 0);
+          persistMetaIfDirty();
           const aLen = ex.audio_len();
           if (aLen > 0) {
             const memF32 = new Float32Array(ex.memory.buffer);

@@ -11,12 +11,13 @@ use crate::font::{
 };
 use crate::items::{draw_coin_icon, draw_item_icon, ItemId, Stats, Synergy};
 use crate::rooms::{
-    generate_floor, EnemyKind, Pedestal, PedestalKind, Rng, RoomData, RoomKind, RoomTile, ROOM_H,
-    ROOM_W, TILE,
+    floor_biome, generate_floor, EnemyKind, Pedestal, PedestalKind, Rng, RoomData, RoomKind,
+    RoomTile, ROOM_H, ROOM_W, TILE,
 };
 use crate::sprites::{
-    draw_amber_mage, draw_gargoyle, draw_hardhat, draw_iron_sentinel, draw_merchant,
-    draw_pedestal, draw_pyro_archon, draw_slime, draw_special_door, draw_urn, draw_wisp,
+    draw_gargoyle, draw_hardhat, draw_iron_sentinel, draw_mage_themed, draw_merchant,
+    draw_pedestal, draw_pyro_archon, draw_slime, draw_solar_sovereign, draw_special_door, draw_urn,
+    draw_wisp,
 };
 use crate::traits::{btn, InputState};
 
@@ -123,6 +124,152 @@ pub enum Mode {
     Title,
     Playing,
     Dead,
+    Won,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MageClass {
+    Amber,
+    Frost,
+    Storm,
+}
+
+impl MageClass {
+    pub const ALL: [MageClass; 3] = [MageClass::Amber, MageClass::Frost, MageClass::Storm];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            MageClass::Amber => "AMBER MAGE",
+            MageClass::Frost => "FROST MAGE",
+            MageClass::Storm => "STORM MAGE",
+        }
+    }
+
+    pub fn palette(self) -> (u32, u32, u32, u32, u32) {
+        match self {
+            MageClass::Amber => (0xFFB042, 0xE86318, 0x9C2F10, 0x4E214F, 0x7CF3FF),
+            MageClass::Frost => (0x9DEFFF, 0x2994B8, 0x16536E, 0x1D2E4A, 0xFFFFFF),
+            MageClass::Storm => (0xD6A4FF, 0x703BB8, 0x3D1C6E, 0xE6B83A, 0x6EF7FF),
+        }
+    }
+
+    pub fn accent(self) -> u32 {
+        self.palette().0
+    }
+
+    pub fn starter_item(self) -> Option<ItemId> {
+        match self {
+            MageClass::Amber => None,
+            MageClass::Frost => Some(ItemId::FrostPrism),
+            MageClass::Storm => Some(ItemId::ChainSpark),
+        }
+    }
+
+    pub fn perk_text(self) -> &'static str {
+        match self {
+            MageClass::Amber => "BALANCED PYROMANCER",
+            MageClass::Frost => "STARTS: FROST PRISM",
+            MageClass::Storm => "STARTS: CHAIN SPARK",
+        }
+    }
+
+    pub fn unlock_hint(self) -> &'static str {
+        match self {
+            MageClass::Amber => "UNLOCKED",
+            MageClass::Frost => "UNLOCK: REACH FLOOR 3",
+            MageClass::Storm => "UNLOCK: BEAT FLOOR 5",
+        }
+    }
+
+    pub fn is_unlocked(self, meta: &MetaSave) -> bool {
+        match self {
+            MageClass::Amber => true,
+            MageClass::Frost => meta.best_floor >= 3,
+            MageClass::Storm => meta.wins >= 1,
+        }
+    }
+
+    pub fn cycle(self, dir: i32) -> MageClass {
+        let idx = Self::ALL.iter().position(|&c| c == self).unwrap_or(0) as i32;
+        let next = (idx + dir).rem_euclid(Self::ALL.len() as i32) as usize;
+        Self::ALL[next]
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MetaSave {
+    pub wins: u32,
+    pub runs: u32,
+    pub best_floor: u32,
+    pub high_score: u32,
+    pub discovered_items: u32,
+    pub discovered_synergies: u8,
+}
+
+impl MetaSave {
+    pub fn encode(&self) -> String {
+        format!(
+            "v1,{},{},{},{},{},{}",
+            self.wins,
+            self.runs,
+            self.best_floor,
+            self.high_score,
+            self.discovered_items,
+            self.discovered_synergies
+        )
+    }
+
+    pub fn decode(s: &str) -> Self {
+        let parts: Vec<&str> = s.trim().split(',').collect();
+        if parts.len() != 7 || parts[0] != "v1" {
+            return Self::default();
+        }
+        Self {
+            wins: parts[1].parse().unwrap_or(0),
+            runs: parts[2].parse().unwrap_or(0),
+            best_floor: parts[3].parse().unwrap_or(0),
+            high_score: parts[4].parse().unwrap_or(0),
+            discovered_items: parts[5].parse().unwrap_or(0),
+            discovered_synergies: parts[6].parse().unwrap_or(0),
+        }
+    }
+
+    pub fn mark_item(&mut self, item: ItemId) -> bool {
+        if let Some(idx) = ItemId::ALL.iter().position(|&it| it == item) {
+            let bit = 1u32 << (idx as u32);
+            if (self.discovered_items & bit) == 0 {
+                self.discovered_items |= bit;
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn mark_synergy(&mut self, syn: Synergy) -> bool {
+        let bit = match syn {
+            Synergy::ShredderStorm => 1 << 0,
+            Synergy::SolarNova => 1 << 1,
+            Synergy::CryoLock => 1 << 2,
+            Synergy::GuidedBuzzsaw => 1 << 3,
+            Synergy::BouncingInferno => 1 << 4,
+            Synergy::AegisTempest => 1 << 5,
+            Synergy::Thunderbolt => 1 << 6,
+            Synergy::GoldenWrath => 1 << 7,
+        };
+        if (self.discovered_synergies & bit) == 0 {
+            self.discovered_synergies |= bit;
+            return true;
+        }
+        false
+    }
+
+    pub fn items_count(&self) -> u32 {
+        self.discovered_items.count_ones()
+    }
+
+    pub fn synergies_count(&self) -> u32 {
+        self.discovered_synergies.count_ones()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -135,6 +282,10 @@ pub struct Transition {
 #[derive(Debug, Clone)]
 pub struct WorldState {
     pub mode: Mode,
+    pub mage_class: MageClass,
+    pub endless: bool,
+    pub run_ticks: u32,
+    pub spell_charges: u8,
     pub tick: u32,
     pub floor: u32,
     pub seed: u64,
@@ -182,7 +333,10 @@ pub struct WorldState {
     pub prev_a: bool,
     pub prev_b: bool,
     pub prev_up: bool,
+    pub prev_left: bool,
+    pub prev_right: bool,
     pub prev_dash: bool,
+    pub prev_spell: bool,
     pub prev_start: bool,
     pub room_grace: u8,
 }
@@ -190,6 +344,9 @@ pub struct WorldState {
 pub struct AmberGame {
     pub world: WorldState,
     pub audio: ChiptuneEngine,
+    pub meta: MetaSave,
+    pub meta_dirty: bool,
+    pub selected_class: MageClass,
     rewind: VecDeque<WorldState>,
     pub show_debug: bool,
     pub fb: Vec<u32>,
@@ -201,8 +358,11 @@ pub struct AmberGame {
 impl AmberGame {
     pub fn new(sample_rate: u32, seed: u64) -> Self {
         let mut g = Self {
-            world: Self::init_world(Mode::Title, seed),
+            world: Self::init_world(Mode::Title, seed, MageClass::Amber),
             audio: ChiptuneEngine::new(sample_rate),
+            meta: MetaSave::default(),
+            meta_dirty: false,
+            selected_class: MageClass::Amber,
             rewind: VecDeque::with_capacity(REWIND_CAP),
             show_debug: false,
             fb: vec![0; SCREEN_W * SCREEN_H],
@@ -214,12 +374,53 @@ impl AmberGame {
         g
     }
 
+    pub fn load_meta(&mut self, encoded: &str) {
+        self.meta = MetaSave::decode(encoded);
+        if !self.selected_class.is_unlocked(&self.meta) {
+            self.selected_class = MageClass::Amber;
+        }
+    }
+
+    pub fn export_meta(&self) -> String {
+        self.meta.encode()
+    }
+
+    pub fn take_meta_dirty(&mut self) -> bool {
+        let d = self.meta_dirty;
+        self.meta_dirty = false;
+        d
+    }
+
     pub fn restart(&mut self, seed: u64, start_playing: bool) {
-        self.world = Self::init_world(if start_playing { Mode::Playing } else { Mode::Title }, seed);
+        let cls = if self.selected_class.is_unlocked(&self.meta) {
+            self.selected_class
+        } else {
+            MageClass::Amber
+        };
+        self.world = Self::init_world(if start_playing { Mode::Playing } else { Mode::Title }, seed, cls);
         self.rewind.clear();
         self.transition = None;
         self.audio.reset_music();
         self.enter_room(0, 240.0, 15.0 * 16.0, None);
+        if start_playing {
+            self.on_run_started();
+        }
+    }
+
+    fn on_run_started(&mut self) {
+        self.meta.runs = self.meta.runs.saturating_add(1);
+        self.meta.best_floor = self.meta.best_floor.max(1);
+        self.meta_dirty = true;
+        if let Some(starter) = self.world.mage_class.starter_item() {
+            self.grant_item(starter);
+        }
+        let b = floor_biome(self.world.floor);
+        self.world.banner = Some((
+            format!("FLOOR 1: {}", b.name),
+            "CLAIM YOUR RELIC  ·  E/Q/L1: NOVA".into(),
+            self.world.mage_class.accent(),
+            135,
+        ));
     }
 
     pub fn rewind_frame(&mut self) -> bool {
@@ -232,12 +433,16 @@ impl AmberGame {
         }
     }
 
-    fn init_world(mode: Mode, seed: u64) -> WorldState {
+    fn init_world(mode: Mode, seed: u64, mage_class: MageClass) -> WorldState {
         let mut rng = Rng::new(seed);
         let rooms = generate_floor(1, seed, &mut rng);
         let stats = Stats::from_items(&[]);
         WorldState {
             mode,
+            mage_class,
+            endless: false,
+            run_ticks: 0,
+            spell_charges: 2,
             tick: 0,
             floor: 1,
             seed,
@@ -285,7 +490,10 @@ impl AmberGame {
             prev_a: false,
             prev_b: false,
             prev_up: false,
+            prev_left: false,
+            prev_right: false,
             prev_dash: false,
+            prev_spell: false,
             prev_start: false,
             room_grace: 0,
         }
@@ -326,6 +534,7 @@ impl AmberGame {
                     EnemyKind::HopSlime => (4.0, false),
                     EnemyKind::IronSentinel => (28.0, true),
                     EnemyKind::PyroArchon => (34.0, true),
+                    EnemyKind::SolarSovereign => (44.0, true),
                 };
                 let elite_mult = if sp.is_elite { 1.65 } else { 1.0 };
                 let scale = if is_boss { boss_scale } else { enemy_scale };
@@ -334,8 +543,8 @@ impl AmberGame {
                     kind: sp.kind,
                     x: sp.x,
                     y: sp.y,
-                    // For PyroArchon, vx holds the continuous movement phase (never teleports!)
-                    vx: if sp.kind == EnemyKind::PyroArchon { 0.7 } else { 0.0 },
+                    // For floating bosses, vx holds the continuous movement phase (never teleports!)
+                    vx: if matches!(sp.kind, EnemyKind::PyroArchon | EnemyKind::SolarSovereign) { 0.7 } else { 0.0 },
                     vy: 0.0,
                     hp,
                     max_hp: hp,
@@ -355,23 +564,31 @@ impl AmberGame {
 
     fn next_floor(&mut self) {
         self.world.floor += 1;
+        if self.world.floor > self.meta.best_floor {
+            self.meta.best_floor = self.world.floor;
+            self.meta_dirty = true;
+        }
         self.world.floor_red_hit = false;
         let next_seed = self.world.seed.wrapping_add(self.world.floor as u64 * 0x9E37);
         let mut rng = Rng::new(next_seed);
         self.world.rooms = generate_floor(self.world.floor, next_seed, &mut rng);
         self.world.rng = rng;
         self.world.hp = (self.world.hp + 2).min(self.world.stats.max_hp);
-        self.world.banner = Some((
-            format!("FLOOR {}", self.world.floor),
-            "DEEPER INTO THE CITADEL".into(),
-            0xFFD23F,
-            120,
-        ));
+        let b = floor_biome(self.world.floor);
+        let tag = if self.world.endless && self.world.floor > 5 {
+            format!("FLOOR {}+: {}", self.world.floor, b.name)
+        } else {
+            format!("FLOOR {}: {}", self.world.floor, b.name)
+        };
+        self.world.banner = Some((tag, b.sub.into(), b.mote_color, 150));
         self.audio.trigger(Sfx::BossWin);
         self.enter_room(0, 240.0, 15.0 * 16.0, Some((0, 1)));
     }
 
     pub fn grant_item(&mut self, item: ItemId) {
+        if self.meta.mark_item(item) {
+            self.meta_dirty = true;
+        }
         self.world.items.push(item);
         let prev_max = self.world.stats.max_hp;
         self.world.stats = Stats::from_items(&self.world.items);
@@ -395,6 +612,11 @@ impl AmberGame {
             .iter()
             .copied()
             .find(|s| !self.world.synergies.contains(s));
+        for &s in &new_syns {
+            if self.meta.mark_synergy(s) {
+                self.meta_dirty = true;
+            }
+        }
         self.world.synergies = new_syns;
 
         if let Some(syn) = unlocked {
@@ -417,21 +639,94 @@ impl AmberGame {
         self.world.synergies.contains(&s)
     }
 
-    pub fn step_frame(&mut self, input: InputState, dash_pressed: bool) -> Vec<i16> {
+    fn cast_active_spell(&mut self) {
+        if self.world.spell_charges == 0 {
+            return;
+        }
+        self.world.spell_charges -= 1;
+        self.world.chrono_slow = self.world.chrono_slow.max(90);
+        self.world.shake = 8;
+        self.world.hitstop = 3;
+
+        let px = self.world.px;
+        let py = self.world.py - 12.0;
+        let mut cleared_pts = Vec::new();
+        self.world.projectiles.retain(|p| {
+            if p.friendly {
+                return true;
+            }
+            let d2 = (p.x - px) * (p.x - px) + (p.y - py) * (p.y - py);
+            if d2 <= 115.0 * 115.0 {
+                cleared_pts.push((p.x, p.y));
+                false
+            } else {
+                true
+            }
+        });
+        for (bx, by) in cleared_pts {
+            self.spawn_burst(bx, by, 0xFFF2A6, 4);
+        }
+
+        let dmg = 4 + self.world.floor as i32;
+        for i in 0..12 {
+            let ang = (i as f32 / 12.0) * std::f32::consts::TAU;
+            self.world.projectiles.push(Projectile {
+                x: px + ang.cos() * 12.0,
+                y: py + ang.sin() * 12.0,
+                vx: ang.cos() * 5.2,
+                vy: ang.sin() * 5.2,
+                damage: dmg,
+                size: 6,
+                color: 0xFFF2A6,
+                friendly: true,
+                bounces: 1,
+                pierce: 3,
+                sawblade: false,
+                frost: self.world.mage_class == MageClass::Frost,
+                cluster: 0,
+                homing: 0,
+                charged: true,
+                life: 36,
+                hit_ids: Vec::new(),
+            });
+        }
+        self.spawn_burst(px, py, 0xFFD23F, 22);
+        self.world.banner = Some((
+            "SOLAR NOVA!".into(),
+            "BULLETS PURGED  ·  TIME SLOWED".into(),
+            0xFFF2A6,
+            58,
+        ));
+        self.audio.trigger(Sfx::ActiveSpell);
+    }
+
+    fn record_high_score(&mut self) {
+        if self.world.score > self.meta.high_score {
+            self.meta.high_score = self.world.score;
+            self.meta_dirty = true;
+        }
+        if self.world.floor > self.meta.best_floor {
+            self.meta.best_floor = self.world.floor;
+            self.meta_dirty = true;
+        }
+    }
+
+    pub fn step_frame(&mut self, input: InputState, dash_pressed: bool, spell_pressed: bool) -> Vec<i16> {
+        let floor_now = self.world.floor;
         // Freeze gameplay cleanly during the snappy 14-frame room slide transition!
         if let Some(ref mut tr) = self.transition {
             tr.frame += 1;
             if tr.frame >= TRANS_FRAMES {
                 self.transition = None;
             }
-            return self.audio.step_frame_stereo(true, false);
+            return self.audio.step_frame_stereo_floor(true, false, floor_now);
         }
 
         // Dramatic Isaac-style Boss VS splash card before battle starts!
         if self.world.boss_intro > 0 {
             self.world.boss_intro -= 1;
             self.world.tick = self.world.tick.wrapping_add(1);
-            return self.audio.step_frame_stereo(true, true);
+            return self.audio.step_frame_stereo_floor(true, true, floor_now);
         }
 
         let p1 = input.p1;
@@ -439,15 +734,23 @@ impl AmberGame {
         let b_now = (p1 & btn::B) != 0;
         let up_now = (p1 & btn::UP) != 0;
         let down_now = (p1 & btn::DOWN) != 0;
+        let left_now = (p1 & btn::LEFT) != 0;
+        let right_now = (p1 & btn::RIGHT) != 0;
         let start_now = (p1 & btn::START) != 0;
         let a_edge = a_now && !self.world.prev_a;
         let up_edge = up_now && !self.world.prev_up;
+        let left_edge = left_now && !self.world.prev_left;
+        let right_edge = right_now && !self.world.prev_right;
         let dash_edge = dash_pressed && !self.world.prev_dash;
+        let spell_edge = spell_pressed && !self.world.prev_spell;
         let start_edge = start_now && !self.world.prev_start;
         self.world.prev_a = a_now;
         self.world.prev_b = b_now;
         self.world.prev_up = up_now;
+        self.world.prev_left = left_now;
+        self.world.prev_right = right_now;
         self.world.prev_dash = dash_pressed;
+        self.world.prev_spell = spell_pressed;
         self.world.prev_start = start_now;
 
         let in_boss = self.world.rooms[self.world.cur_room].kind == RoomKind::Boss
@@ -456,17 +759,24 @@ impl AmberGame {
         match self.world.mode {
             Mode::Title => {
                 self.world.tick = self.world.tick.wrapping_add(1);
-                if a_edge || b_now || start_edge {
-                    self.world.mode = Mode::Playing;
-                    self.world.banner = Some((
-                        "FLOOR 1".into(),
-                        "CLAIM YOUR STARTER RELIC!".into(),
-                        0xFFB042,
-                        120,
-                    ));
+                if left_edge {
+                    self.selected_class = self.selected_class.cycle(-1);
+                    self.audio.trigger(Sfx::Pickup);
+                } else if right_edge {
+                    self.selected_class = self.selected_class.cycle(1);
                     self.audio.trigger(Sfx::Pickup);
                 }
-                return self.audio.step_frame_stereo(false, false);
+                if a_edge || b_now || start_edge {
+                    if self.selected_class.is_unlocked(&self.meta) {
+                        self.world.mage_class = self.selected_class;
+                        self.world.mode = Mode::Playing;
+                        self.on_run_started();
+                        self.audio.trigger(Sfx::Pickup);
+                    } else {
+                        self.audio.trigger(Sfx::Deflect);
+                    }
+                }
+                return self.audio.step_frame_stereo_floor(false, false, floor_now);
             }
             Mode::Dead => {
                 self.world.tick = self.world.tick.wrapping_add(1);
@@ -475,7 +785,20 @@ impl AmberGame {
                     let next_seed = self.world.seed.wrapping_add(self.world.tick as u64 + 13);
                     self.restart(next_seed, true);
                 }
-                return self.audio.step_frame_stereo(false, false);
+                return self.audio.step_frame_stereo_floor(false, false, floor_now);
+            }
+            Mode::Won => {
+                self.world.tick = self.world.tick.wrapping_add(1);
+                self.update_particles();
+                if up_edge {
+                    self.world.endless = true;
+                    self.world.mode = Mode::Playing;
+                    self.next_floor();
+                } else if start_edge || a_edge {
+                    let next_seed = self.world.seed.wrapping_add(self.world.tick as u64 + 29);
+                    self.restart(next_seed, true);
+                }
+                return self.audio.step_frame_stereo_floor(false, false, floor_now);
             }
             Mode::Playing => {}
         }
@@ -486,6 +809,7 @@ impl AmberGame {
         self.rewind.push_back(self.world.clone());
 
         self.world.tick = self.world.tick.wrapping_add(1);
+        self.world.run_ticks = self.world.run_ticks.wrapping_add(1);
         if self.world.room_grace > 0 { self.world.room_grace -= 1; }
         if self.world.chrono_slow > 0 { self.world.chrono_slow -= 1; }
         if self.world.shake > 0 { self.world.shake -= 1; }
@@ -495,7 +819,11 @@ impl AmberGame {
         if self.world.hitstop > 0 {
             self.world.hitstop -= 1;
             self.update_particles();
-            return self.audio.step_frame_stereo(true, in_boss);
+            return self.audio.step_frame_stereo_floor(true, in_boss, floor_now);
+        }
+
+        if spell_edge && self.world.spell_charges > 0 {
+            self.cast_active_spell();
         }
 
         if self.world.hurt_timer > 0 { self.world.hurt_timer -= 1; }
@@ -682,7 +1010,7 @@ impl AmberGame {
             && (self.world.py - 240.0).abs() < 36.0
         {
             self.next_floor();
-            return self.audio.step_frame_stereo(true, false);
+            return self.audio.step_frame_stereo_floor(true, false, self.world.floor);
         }
 
         self.update_shield_orbs();
@@ -705,10 +1033,23 @@ impl AmberGame {
         let cur = self.world.cur_room;
         if !self.world.rooms[cur].cleared && self.world.enemies.iter().all(|e| !e.alive) {
             self.world.rooms[cur].cleared = true;
+            // Charge Active Spell (+1 pip per cleared room, max 3)!
+            self.world.spell_charges = (self.world.spell_charges + 1).min(3);
             if self.world.rooms[cur].kind == RoomKind::Boss {
                 self.world.rooms[cur].floor_portal = true;
+                self.world.score += 1000 * self.world.floor;
+                self.record_high_score();
                 if self.world.stats.void_siphon > 0 {
                     self.world.soul_hp = (self.world.soul_hp + self.world.stats.void_siphon as i32 * 2).min(6);
+                }
+                // Clearing Floor 5 Solar Sovereign completes the 5-floor campaign!
+                if self.world.floor >= 5 && !self.world.endless {
+                    self.meta.wins = self.meta.wins.saturating_add(1);
+                    self.meta_dirty = true;
+                    self.world.mode = Mode::Won;
+                    self.audio.trigger(Sfx::BossWin);
+                    self.spawn_burst(self.world.px, self.world.py - 16.0, 0xFFD23F, 36);
+                    return self.audio.step_frame_stereo_floor(false, false, self.world.floor);
                 }
                 let bonus = ItemId::ALL[self.world.rng.range(ItemId::ALL.len())];
                 self.world.rooms[cur].pedestals.push(Pedestal {
@@ -742,7 +1083,6 @@ impl AmberGame {
                         180,
                     ));
                 }
-                self.world.score += 1000 * self.world.floor;
                 self.audio.trigger(Sfx::BossWin);
             } else {
                 self.audio.trigger(Sfx::DoorOpen);
@@ -758,7 +1098,7 @@ impl AmberGame {
             }
         }
 
-        self.audio.step_frame_stereo(true, in_boss)
+        self.audio.step_frame_stereo_floor(true, in_boss, self.world.floor)
     }
 
     fn fire_volley(&mut self, left: bool, right: bool, up: bool, down: bool, charged: bool) {
@@ -1119,7 +1459,7 @@ impl AmberGame {
             if e.hurt_flash > 0 { e.hurt_flash -= 1; }
             if e.chill > 0 { e.chill -= 1; }
             let elite_spd = if e.is_elite { 1.25 } else { 1.0 };
-            let enrage = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon) && e.hp <= e.max_hp / 2;
+            let enrage = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign) && e.hp <= e.max_hp / 2;
             let spd = slow_mult * elite_spd * if enrage { 1.32 } else { 1.0 } * if e.chill > 0 { if cryo_lock { 0.25 } else { 0.5 } } else { 1.0 };
             e.telegraph = false;
 
@@ -1249,14 +1589,56 @@ impl AmberGame {
                         }
                     }
                 }
+                EnemyKind::SolarSovereign => {
+                    e.timer = e.timer.wrapping_add(1);
+                    let period = if enrage { 64 } else { 96 };
+                    let cyc = e.timer % period;
+                    let wave = (e.timer / period) % 2;
+                    e.telegraph = cyc + 18 >= period;
+                    // Smooth phase accumulator in `e.vx`: ZERO teleporting under slow/enrage!
+                    e.vx += 0.020 * spd;
+                    e.x = 240.0 + e.vx.sin() * 140.0;
+                    e.y = 104.0 + (e.vx * 1.5).sin() * 20.0;
+                    if cyc == 0 {
+                        let bs = (b_spd_base * 1.15).min(3.3);
+                        if wave == 0 {
+                            let ang = ((py - 12.0) - e.y).atan2(px - e.x);
+                            let n = if enrage { 7 } else { 5 };
+                            for i in 0..n {
+                                let off = (i as f32 - (n as f32 - 1.0) * 0.5) * 0.22;
+                                shots.push(Projectile {
+                                    x: e.x, y: e.y,
+                                    vx: (ang + off).cos() * bs, vy: (ang + off).sin() * bs,
+                                    damage: 1, size: 6, color: 0xFFD23F, friendly: false,
+                                    bounces: 0, pierce: 0, sawblade: false, frost: false,
+                                    cluster: 0, homing: 0, charged: false, life: 200, hit_ids: Vec::new(),
+                                });
+                            }
+                        } else {
+                            let count = if enrage { 14 } else { 10 };
+                            let base = e.vx * 2.1;
+                            for k in 0..count {
+                                let ang = base + (k as f32 / count as f32) * std::f32::consts::TAU;
+                                shots.push(Projectile {
+                                    x: e.x, y: e.y,
+                                    vx: ang.cos() * (bs * 0.92), vy: ang.sin() * (bs * 0.92),
+                                    damage: 1, size: 5, color: 0xFF7B29, friendly: false,
+                                    bounces: 0, pierce: 0, sawblade: false, frost: false,
+                                    cluster: 0, homing: 0, charged: false, life: 200, hit_ids: Vec::new(),
+                                });
+                            }
+                        }
+                    }
+                }
             }
 
             let (ehw, eh) = match e.kind {
                 EnemyKind::IronSentinel => (18.0, 40.0),
                 EnemyKind::PyroArchon => (18.0, 32.0),
+                EnemyKind::SolarSovereign => (20.0, 38.0),
                 _ => (9.0, 16.0),
             };
-            let ey_mid = if matches!(e.kind, EnemyKind::FlutterWisp | EnemyKind::PyroArchon) { e.y } else { e.y - eh * 0.5 };
+            let ey_mid = if matches!(e.kind, EnemyKind::FlutterWisp | EnemyKind::PyroArchon | EnemyKind::SolarSovereign) { e.y } else { e.y - eh * 0.5 };
             if self.world.dash_timer == 0
                 && (px - e.x).abs() < hw + ehw - 2.0
                 && ((py - h * 0.5) - ey_mid).abs() < h * 0.5 + eh * 0.5 - 2.0
@@ -1354,9 +1736,10 @@ impl AmberGame {
                     let (ehw, eh) = match e.kind {
                         EnemyKind::IronSentinel => (18.0, 40.0),
                         EnemyKind::PyroArchon => (18.0, 32.0),
+                        EnemyKind::SolarSovereign => (20.0, 38.0),
                         _ => (10.0, 18.0),
                     };
-                    let ey_mid = if matches!(e.kind, EnemyKind::FlutterWisp | EnemyKind::PyroArchon) { e.y } else { e.y - eh * 0.5 };
+                    let ey_mid = if matches!(e.kind, EnemyKind::FlutterWisp | EnemyKind::PyroArchon | EnemyKind::SolarSovereign) { e.y } else { e.y - eh * 0.5 };
                     if (pr.x - e.x).abs() < ehw + pr.size as f32 * 0.5
                         && (pr.y - ey_mid).abs() < eh * 0.5 + pr.size as f32 * 0.5
                     {
@@ -1435,7 +1818,7 @@ impl AmberGame {
         let mut shown_dmg = dmg;
         if let Some(e) = self.world.enemies.get_mut(idx) {
             if !e.alive { return; }
-            let is_boss = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon);
+            let is_boss = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign);
             // Soft boss damage cap per hit so late-floor bosses stay exciting even against god builds!
             let eff_dmg = if is_boss {
                 let cap = 5 + self.world.floor as i32;
@@ -1601,6 +1984,7 @@ impl AmberGame {
             }
             self.world.hp = 0;
             self.world.mode = Mode::Dead;
+            self.record_high_score();
             self.audio.trigger(Sfx::Death);
             self.spawn_burst(self.world.px, self.world.py - 12.0, 0xFFB042, 22);
         } else {
@@ -1647,23 +2031,32 @@ impl AmberGame {
         let sy_off = if self.world.shake > 0 { ((self.world.tick as i32 * 13) % 5) - 2 } else { 0 };
         let room = &self.world.rooms[self.world.cur_room];
 
-        // 3 distinct Floor Biome Palettes (Dusk Citadel -> Sunken Crypt -> Cinder Sanctum!)
-        let biome = self.world.floor % 3;
+        // 5 distinct Floor Biome DNAs (Dusk Citadel, Sunken Crypt, Clockwork Vault, Cinder Sanctum, Solar Spire!)
+        let b_info = floor_biome(self.world.floor);
         for y in 0..SCREEN_H {
             let t = y as u32;
-            let (r, g, b) = match (room.kind, biome) {
+            let (r, g, b) = match (room.kind, b_info.id) {
+                (RoomKind::Boss, 4) => (38 + t / 12, 26 + t / 16, 48 + t / 12),
                 (RoomKind::Boss, _) => (42 + t / 12, 16 + t / 24, 32 + t / 16),
                 (RoomKind::Shop, _) => (36 + t / 16, 26 + t / 18, 44 + t / 14),
-                (_, 1) => (18 + t / 18, 22 + t / 18, 42 + t / 10), // Dusk Citadel
-                (_, 2) => (12 + t / 22, 32 + t / 12, 40 + t / 10), // Sunken Crypt
-                _ => (38 + t / 12, 20 + t / 20, 18 + t / 22),      // Cinder Sanctum
+                (_, 0) => (18 + t / 18, 22 + t / 18, 42 + t / 10), // Dusk Citadel
+                (_, 1) => (10 + t / 24, 32 + t / 12, 42 + t / 10), // Sunken Crypt
+                (_, 2) => (32 + t / 14, 24 + t / 18, 16 + t / 22), // Clockwork Vault
+                (_, 3) => (42 + t / 11, 18 + t / 22, 18 + t / 22), // Cinder Sanctum
+                _ => (24 + t / 14, 20 + t / 18, 44 + t / 12),      // Solar Spire
             };
             fb[y * SCREEN_W..(y + 1) * SCREEN_W].fill((r << 16) | (g << 8) | b);
         }
 
-        // Subtle stone pillars
+        // Biome pillars & gently rising ambient motes (bubbles/sparks/embers/starlight!)
         for bx in (0..SCREEN_W as i32).step_by(48) {
-            fill_rect_alpha(fb, bx + sx_off, 32, 6, SCREEN_H as i32 - 48, 0x0A0812, 85);
+            fill_rect_alpha(fb, bx + sx_off, 32, 6, SCREEN_H as i32 - 48, b_info.pillar_color, 90);
+        }
+        for m in 0..14u32 {
+            let mx = ((m * 37 + self.world.floor * 19) % (SCREEN_W as u32 - 32)) as i32 + 16;
+            let my = SCREEN_H as i32 - 20 - (((self.world.tick + m * 23) % 230) as i32);
+            let drift = ((self.world.tick as f32 * 0.04 + m as f32).sin() * 4.0) as i32;
+            fill_rect_alpha(fb, mx + drift, my, if m % 3 == 0 { 2 } else { 1 }, if m % 3 == 0 { 2 } else { 1 }, b_info.mote_color, 110);
         }
 
         // Cozy Shop rug & Merchant NPC
@@ -1674,7 +2067,7 @@ impl AmberGame {
             draw_text_shadow(fb, 188 + sx_off, 52 + sy_off, "ARCANE BAZAAR", 0xFFD23F, 1);
         }
 
-        // Tilemap
+        // Biome-themed Tilemap
         for ty in 0..ROOM_H as i32 {
             for tx in 0..ROOM_W as i32 {
                 let t = room.tiles[ty as usize * ROOM_W + tx as usize];
@@ -1682,10 +2075,10 @@ impl AmberGame {
                 let y = ty * TILE + sy_off;
                 match t {
                     RoomTile::Solid => {
-                        fill_rect(fb, x, y, TILE, TILE, 0x352E4D);
-                        fill_rect(fb, x + 1, y + 1, TILE - 2, TILE - 2, 0x4A4169);
-                        fill_rect(fb, x + 1, y + 1, TILE - 2, 3, 0x675C8E);
-                        stroke_rect(fb, x, y, TILE, TILE, 0x1B162B);
+                        fill_rect(fb, x, y, TILE, TILE, b_info.stone_dark);
+                        fill_rect(fb, x + 1, y + 1, TILE - 2, TILE - 2, b_info.stone_mid);
+                        fill_rect(fb, x + 1, y + 1, TILE - 2, 3, b_info.stone_hi);
+                        stroke_rect(fb, x, y, TILE, TILE, b_info.stone_edge);
                     }
                     RoomTile::Platform => {
                         let is_exit_grate = room.cleared && room.door_d && ty == 15 && (13..=16).contains(&tx);
@@ -1693,9 +2086,9 @@ impl AmberGame {
                             fill_rect(fb, x, y, TILE, 6, 0x1E2F3A);
                             fill_rect(fb, x + 2, y + 1, TILE - 4, 3, 0x7CF3FF);
                         } else {
-                            fill_rect(fb, x, y, TILE, 6, 0x261E36);
-                            fill_rect(fb, x + 1, y + 1, TILE - 2, 3, 0xC98D49);
-                            fill_rect(fb, x + 1, y + 4, TILE - 2, 1, 0x7A4B24);
+                            fill_rect(fb, x, y, TILE, 6, b_info.stone_edge);
+                            fill_rect(fb, x + 1, y + 1, TILE - 2, 3, b_info.plat_top);
+                            fill_rect(fb, x + 1, y + 4, TILE - 2, 1, b_info.plat_bot);
                         }
                     }
                     RoomTile::Spike => {
@@ -1860,9 +2253,17 @@ impl AmberGame {
                     stroke_rect(fb, SCREEN_W as i32 - 22, 68, 10, max_h + 4, 0xFF4757);
                     fill_rect(fb, SCREEN_W as i32 - 20, 70 + (max_h - fill_h), 6, fill_h, if e.hp <= e.max_hp / 2 { 0xFFD23F } else { 0xFF7B29 });
                 }
+                EnemyKind::SolarSovereign => {
+                    draw_solar_sovereign(fb, ex, ey, ch, e.hurt_flash > 0, e.telegraph, self.world.tick);
+                    let max_h = 92;
+                    let fill_h = ((e.hp.max(0) * max_h) / e.max_hp.max(1)).min(max_h);
+                    fill_rect(fb, SCREEN_W as i32 - 22, 64, 10, max_h + 4, 0x101321);
+                    stroke_rect(fb, SCREEN_W as i32 - 22, 64, 10, max_h + 4, 0xFFF2A6);
+                    fill_rect(fb, SCREEN_W as i32 - 20, 66 + (max_h - fill_h), 6, fill_h, if e.hp <= e.max_hp / 2 { 0xFF4757 } else { 0xFFD23F });
+                }
             }
             // Mini HP bar above wounded regular enemies!
-            if !matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon) && e.hp < e.max_hp {
+            if !matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign) && e.hp < e.max_hp {
                 let bw = 16;
                 let fw = ((e.hp.max(0) * bw) / e.max_hp.max(1)).min(bw);
                 fill_rect(fb, ex - 8, ey - 24, bw, 3, 0x101321);
@@ -1913,10 +2314,10 @@ impl AmberGame {
             }
         }
 
-        // Amber Mage (iconic orange hooded wizard + staff!)
+        // Themed Wizard (Amber / Frost / Storm!)
         if self.world.mode != Mode::Dead {
             let charge_lv = if self.world.charge_ticks >= 48 { 2 } else if self.world.charge_ticks >= 18 { 1 } else { 0 };
-            draw_amber_mage(
+            draw_mage_themed(
                 fb,
                 self.world.px as i32 + sx_off,
                 self.world.py as i32 + sy_off,
@@ -1927,6 +2328,7 @@ impl AmberGame {
                 self.world.cast_anim > 0,
                 self.world.hurt_timer > 0 && (self.world.tick & 2) == 0,
                 charge_lv,
+                self.world.mage_class.palette(),
                 self.world.tick,
             );
             let n = self.world.stats.shield_orbs;
@@ -1980,10 +2382,10 @@ impl AmberGame {
 
         let fb = &mut self.fb;
 
-        // Top HUD (Vital HP + Arcane Shield Hearts + Gold + Floor/Score + Relic strip + Mini-map!)
+        // Top HUD (Vital HP + Arcane Shield Hearts + Gold + Floor/Score + Active Spell pips + Mini-map!)
         if self.world.mode != Mode::Title {
-            fill_rect_alpha(fb, 6, 4, 336, 22, 0x0B0814, 190);
-            stroke_rect(fb, 6, 4, 336, 22, 0xE86318);
+            fill_rect_alpha(fb, 6, 4, 376, 22, 0x0B0814, 190);
+            stroke_rect(fb, 6, 4, 376, 22, self.world.mage_class.accent());
             let mut pip_x = 12;
             for i in 0..self.world.stats.max_hp.min(12) {
                 let col = if i < self.world.hp { 0xFFB042 } else { 0x261B33 };
@@ -1996,13 +2398,25 @@ impl AmberGame {
                 put_px(fb, pip_x + 1, 10, 0xFFFFFF);
                 pip_x += 7;
             }
-            let info_x = pip_x.max(122) + 6;
+            let info_x = pip_x.max(114) + 6;
             draw_coin_icon(fb, info_x, 14, self.world.tick);
             draw_text_shadow(fb, info_x + 8, 11, &format!("{}", self.world.gold), 0xFFD23F, 1);
-            draw_text_shadow(fb, info_x + 36, 11, &format!("F{}  {}", self.world.floor, self.world.score), 0xECFCFF, 1);
+            draw_text_shadow(fb, info_x + 34, 11, &format!("F{} {}", self.world.floor, self.world.score), 0xECFCFF, 1);
+
+            // Active Spell 3-pip meter (Solar Nova — press E / Q / L1!)
+            let sp_x = info_x + 104;
+            let sp_ready = self.world.spell_charges > 0 && (self.world.tick / 12) % 2 == 0;
+            draw_text_shadow(fb, sp_x, 11, "SP", if sp_ready { 0xFFF2A6 } else { 0xB8C6DB }, 1);
+            for k in 0..3u8 {
+                let px = sp_x + 16 + k as i32 * 8;
+                let filled = k < self.world.spell_charges;
+                let c = if filled { if sp_ready { 0xFFF7B8 } else { 0xFFD23F } } else { 0x2A203A };
+                fill_rect(fb, px, 10, 6, 9, c);
+                stroke_rect(fb, px, 10, 6, 9, if filled { 0xFFE26A } else { 0x4A4169 });
+            }
 
             if !self.world.synergies.is_empty() {
-                draw_text_shadow(fb, info_x + 104, 11, &format!("SYN:{}", self.world.synergies.len()), 0x9EFFE2, 1);
+                draw_text_shadow(fb, sp_x + 44, 11, &format!("SYN:{}", self.world.synergies.len()), 0x9EFFE2, 1);
             }
 
             // Mini-map top-right (White=You, Red=Boss, Gold=Treasure, Mint=Shop, Cyan=Visited)
@@ -2043,26 +2457,37 @@ impl AmberGame {
 
         // Dramatic Isaac-style Boss VS Splash Card!
         if self.world.boss_intro > 0 {
-            let boss_name = if self.world.floor % 2 == 1 { "IRON SENTINEL" } else { "PYRO ARCHON" };
+            let slot = (self.world.floor.saturating_sub(1)) % 5;
+            let boss_name = match slot {
+                0 => "IRON SENTINEL",
+                1 => "PYRO ARCHON",
+                2 => "CLOCKWORK SENTINEL",
+                3 => "CINDER ARCHON",
+                _ => "SOLAR SOVEREIGN",
+            };
             fill_rect_alpha(fb, 0, 74, SCREEN_W as i32, 116, 0x09040C, 220);
-            fill_rect(fb, 0, 74, SCREEN_W as i32, 3, 0xFF4757);
-            fill_rect(fb, 0, 187, SCREEN_W as i32, 3, 0xFF4757);
-            draw_amber_mage(fb, 110, 164, true, true, false, false, true, false, 2, self.world.tick);
+            fill_rect(fb, 0, 74, SCREEN_W as i32, 3, if slot == 4 { 0xFFD23F } else { 0xFF4757 });
+            fill_rect(fb, 0, 187, SCREEN_W as i32, 3, if slot == 4 { 0xFFD23F } else { 0xFF4757 });
+            draw_mage_themed(fb, 110, 164, true, true, false, false, true, false, 2, self.world.mage_class.palette(), self.world.tick);
             draw_text_shadow(fb, 226, 120, "VS", 0xFFD23F, 3);
-            if self.world.floor % 2 == 1 {
-                draw_iron_sentinel(fb, 368, 168, false, false, true, self.world.tick);
-            } else {
-                draw_pyro_archon(fb, 368, 134, false, false, true, self.world.tick);
+            match slot {
+                4 => draw_solar_sovereign(fb, 368, 134, false, false, true, self.world.tick),
+                1 | 3 => draw_pyro_archon(fb, 368, 134, false, false, true, self.world.tick),
+                _ => draw_iron_sentinel(fb, 368, 168, false, false, true, self.world.tick),
             }
-            draw_text_shadow(fb, 66, 86, "AMBER MAGE", 0xFFB042, 1);
-            draw_text_shadow(fb, 322, 86, boss_name, 0xFF6B6B, 1);
+            draw_text_shadow(fb, 66, 86, self.world.mage_class.name(), self.world.mage_class.accent(), 1);
+            draw_text_shadow(fb, 304, 86, boss_name, if slot == 4 { 0xFFF2A6 } else { 0xFF6B6B }, 1);
         }
 
         if self.show_debug {
             stroke_rect(fb, self.world.px as i32 - 6, self.world.py as i32 - 22, 12, 22, 0x00FF88);
             for e in &self.world.enemies {
                 if !e.alive { continue; }
-                let (ehw, eh) = if e.kind == EnemyKind::IronSentinel { (18, 40) } else { (10, 18) };
+                let (ehw, eh) = match e.kind {
+                    EnemyKind::IronSentinel => (18, 40),
+                    EnemyKind::SolarSovereign => (20, 38),
+                    _ => (10, 18),
+                };
                 stroke_rect(fb, e.x as i32 - ehw, e.y as i32 - eh, ehw * 2, eh, 0xFF4466);
             }
             let s = &self.world.stats;
@@ -2078,24 +2503,59 @@ impl AmberGame {
 
         match self.world.mode {
             Mode::Title => {
-                fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x090612, 138);
-                draw_amber_mage(fb, SCREEN_W as i32 / 2, 146, true, true, false, false, true, false, 2, self.world.tick);
-                draw_text_shadow(fb, 114, 38, "AMBER MAGE", 0xFFB042, 4);
-                draw_text_shadow(fb, 122, 74, "ARCANE RELICS  //  SYNERGY ROGUELIKE", 0xFFE26A, 1);
+                fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x090612, 146);
+                let sel = self.selected_class;
+                let unlocked = sel.is_unlocked(&self.meta);
+                draw_mage_themed(fb, SCREEN_W as i32 / 2, 134, true, true, false, false, true, false, if unlocked { 2 } else { 0 }, sel.palette(), self.world.tick);
+                draw_text_shadow(fb, 114, 24, "AMBER MAGE", 0xFFB042, 4);
+                draw_text_shadow(fb, 116, 60, "5-FLOOR CAMPAIGN  ·  ARCANE RELICS", 0xFFE26A, 1);
+
+                // Mage class selector arrows & unlock status
+                draw_text_shadow(fb, 178, 120, "<", 0x7CF3FF, 2);
+                draw_text_shadow(fb, 290, 120, ">", 0x7CF3FF, 2);
+                let cname = sel.name();
+                draw_text_shadow(fb, 240 - (cname.len() as i32 * 3), 144, cname, if unlocked { sel.accent() } else { 0x7E7894 }, 1);
+                let sub = if unlocked { sel.perk_text() } else { sel.unlock_hint() };
+                draw_text_shadow(fb, 240 - (sub.len() as i32 * 3), 156, sub, if unlocked { 0x9EFFE2 } else { 0xFF7B7B }, 1);
+
                 if (self.world.tick / 24) % 2 == 0 {
-                    draw_text_shadow(fb, 136, 178, "PRESS START / ENTER / Z", 0x7CF3FF, 1);
+                    let cta = if unlocked { "PRESS START / ENTER / Z" } else { "LOCKED — LEFT/RIGHT TO SELECT" };
+                    draw_text_shadow(fb, 240 - (cta.len() as i32 * 3), 174, cta, if unlocked { 0x7CF3FF } else { 0xFF9F43 }, 1);
                 }
-                draw_text_shadow(fb, 72, 206, "ARROWS/DPAD: MOVE  Z/SPACE: JUMP  X/J: CAST  UP: BUY", 0xECFCFF, 1);
-                draw_text_shadow(fb, 86, 222, "SHIFT/R1: DASH   L2/BKSP: REWIND   F8: STATS", 0xFFB042, 1);
-                draw_text_shadow(fb, 112, 238, "DOWN ON 'v' GRATE: EXIT DOWN   M: MUSIC   R: NEW", 0x9C94B8, 1);
+
+                // Persistent Codex progress strip
+                let meta_txt = format!(
+                    "WINS:{}  BEST:F{}  HI:{}  CODEX:{}/28  SYN:{}/8",
+                    self.meta.wins,
+                    self.meta.best_floor,
+                    self.meta.high_score,
+                    self.meta.items_count(),
+                    self.meta.synergies_count()
+                );
+                draw_text_shadow(fb, 240 - (meta_txt.len() as i32 * 3), 192, &meta_txt, 0xFFD23F, 1);
+
+                draw_text_shadow(fb, 66, 212, "ARROWS/DPAD: MOVE  Z/SPACE: JUMP  X/J: CAST  UP: USE", 0xECFCFF, 1);
+                draw_text_shadow(fb, 66, 226, "SHIFT/R1: DASH  E/Q/L1: NOVA  L2/BKSP: REWIND  F8", 0xFFB042, 1);
+                draw_text_shadow(fb, 108, 240, "DOWN ON 'v' GRATE: EXIT DOWN   M: MUSIC   R: NEW", 0x9C94B8, 1);
             }
             Mode::Dead => {
-                fill_rect_alpha(fb, 102, 86, 276, 88, 0x0B0814, 220);
-                stroke_rect(fb, 102, 86, 276, 88, 0xFF5A5A);
-                draw_text_shadow(fb, 148, 100, "FALL OF MAGE", 0xFF7B7B, 2);
-                draw_text_shadow(fb, 124, 124, &format!("FLOOR {}  |  SCORE {}  |  RELICS {}", self.world.floor, self.world.score, self.world.items.len()), 0xFFE26A, 1);
-                draw_text_shadow(fb, 162, 138, &format!("SEED {:08X}", (self.world.seed & 0xFFFF_FFFF) as u32), 0x9C94B8, 1);
-                draw_text_shadow(fb, 134, 154, "ENTER/A: NEW RUN  |  L2: REWIND", 0xECFCFF, 1);
+                fill_rect_alpha(fb, 94, 82, 292, 98, 0x0B0814, 224);
+                stroke_rect(fb, 94, 82, 292, 98, 0xFF5A5A);
+                draw_text_shadow(fb, 148, 94, "FALL OF MAGE", 0xFF7B7B, 2);
+                draw_text_shadow(fb, 118, 118, &format!("FLOOR {}  |  SCORE {}  |  RELICS {}", self.world.floor, self.world.score, self.world.items.len()), 0xFFE26A, 1);
+                let secs = self.world.run_ticks / 60;
+                draw_text_shadow(fb, 126, 132, &format!("BEST F{}  |  TIME {}:{:02}  |  SEED {:06X}", self.meta.best_floor, secs / 60, secs % 60, (self.world.seed & 0xFFFFFF) as u32), 0x9C94B8, 1);
+                draw_text_shadow(fb, 130, 152, "ENTER/A: NEW RUN  |  L2: REWIND", 0xECFCFF, 1);
+            }
+            Mode::Won => {
+                fill_rect_alpha(fb, 84, 70, 312, 118, 0x0B0814, 232);
+                stroke_rect(fb, 84, 70, 312, 118, 0xFFD23F);
+                draw_text_shadow(fb, 168, 84, "VICTORY!", 0xFFD23F, 3);
+                let secs = self.world.run_ticks / 60;
+                draw_text_shadow(fb, 114, 116, &format!("{}  ·  TIME {}:{:02}", self.world.mage_class.name(), secs / 60, secs % 60), self.world.mage_class.accent(), 1);
+                draw_text_shadow(fb, 112, 130, &format!("SCORE {}  |  RELICS {}  |  SYN {}", self.world.score, self.world.items.len(), self.world.synergies.len()), 0xFFF2A6, 1);
+                draw_text_shadow(fb, 132, 144, &format!("WINS: {}  |  CODEX {}/28  |  SEED {:06X}", self.meta.wins, self.meta.items_count(), (self.world.seed & 0xFFFFFF) as u32), 0x9EFFE2, 1);
+                draw_text_shadow(fb, 108, 164, "ENTER/A: NEW RUN   |   UP: ENDLESS +", 0x7CF3FF, 1);
             }
             Mode::Playing => {}
         }

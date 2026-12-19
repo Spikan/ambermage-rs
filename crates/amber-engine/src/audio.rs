@@ -1,4 +1,6 @@
-//! Original pure-Rust 2A03 arcane-chiptune music sequencer and SFX engine.
+//! Original pure-Rust 2A03 arcane-chiptune engine with 5 distinct floor tracks
+//! (Dusk Citadel, Sunken Crypt, Clockwork Vault, Cinder Sanctum, Solar Spire)
+//! plus Boss remix and 14 crisp procedural SFX.
 
 use crate::apu::Apu;
 
@@ -19,6 +21,7 @@ pub enum Sfx {
     Hurt,
     Death,
     BossWin,
+    ActiveSpell,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -90,11 +93,13 @@ impl ChiptuneEngine {
             Sfx::Hurt => 16,
             Sfx::Death => 44,
             Sfx::BossWin => 56,
+            Sfx::ActiveSpell => 26,
         };
-        // Don't let low-priority cast/hit clobber big fanfares or charged Sunblasts!
         if let Some(cur) = self.active_sfx {
-            if matches!(cur.kind, Sfx::ItemGet | Sfx::BossWin | Sfx::Death | Sfx::ChargeRelease)
-                && matches!(kind, Sfx::Cast | Sfx::Hit | Sfx::Jump | Sfx::Deflect)
+            if matches!(
+                cur.kind,
+                Sfx::ItemGet | Sfx::BossWin | Sfx::Death | Sfx::ChargeRelease | Sfx::ActiveSpell
+            ) && matches!(kind, Sfx::Cast | Sfx::Hit | Sfx::Jump | Sfx::Deflect)
             {
                 return;
             }
@@ -108,6 +113,15 @@ impl ChiptuneEngine {
     }
 
     pub fn step_frame_stereo(&mut self, playing_music: bool, boss_mode: bool) -> Vec<i16> {
+        self.step_frame_stereo_floor(playing_music, boss_mode, 1)
+    }
+
+    pub fn step_frame_stereo_floor(
+        &mut self,
+        playing_music: bool,
+        boss_mode: bool,
+        floor: u32,
+    ) -> Vec<i16> {
         self.music_apu.stereo_warm = self.stereo_warm;
         self.sfx_apu.stereo_warm = self.stereo_warm;
         self.music_apu.samples.clear();
@@ -116,7 +130,7 @@ impl ChiptuneEngine {
         self.sfx_apu.stereo_samples.clear();
 
         if self.music_enabled && playing_music {
-            self.tick_music(boss_mode);
+            self.tick_music(boss_mode, floor);
         } else {
             self.music_apu.write_reg(0x4000, 0x30);
             self.music_apu.write_reg(0x4004, 0x30);
@@ -181,36 +195,135 @@ impl ChiptuneEngine {
         440.0 * 2.0f64.powf((note - 69) as f64 / 12.0)
     }
 
-    fn tick_music(&mut self, boss_mode: bool) {
-        let frames_per_step = if boss_mode { 5 } else { 7 };
-        const BASS: [i32; 32] = [
-            50, 50, 0, 50, 53, 50, 55, 57,  50, 50, 0, 50, 48, 0, 45, 0,
-            46, 46, 0, 46, 50, 46, 53, 50,  45, 45, 48, 45, 43, 45, 48, 0,
-        ];
-        const LEAD: [i32; 32] = [
-            74, 0, 77, 0, 81, 0, 79, 77,  74, 0, 72, 0, 69, 0, 72, 74,
-            77, 0, 81, 82, 81, 0, 77, 0,  76, 0, 74, 0, 72, 0, 69, 0,
-        ];
-        const BOSS_LEAD: [i32; 32] = [
-            74, 74, 77, 81, 82, 81, 77, 74,  72, 72, 76, 79, 81, 79, 76, 72,
-            70, 70, 74, 77, 79, 77, 74, 70,  69, 72, 74, 76, 77, 76, 74, 72,
-        ];
-        const ARP: [i32; 32] = [
-            62, 65, 69, 74, 62, 65, 69, 74,  62, 65, 69, 72, 60, 64, 67, 72,
-            58, 62, 65, 70, 58, 62, 65, 70,  57, 60, 64, 69, 57, 60, 64, 69,
-        ];
+    fn tick_music(&mut self, boss_mode: bool, floor: u32) {
+        let track_id = ((floor.saturating_sub(1)) % 5) as usize;
+        // Distinct key, tempo, melody, bass, arp, and duty timbre per floor!
+        let (frames_per_step, duty_lead, hat_period, bass, lead, arp): (
+            u32,
+            u8,
+            u8,
+            &[i32; 32],
+            &[i32; 32],
+            &[i32; 32],
+        ) = if boss_mode {
+            const B: [i32; 32] = [
+                50, 50, 50, 0, 53, 53, 55, 57, 50, 50, 50, 0, 48, 48, 45, 45,
+                46, 46, 46, 0, 50, 50, 53, 50, 45, 45, 48, 48, 52, 50, 48, 45,
+            ];
+            const L: [i32; 32] = [
+                74, 74, 77, 81, 82, 81, 77, 74, 72, 72, 76, 79, 81, 79, 76, 72,
+                70, 70, 74, 77, 79, 77, 74, 70, 69, 72, 74, 76, 77, 76, 74, 72,
+            ];
+            const A: [i32; 32] = [
+                62, 65, 69, 74, 62, 65, 69, 74, 60, 64, 67, 72, 60, 64, 67, 72,
+                58, 62, 65, 70, 58, 62, 65, 70, 57, 60, 64, 69, 57, 60, 64, 69,
+            ];
+            (5, 0, 2, &B, &L, &A)
+        } else {
+            match track_id {
+                // Floor 1: DUSK CITADEL — heroic D-Dorian dungeon groove (136 BPM)
+                0 => {
+                    const B: [i32; 32] = [
+                        50, 50, 0, 50, 53, 50, 55, 57, 50, 50, 0, 50, 48, 0, 45, 0,
+                        46, 46, 0, 46, 50, 46, 53, 50, 45, 45, 48, 45, 43, 45, 48, 0,
+                    ];
+                    const L: [i32; 32] = [
+                        74, 0, 77, 0, 81, 0, 79, 77, 74, 0, 72, 0, 69, 0, 72, 74,
+                        77, 0, 81, 82, 81, 0, 77, 0, 76, 0, 74, 0, 72, 0, 69, 0,
+                    ];
+                    const A: [i32; 32] = [
+                        62, 65, 69, 74, 62, 65, 69, 74, 62, 65, 69, 72, 60, 64, 67, 72,
+                        58, 62, 65, 70, 58, 62, 65, 70, 57, 60, 64, 69, 57, 60, 64, 69,
+                    ];
+                    (7, 1, 1, &B, &L, &A)
+                }
+                // Floor 2: SUNKEN CRYPT — atmospheric F# minor aquatic shimmer (112 BPM)
+                1 => {
+                    const B: [i32; 32] = [
+                        42, 0, 0, 42, 0, 49, 0, 45, 40, 0, 0, 40, 0, 47, 0, 44,
+                        38, 0, 0, 38, 0, 45, 0, 42, 37, 0, 42, 0, 44, 0, 49, 0,
+                    ];
+                    const L: [i32; 32] = [
+                        66, 0, 73, 0, 78, 0, 76, 0, 73, 0, 69, 0, 71, 0, 68, 0,
+                        69, 0, 73, 0, 76, 0, 74, 0, 73, 0, 69, 68, 66, 0, 0, 0,
+                    ];
+                    const A: [i32; 32] = [
+                        54, 57, 61, 66, 54, 61, 66, 61, 52, 56, 59, 64, 52, 59, 64, 59,
+                        50, 54, 57, 62, 50, 57, 62, 57, 49, 53, 56, 61, 49, 56, 61, 56,
+                    ];
+                    (9, 2, 0, &B, &L, &A)
+                }
+                // Floor 3: CLOCKWORK VAULT — sharp staccato A-minor gear march (150 BPM)
+                2 => {
+                    const B: [i32; 32] = [
+                        45, 0, 57, 0, 45, 0, 55, 0, 43, 0, 55, 0, 43, 0, 52, 0,
+                        41, 0, 53, 0, 41, 0, 52, 0, 40, 0, 52, 0, 47, 0, 40, 0,
+                    ];
+                    const L: [i32; 32] = [
+                        69, 72, 76, 0, 74, 72, 71, 0, 67, 71, 74, 0, 72, 71, 69, 0,
+                        65, 69, 72, 0, 76, 72, 69, 0, 71, 0, 74, 0, 76, 74, 72, 71,
+                    ];
+                    const A: [i32; 32] = [
+                        57, 60, 64, 60, 57, 64, 60, 64, 55, 59, 62, 59, 55, 62, 59, 62,
+                        53, 57, 60, 57, 53, 60, 57, 60, 52, 56, 59, 56, 52, 59, 56, 59,
+                    ];
+                    (6, 0, 3, &B, &L, &A)
+                }
+                // Floor 4: CINDER SANCTUM — aggressive driving C-minor inferno (160 BPM)
+                3 => {
+                    const B: [i32; 32] = [
+                        48, 48, 48, 48, 51, 51, 50, 48, 46, 46, 46, 46, 50, 48, 46, 43,
+                        44, 44, 44, 44, 48, 48, 46, 44, 43, 43, 46, 43, 47, 47, 48, 0,
+                    ];
+                    const L: [i32; 32] = [
+                        72, 0, 75, 74, 72, 0, 79, 0, 77, 0, 75, 74, 70, 0, 74, 0,
+                        75, 0, 79, 77, 75, 0, 72, 0, 74, 75, 74, 72, 71, 0, 74, 0,
+                    ];
+                    const A: [i32; 32] = [
+                        60, 63, 67, 63, 60, 63, 67, 72, 58, 62, 65, 62, 58, 62, 65, 70,
+                        56, 60, 63, 60, 56, 60, 63, 68, 55, 59, 62, 67, 55, 59, 62, 71,
+                    ];
+                    (5, 0, 4, &B, &L, &A)
+                }
+                // Floor 5: SOLAR SPIRE — soaring radiant D-minor finale anthem (166 BPM)
+                _ => {
+                    const B: [i32; 32] = [
+                        50, 0, 50, 57, 50, 0, 57, 62, 48, 0, 48, 55, 48, 0, 55, 60,
+                        46, 0, 46, 53, 46, 0, 53, 58, 45, 48, 52, 57, 50, 53, 57, 62,
+                    ];
+                    const L: [i32; 32] = [
+                        74, 77, 81, 86, 0, 84, 81, 79, 72, 76, 79, 84, 0, 81, 79, 76,
+                        70, 74, 77, 82, 0, 81, 77, 74, 76, 79, 81, 84, 86, 0, 86, 0,
+                    ];
+                    const A: [i32; 32] = [
+                        62, 65, 69, 74, 77, 74, 69, 65, 60, 64, 67, 72, 76, 72, 67, 64,
+                        58, 62, 65, 70, 74, 70, 65, 62, 57, 61, 64, 69, 74, 77, 81, 86,
+                    ];
+                    (5, 1, 1, &B, &L, &A)
+                }
+            }
+        };
 
         if self.step_tick == 0 {
             let i = self.step_idx & 31;
-            let b = BASS[i];
-            if b > 0 { Self::set_tri(&mut self.music_apu, Self::midi_hz(b)); }
-            else { Self::set_tri(&mut self.music_apu, 0.0); }
-            let l = if boss_mode { BOSS_LEAD[i] } else { LEAD[i] };
-            if l > 0 { Self::set_pulse(&mut self.music_apu, 0x4000, if boss_mode { 0 } else { 1 }, 8, Self::midi_hz(l)); }
-            Self::set_pulse(&mut self.music_apu, 0x4004, 2, 4, Self::midi_hz(ARP[i]));
-            if i % 8 == 4 { Self::set_noise(&mut self.music_apu, 7, 5, false); }
-            else if i % 2 == 0 { Self::set_noise(&mut self.music_apu, 3, 1, false); }
-            else { Self::set_noise(&mut self.music_apu, 0, 0, false); }
+            let b = bass[i];
+            if b > 0 {
+                Self::set_tri(&mut self.music_apu, Self::midi_hz(b));
+            } else {
+                Self::set_tri(&mut self.music_apu, 0.0);
+            }
+            let l = lead[i];
+            if l > 0 {
+                Self::set_pulse(&mut self.music_apu, 0x4000, duty_lead, 8, Self::midi_hz(l));
+            }
+            Self::set_pulse(&mut self.music_apu, 0x4004, 2, 4, Self::midi_hz(arp[i]));
+            if i % 8 == 4 {
+                Self::set_noise(&mut self.music_apu, 7, 5, false);
+            } else if i % 2 == 0 {
+                Self::set_noise(&mut self.music_apu, 3, hat_period, track_id == 2);
+            } else {
+                Self::set_noise(&mut self.music_apu, 0, 0, false);
+            }
         } else if self.step_tick == frames_per_step / 2 + 1 {
             self.music_apu.write_reg(0x4000, 0x34);
             self.music_apu.write_reg(0x4004, 0x32);
@@ -225,8 +338,7 @@ impl ChiptuneEngine {
     }
 
     fn tick_sfx(&mut self) {
-        // Always silence all 4 SFX APU channels first so no previous SFX (like Triangle
-        // from ChargeRelease or Pulse 2 from ItemGet) can ever stay stuck ringing!
+        // Always silence all 4 SFX APU channels first so no previous SFX can ever stay stuck!
         self.sfx_apu.write_reg(0x4000, 0x30);
         self.sfx_apu.write_reg(0x4004, 0x30);
         self.sfx_apu.write_reg(0x4008, 0x00);
@@ -240,12 +352,15 @@ impl ChiptuneEngine {
         match s.kind {
             Sfx::Jump => {
                 Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 9, 240.0 + t * 420.0);
-                Self::set_noise(&mut self.sfx_apu, 0, 0, false);
             }
             Sfx::Cast => {
-                // Classic snappy pew! (homage to Mega Buster!)
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, (10.0 * (1.0 - t * 0.4)) as u8, 1320.0 - t * 880.0);
-                Self::set_noise(&mut self.sfx_apu, 0, 0, false);
+                Self::set_pulse(
+                    &mut self.sfx_apu,
+                    0x4000,
+                    0,
+                    (10.0 * (1.0 - t * 0.4)) as u8,
+                    1320.0 - t * 880.0,
+                );
             }
             Sfx::ChargeRelease => {
                 let hz = 480.0 + (1.0 - t) * 520.0;
@@ -253,14 +368,25 @@ impl ChiptuneEngine {
                 Self::set_tri(&mut self.sfx_apu, hz * 0.5);
                 Self::set_noise(&mut self.sfx_apu, (10.0 * (1.0 - t)) as u8, 6, false);
             }
+            Sfx::ActiveSpell => {
+                let hz = 320.0 + t * 880.0;
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 12, hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 2, 9, hz * 1.25);
+                Self::set_tri(&mut self.sfx_apu, hz * 0.5);
+                Self::set_noise(&mut self.sfx_apu, (11.0 * (1.0 - t * 0.6)) as u8, 4, false);
+            }
             Sfx::Hit => {
                 Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, 10, 520.0 - t * 240.0);
                 Self::set_noise(&mut self.sfx_apu, (6.0 * (1.0 - t)) as u8, 3, false);
             }
             Sfx::Deflect => {
-                // Crisp metallic ping! (homage to Metool/shield dink!)
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, 10, if s.frame < 2 { 1760.0 } else { 2340.0 });
-                Self::set_noise(&mut self.sfx_apu, 0, 0, false);
+                Self::set_pulse(
+                    &mut self.sfx_apu,
+                    0x4000,
+                    0,
+                    10,
+                    if s.frame < 2 { 1760.0 } else { 2340.0 },
+                );
             }
             Sfx::Kill => {
                 Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, 11, 340.0 - t * 220.0);
@@ -293,7 +419,13 @@ impl ChiptuneEngine {
             Sfx::Death => {
                 let notes = [74, 70, 67, 62, 57, 50];
                 let idx = ((s.frame as usize) / 7).min(notes.len() - 1);
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, (11.0 * (1.0 - t * 0.6)) as u8, Self::midi_hz(notes[idx]));
+                Self::set_pulse(
+                    &mut self.sfx_apu,
+                    0x4000,
+                    2,
+                    (11.0 * (1.0 - t * 0.6)) as u8,
+                    Self::midi_hz(notes[idx]),
+                );
                 Self::set_tri(&mut self.sfx_apu, Self::midi_hz(notes[idx] - 12));
                 Self::set_noise(&mut self.sfx_apu, if s.frame < 10 { 8 } else { 0 }, 5, false);
             }

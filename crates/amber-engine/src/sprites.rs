@@ -16,7 +16,7 @@ const FACE_SHADOW: u32 = 0x1B0F26;
 const STAFF_WOOD: u32 = 0x7A4726;
 const STAFF_HI: u32 = 0xBA7844;
 
-/// Draw the iconic orange-robed wizard centered horizontally at `cx`, boots at `by`.
+/// Draw the iconic hooded wizard centered horizontally at `cx`, boots at `by`.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_amber_mage(
     fb: &mut [u32],
@@ -31,6 +31,30 @@ pub fn draw_amber_mage(
     charge_level: u8,
     tick: u32,
 ) {
+    draw_mage_themed(
+        fb, cx, by, facing_right, on_ground, running, dashing, casting, hurt_flash, charge_level,
+        (ROBE_HI, ROBE_MID, ROBE_DEEP, HAT_BAND, 0x7CF3FF),
+        tick,
+    );
+}
+
+/// Draw a wizard with customizable `(hi, mid, deep, band, eye)` palette for Amber / Frost / Storm!
+#[allow(clippy::too_many_arguments)]
+pub fn draw_mage_themed(
+    fb: &mut [u32],
+    cx: i32,
+    by: i32,
+    facing_right: bool,
+    on_ground: bool,
+    running: bool,
+    dashing: bool,
+    casting: bool,
+    hurt_flash: bool,
+    charge_level: u8,
+    pal: (u32, u32, u32, u32, u32),
+    tick: u32,
+) {
+    let (p_hi, p_mid, p_deep, p_band, p_eye) = pal;
     let dir = if facing_right { 1 } else { -1 };
     let bob = if running && on_ground { ((tick / 5) % 2) as i32 } else { 0 };
     let y0 = by - 26 + bob;
@@ -48,14 +72,14 @@ pub fn draw_amber_mage(
         } else if pulse {
             0xFFD23F
         } else {
-            0xE6641A
+            p_mid
         };
         stroke_rect(fb, cx - 12, y0 - 2, 24, 29, aura);
     }
 
-    let r_hi = if hurt_flash { 0xFFFFFF } else { ROBE_HI };
-    let r_mid = if hurt_flash { 0xFF8C8C } else { ROBE_MID };
-    let r_deep = if hurt_flash { 0xBF3232 } else { ROBE_DEEP };
+    let r_hi = if hurt_flash { 0xFFFFFF } else { p_hi };
+    let r_mid = if hurt_flash { 0xFF8C8C } else { p_mid };
+    let r_deep = if hurt_flash { 0xBF3232 } else { p_deep };
 
     // --- 1. Billowing back cloak tail (trails dynamically when moving/dashing!) ---
     let flow = if dashing { 6 } else if running { 4 } else if !on_ground { 3 } else { 1 };
@@ -81,7 +105,7 @@ pub fn draw_amber_mage(
     fill_rect(fb, cx - 6, y0 + 11, 12, 8, r_mid);
     fill_rect(fb, cx - 5, y0 + 11, 5, 7, r_hi);
     // Gold belt sash & buckle
-    fill_rect(fb, cx - 6, y0 + 16, 12, 2, HAT_BAND);
+    fill_rect(fb, cx - 6, y0 + 16, 12, 2, p_band);
     fill_rect(fb, cx + dir - 1, y0 + 16, 3, 2, GOLD);
     // Shoulder scarf/mantle flare
     fill_rect(fb, cx - 8, y0 + 10, 16, 3, OUTLINE);
@@ -90,7 +114,7 @@ pub fn draw_amber_mage(
     // --- 3. Mysterious shadowed wizard face + bright expressive eyes ---
     let fx = cx + dir;
     fill_rect(fb, fx - 4, y0 + 6, 8, 5, FACE_SHADOW);
-    let eye_col = if charge_level >= 2 { 0xFFF7B8 } else if casting { 0xFFFFFF } else { 0x7CF3FF };
+    let eye_col = if charge_level >= 2 { 0xFFF7B8 } else if casting { 0xFFFFFF } else { p_eye };
     fill_rect(fb, fx - 2 + dir, y0 + 8, 2, 2, eye_col);
     fill_rect(fb, fx + 1 + dir, y0 + 8, 2, 2, eye_col);
 
@@ -100,7 +124,7 @@ pub fn draw_amber_mage(
     fill_rect(fb, cx - 9, y0 + 6, 18, 2, r_mid);
     fill_rect(fb, cx - 8, y0 + 6, 12, 1, r_hi);
     // Hat band + gold buckle above brim
-    fill_rect(fb, cx - 6, y0 + 4, 12, 2, HAT_BAND);
+    fill_rect(fb, cx - 6, y0 + 4, 12, 2, p_band);
     fill_rect(fb, cx + dir * 2 - 1, y0 + 4, 3, 2, GOLD);
     // Tapering cone rising high
     fill_rect(fb, cx - 6, y0 + 1, 12, 3, OUTLINE);
@@ -355,6 +379,43 @@ pub fn draw_pyro_archon(
     let eye_c = if telegraph { 0xFFFFFF } else { 0xFFE26A };
     fill_rect(fb, cx - 6, y - 5, 4, 3, eye_c);
     fill_rect(fb, cx + 2, y - 5, 4, 3, eye_c);
+}
+
+/// True Floor 5 Final Boss: radiant gold-and-obsidian Solar Sovereign!
+pub fn draw_solar_sovereign(
+    fb: &mut [u32],
+    cx: i32,
+    cy: i32,
+    chilled: bool,
+    hurt: bool,
+    telegraph: bool,
+    tick: u32,
+) {
+    let bob = ((tick as f32 * 0.08).sin() * 4.0) as i32;
+    let y = cy + bob;
+    let core_c = if hurt { 0xFFFFFF } else if chilled { 0x7CF3FF } else if telegraph { 0xFF7B29 } else { 0x241B36 };
+    let gold_c = if hurt || telegraph { 0xFFF7B8 } else { 0xFFD23F };
+
+    // Spinning radiant sun-halo behind the Sovereign
+    for k in 0..8 {
+        let ang = tick as f32 * 0.04 + (k as f32 / 8.0) * std::f32::consts::TAU;
+        let rx = cx + (ang.cos() * 28.0) as i32;
+        let ry = y + (ang.sin() * 28.0) as i32;
+        fill_rect(fb, rx - 3, ry - 3, 6, 6, if k % 2 == 0 { 0xFFF2A6 } else { 0xFF8838 });
+    }
+    // Armored obsidian chest & cape
+    fill_rect(fb, cx - 18, y - 16, 36, 36, OUTLINE);
+    fill_rect(fb, cx - 16, y - 14, 32, 32, core_c);
+    fill_rect(fb, cx - 16, y + 10, 32, 4, gold_c);
+    // Grand solar crown
+    fill_rect(fb, cx - 14, y - 24, 28, 10, OUTLINE);
+    fill_rect(fb, cx - 12, y - 22, 24, 6, gold_c);
+    fill_rect(fb, cx - 12, y - 28, 4, 6, gold_c);
+    fill_rect(fb, cx - 2, y - 30, 4, 8, 0xFFF7B8);
+    fill_rect(fb, cx + 8, y - 28, 4, 6, gold_c);
+    // Glowing blazing eye slit
+    fill_rect(fb, cx - 10, y - 6, 20, 6, OUTLINE);
+    fill_rect(fb, cx - 8, y - 4, 16, 3, if telegraph { 0xFFFFFF } else { 0xFFB042 });
 }
 
 /// Draw unmistakable diegetic *Binding of Isaac*-style room doors!

@@ -10,6 +10,7 @@ struct WebState {
     rgba: Vec<u8>,
     audio_l: Vec<f32>,
     audio_r: Vec<f32>,
+    meta_buf: Vec<u8>,
 }
 
 thread_local! {
@@ -61,6 +62,7 @@ pub extern "C" fn init(seed_lo: u32, seed_hi: u32, sample_rate: u32) {
             rgba,
             audio_l: Vec::with_capacity(1024),
             audio_r: Vec::with_capacity(1024),
+            meta_buf: Vec::with_capacity(128),
         });
     });
 }
@@ -81,6 +83,7 @@ pub extern "C" fn restart(seed_lo: u32, seed_hi: u32) {
 pub extern "C" fn step(
     p1_mask: u8,
     dash: u8,
+    spell: u8,
     rewind: u8,
     music_enabled: u8,
     show_debug: u8,
@@ -94,14 +97,77 @@ pub extern "C" fn step(
 
             let stereo = if rewind != 0 {
                 st.game.rewind_frame();
-                st.game.audio.step_frame_stereo(false, false)
+                st.game.audio.step_frame_stereo_floor(false, false, st.game.world.floor)
             } else {
-                st.game.step_frame(InputState { p1: p1_mask, p2: 0 }, dash != 0)
+                st.game.step_frame(InputState { p1: p1_mask, p2: 0 }, dash != 0, spell != 0)
             };
 
             fill_audio(&stereo, &mut st.audio_l, &mut st.audio_r);
             st.game.render();
             fill_rgba(&st.game.fb, &mut st.rgba);
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn meta_dirty() -> u32 {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            if st.game.take_meta_dirty() { 1 } else { 0 }
+        } else {
+            0
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn meta_export_prepare() -> u32 {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            let enc = st.game.export_meta();
+            st.meta_buf.clear();
+            st.meta_buf.extend_from_slice(enc.as_bytes());
+            st.meta_buf.len() as u32
+        } else {
+            0
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn meta_buf_ptr() -> *const u8 {
+    STATE.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|st| st.meta_buf.as_ptr())
+            .unwrap_or(std::ptr::null())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn meta_import_prepare(len: u32) -> *mut u8 {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            let n = (len as usize).min(256);
+            st.meta_buf.clear();
+            st.meta_buf.resize(n, 0);
+            st.meta_buf.as_mut_ptr()
+        } else {
+            std::ptr::null_mut()
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn meta_import_commit() {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            if let Ok(text) = std::str::from_utf8(&st.meta_buf) {
+                let s_owned = text.to_owned();
+                st.game.load_meta(&s_owned);
+                st.game.render();
+                fill_rgba(&st.game.fb, &mut st.rgba);
+            }
         }
     });
 }

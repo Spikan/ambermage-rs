@@ -9,9 +9,9 @@ pub mod traits;
 
 pub use audio::{ChiptuneEngine, Sfx};
 pub use font::{SCREEN_H, SCREEN_W};
-pub use game::{AmberGame, Mode};
+pub use game::{AmberGame, MageClass, MetaSave, Mode};
 pub use items::{ItemId, Stats, Synergy};
-pub use rooms::{PedestalKind, RoomKind};
+pub use rooms::{floor_biome, Biome, PedestalKind, RoomKind};
 pub use traits::{btn, InputState};
 
 #[cfg(test)]
@@ -79,7 +79,7 @@ mod tests {
         assert_eq!(g.world.stats.max_hp, 10);
 
         // Shredder Storm synergy upgrades the volley to a 5-blade razor fan!
-        let stereo = g.step_frame(InputState { p1: btn::B, p2: 0 }, false);
+        let stereo = g.step_frame(InputState { p1: btn::B, p2: 0 }, false, false);
         assert_eq!(g.world.projectiles.len(), 5);
         assert!(g.world.projectiles.iter().all(|p| p.sawblade && p.bounces == 2 && p.pierce == 2));
         assert!(stereo.iter().any(|&s| s.abs() > 200));
@@ -102,7 +102,7 @@ mod tests {
         g.world.room_grace = 0;
 
         for _ in 0..16 {
-            let _ = g.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false);
+            let _ = g.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false);
             if g.world.cur_room != start_room {
                 break;
             }
@@ -124,7 +124,7 @@ mod tests {
             friendly: false, bounces: 0, pierce: 0, sawblade: false, frost: false,
             cluster: 0, homing: 0, charged: false, life: 10, hit_ids: Vec::new(),
         });
-        let _ = g.step_frame(InputState::default(), false);
+        let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.soul_hp, 1);
         assert_eq!(g.world.hp, hp_before);
         assert!(!g.world.floor_red_hit, "Shield hit must preserve No-Hit Sun Altar deal!");
@@ -137,7 +137,7 @@ mod tests {
         // Clear current enemies after moving to boss via stepping through boss clear:
         g.world.cur_room = boss_idx;
         g.world.enemies.clear();
-        let _ = g.step_frame(InputState::default(), false);
+        let _ = g.step_frame(InputState::default(), false, false);
         assert!(g.world.rooms[boss_idx].cleared);
         assert!(g.world.rooms[boss_idx].pedestals.iter().any(|p| matches!(p.kind, PedestalKind::AltarDeal(_))));
     }
@@ -150,19 +150,19 @@ mod tests {
         assert_eq!(g.world.items.len(), 0);
         g.world.px = 240.0;
         g.world.py = 240.0;
-        let _ = g.step_frame(InputState::default(), false);
+        let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.items.len(), 0, "Walking over pedestal must NOT auto-take!");
-        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false);
+        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false);
         assert_eq!(g.world.items.len(), 1, "Pressing UP must take the pedestal!");
 
         // Floor portal must also require UP
         g.world.rooms[0].floor_portal = true;
         g.world.px = 240.0;
         g.world.py = 240.0;
-        let _ = g.step_frame(InputState::default(), false); // release UP
-        let _ = g.step_frame(InputState::default(), false);
+        let _ = g.step_frame(InputState::default(), false, false); // release UP
+        let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.floor, 1, "Walking onto portal must NOT auto-advance!");
-        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false);
+        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false);
         assert_eq!(g.world.floor, 2, "Pressing UP on portal must advance to Floor 2!");
     }
 
@@ -186,7 +186,7 @@ mod tests {
         let mut saw_normal = false;
         let mut saw_charged = false;
         for _ in 0..72 {
-            let _ = g.step_frame(InputState { p1: btn::B, p2: 0 }, false);
+            let _ = g.step_frame(InputState { p1: btn::B, p2: 0 }, false, false);
             for p in &g.world.projectiles {
                 if p.charged { saw_charged = true; } else { saw_normal = true; }
             }
@@ -205,7 +205,7 @@ mod tests {
             friendly: false, bounces: 0, pierce: 0, sawblade: false, frost: false,
             cluster: 0, homing: 0, charged: false, life: 10, hit_ids: Vec::new(),
         });
-        let _ = g.step_frame(InputState::default(), false);
+        let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.mode, Mode::Playing, "Phoenix Feather must prevent fatal hit!");
         assert_eq!(g.world.hp, 4);
         assert_eq!(g.world.revives, 0);
@@ -240,7 +240,7 @@ mod tests {
             if f == 15 { g.world.chrono_slow = 40; }
             if f == 20 { g.world.enemies[0].hp = 15; } // triggers enrage!
             if f == 25 { g.world.chrono_slow = 0; g.world.enemies[0].chill = 0; }
-            let _ = g.step_frame(InputState::default(), false);
+            let _ = g.step_frame(InputState::default(), false, false);
             let e = &g.world.enemies[0];
             assert!((e.x - prev_x).abs() < 12.0, "PyroArchon teleported X at frame {f}: {prev_x} -> {}", e.x);
             assert!((e.y - prev_y).abs() < 8.0, "PyroArchon teleported Y at frame {f}: {prev_y} -> {}", e.y);
@@ -256,5 +256,82 @@ mod tests {
         let f3 = rooms::generate_floor(3, 99, &mut rng);
         let shop_f3 = f3.iter().find(|r| r.kind == RoomKind::Shop).unwrap();
         assert_eq!(shop_f3.pedestals[0].price, 23);
+    }
+
+    #[test]
+    fn five_floor_biomes_music_tracks_active_spell_meta_and_victory() {
+        // 1. All 5 floors have distinct biome names and music tracks
+        let names: Vec<&str> = (1..=5).map(|f| floor_biome(f).name).collect();
+        for i in 0..5 {
+            for j in (i + 1)..5 {
+                assert_ne!(names[i], names[j], "Floors {} and {} must have distinct biomes", i + 1, j + 1);
+            }
+        }
+        let mut audio_sigs = Vec::new();
+        for floor in 1..=5u32 {
+            let mut eng = ChiptuneEngine::new(48_000);
+            let mut sig = 0i64;
+            for f in 0..8 {
+                let s = eng.step_frame_stereo_floor(true, false, floor);
+                sig = sig.wrapping_add(s.iter().take(40).map(|&v| v as i64).sum::<i64>() * (f + 1));
+            }
+            audio_sigs.push(sig);
+        }
+        for i in 0..5 {
+            for j in (i + 1)..5 {
+                assert_ne!(audio_sigs[i], audio_sigs[j], "Floors {} and {} must have distinct audio tracks", i + 1, j + 1);
+            }
+        }
+
+        // 2. MetaSave encode/decode round-trip + Frost/Storm unlocks
+        let mut meta = MetaSave {
+            wins: 1,
+            runs: 4,
+            best_floor: 5,
+            high_score: 12_500,
+            discovered_items: 0b10101,
+            discovered_synergies: 0b0011,
+        };
+        assert!(MageClass::Amber.is_unlocked(&MetaSave::default()));
+        assert!(!MageClass::Frost.is_unlocked(&MetaSave::default()));
+        assert!(!MageClass::Storm.is_unlocked(&MetaSave::default()));
+        assert!(MageClass::Frost.is_unlocked(&meta));
+        assert!(MageClass::Storm.is_unlocked(&meta));
+        let enc = meta.encode();
+        assert_eq!(MetaSave::decode(&enc), meta);
+        assert!(meta.mark_item(ItemId::RicochetRune));
+        assert!(!meta.mark_item(ItemId::RicochetRune));
+
+        // 3. Active Spell clears nearby bullets and launches 12-shard golden nova
+        let mut g = AmberGame::new(48_000, 555);
+        g.restart(555, true);
+        assert_eq!(g.world.spell_charges, 2);
+        g.world.projectiles.push(game::Projectile {
+            x: g.world.px + 20.0, y: g.world.py - 12.0,
+            vx: -1.0, vy: 0.0, damage: 1, size: 5, color: 0xFF3377,
+            friendly: false, bounces: 0, pierce: 0, sawblade: false, frost: false,
+            cluster: 0, homing: 0, charged: false, life: 50, hit_ids: Vec::new(),
+        });
+        let _ = g.step_frame(InputState::default(), false, true);
+        assert_eq!(g.world.spell_charges, 1);
+        assert!(g.world.projectiles.iter().all(|p| p.friendly), "Active Spell must purge nearby enemy bullets!");
+        assert_eq!(g.world.projectiles.len(), 12, "Solar Nova must fire 12 shards!");
+
+        // 4. Floor 5 spawns SolarSovereign & defeating it triggers Mode::Won + increments wins
+        let mut rng = rooms::Rng::new(777);
+        let f5 = rooms::generate_floor(5, 777, &mut rng);
+        let f5_boss = f5.iter().find(|r| r.kind == RoomKind::Boss).unwrap();
+        assert_eq!(f5_boss.spawns[0].kind, rooms::EnemyKind::SolarSovereign);
+
+        let boss_idx = f5.iter().position(|r| r.kind == RoomKind::Boss).unwrap();
+        g.world.floor = 5;
+        g.world.rooms = f5;
+        g.world.cur_room = boss_idx;
+        g.world.boss_intro = 0;
+        g.world.hitstop = 0;
+        g.world.enemies.clear();
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert_eq!(g.world.mode, Mode::Won, "Clearing Floor 5 Solar Sovereign must trigger Victory!");
+        assert_eq!(g.meta.wins, 1);
     }
 }

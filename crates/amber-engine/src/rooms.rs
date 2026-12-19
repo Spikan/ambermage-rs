@@ -25,6 +25,91 @@ pub enum RoomKind {
     Boss,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct Biome {
+    pub id: u8,
+    pub name: &'static str,
+    pub sub: &'static str,
+    pub stone_dark: u32,
+    pub stone_mid: u32,
+    pub stone_hi: u32,
+    pub stone_edge: u32,
+    pub plat_top: u32,
+    pub plat_bot: u32,
+    pub mote_color: u32,
+    pub pillar_color: u32,
+}
+
+pub fn floor_biome(floor: u32) -> Biome {
+    match ((floor.saturating_sub(1)) % 5) as u8 {
+        0 => Biome {
+            id: 0,
+            name: "DUSK CITADEL",
+            sub: "KEEP OF THE FIRST FLAME",
+            stone_dark: 0x352E4D,
+            stone_mid: 0x4A4169,
+            stone_hi: 0x675C8E,
+            stone_edge: 0x1B162B,
+            plat_top: 0xC98D49,
+            plat_bot: 0x7A4B24,
+            mote_color: 0xFFB042,
+            pillar_color: 0x0A0812,
+        },
+        1 => Biome {
+            id: 1,
+            name: "SUNKEN CRYPT",
+            sub: "FLOODED CATACOMBS",
+            stone_dark: 0x1B454F,
+            stone_mid: 0x26636E,
+            stone_hi: 0x499FA8,
+            stone_edge: 0x0D2429,
+            plat_top: 0x70E6D8,
+            plat_bot: 0x286C75,
+            mote_color: 0x8CF5FF,
+            pillar_color: 0x091A1E,
+        },
+        2 => Biome {
+            id: 2,
+            name: "CLOCKWORK VAULT",
+            sub: "HALL OF BRASS GEARS",
+            stone_dark: 0x4A3A28,
+            stone_mid: 0x6B5439,
+            stone_hi: 0xB58D54,
+            stone_edge: 0x241B12,
+            plat_top: 0xFFD266,
+            plat_bot: 0x8C6226,
+            mote_color: 0xFFE26A,
+            pillar_color: 0x1C140E,
+        },
+        3 => Biome {
+            id: 3,
+            name: "CINDER SANCTUM",
+            sub: "VOLCANIC CRUCIBLE",
+            stone_dark: 0x3D1E22,
+            stone_mid: 0x5C2C2E,
+            stone_hi: 0xA84E32,
+            stone_edge: 0x1D0C0F,
+            plat_top: 0xFF8838,
+            plat_bot: 0x8A2B1D,
+            mote_color: 0xFF7B29,
+            pillar_color: 0x17090B,
+        },
+        _ => Biome {
+            id: 4,
+            name: "SOLAR SPIRE",
+            sub: "SANCTUM OF THE SOVEREIGN",
+            stone_dark: 0x2D2842,
+            stone_mid: 0x4A4366,
+            stone_hi: 0xE6C46A,
+            stone_edge: 0x161224,
+            plat_top: 0xFFF2A6,
+            plat_bot: 0xB88B2E,
+            mote_color: 0xFFF7B8,
+            pillar_color: 0x1A1526,
+        },
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnemyKind {
     /// Metool homage: walks, briefly ducks in shell deflecting weak hits, pops up & telegraphs!
@@ -35,10 +120,12 @@ pub enum EnemyKind {
     FlutterWisp,
     /// Bouncing slime jumper with crouch telegraph
     HopSlime,
-    /// Floor 1 boss: hopping cannon colossus with clear crouch/flash telegraphs
+    /// Floor 1/3 boss: hopping cannon colossus (bronze Clockwork variant on Floor 3!)
     IronSentinel,
-    /// Floor 2+ boss: levitating arcane sovereign firing spiral rings & spreads
+    /// Floor 2/4 boss: levitating arcane sovereign firing spiral rings
     PyroArchon,
+    /// Floor 5 True Final Boss: SOLAR SOVEREIGN!
+    SolarSovereign,
 }
 
 #[derive(Debug, Clone)]
@@ -218,7 +305,7 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
             RoomKind::Combat
         };
 
-        let tiles = build_room_tiles(kind, door_l, door_r, door_u, door_d, rng.range(3));
+        let tiles = build_room_tiles(floor, kind, door_l, door_r, door_u, door_d, rng.range(3));
         let mut spawns = Vec::new();
         let mut pedestals = Vec::new();
         let mut urns = Vec::new();
@@ -332,12 +419,15 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                 }
             }
             RoomKind::Boss => {
-                let boss_kind = if floor % 2 == 1 {
-                    EnemyKind::IronSentinel
-                } else {
-                    EnemyKind::PyroArchon
+                let boss_kind = match (floor.saturating_sub(1)) % 5 {
+                    4 => EnemyKind::SolarSovereign,
+                    1 | 3 => EnemyKind::PyroArchon,
+                    _ => EnemyKind::IronSentinel,
                 };
-                let by = if boss_kind == EnemyKind::PyroArchon { 120.0 } else { 15.0 * 16.0 };
+                let by = match boss_kind {
+                    EnemyKind::PyroArchon | EnemyKind::SolarSovereign => 114.0,
+                    _ => 15.0 * 16.0,
+                };
                 spawns.push(EnemySpawn { kind: boss_kind, x: 340.0, y: by, is_elite: false });
             }
         }
@@ -365,6 +455,7 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
 }
 
 fn build_room_tiles(
+    floor: u32,
     kind: RoomKind,
     door_l: bool,
     door_r: bool,
@@ -372,6 +463,7 @@ fn build_room_tiles(
     door_d: bool,
     variant: usize,
 ) -> Vec<RoomTile> {
+    let biome_id = ((floor.saturating_sub(1)) % 5) as u8;
     let mut t = vec![RoomTile::Air; ROOM_W * ROOM_H];
     let mut set = |x: usize, y: usize, v: RoomTile| {
         if x < ROOM_W && y < ROOM_H {
@@ -406,21 +498,57 @@ fn build_room_tiles(
             for x in 20..=24 { set(x, 11, RoomTile::Platform); }
             for x in 12..=17 { set(x, 8, RoomTile::Platform); }
         }
-        RoomKind::Combat => match variant {
-            0 => {
+        RoomKind::Combat => match (biome_id, variant) {
+            // Sunken Crypt (Floor 2): vertical stepping stones & deep spike trenches!
+            (1, _) => {
+                for x in 5..=8 { set(x, 12, RoomTile::Platform); }
+                for x in 10..=12 { set(x, 9, RoomTile::Platform); }
+                for x in 17..=19 { set(x, 9, RoomTile::Platform); }
+                for x in 21..=24 { set(x, 12, RoomTile::Platform); }
+                for x in [6usize, 7, 22, 23] { set(x, 14, RoomTile::Spike); }
+            }
+            // Clockwork Vault (Floor 3): Gungeon-style solid bunker cover pillars!
+            (2, _) => {
+                for x in 7..=8 {
+                    set(x, 14, RoomTile::Solid);
+                    set(x, 13, RoomTile::Solid);
+                }
+                for x in 21..=22 {
+                    set(x, 14, RoomTile::Solid);
+                    set(x, 13, RoomTile::Solid);
+                }
+                for x in 6..=11 { set(x, 10, RoomTile::Platform); }
+                for x in 18..=23 { set(x, 10, RoomTile::Platform); }
+                for x in 13..=16 { set(x, 7, RoomTile::Platform); }
+            }
+            // Cinder Sanctum (Floor 4): raised fire-lanes & flanking lava spikes!
+            (3, _) => {
+                for x in 4..=9 { set(x, 12, RoomTile::Platform); }
+                for x in 11..=18 { set(x, 10, RoomTile::Platform); }
+                for x in 20..=25 { set(x, 12, RoomTile::Platform); }
+                for x in [5usize, 6, 7, 22, 23, 24] { set(x, 14, RoomTile::Spike); }
+            }
+            // Solar Spire (Floor 5): grand symmetric cathedral gauntlet!
+            (4, _) => {
+                for x in 4..=8 { set(x, 11, RoomTile::Platform); }
+                for x in 21..=25 { set(x, 11, RoomTile::Platform); }
+                for x in 11..=18 { set(x, 8, RoomTile::Platform); }
+                set(10, 14, RoomTile::Solid);
+                set(19, 14, RoomTile::Solid);
+            }
+            // Dusk Citadel (Floor 1): classic clean Mega Man platforms
+            (_, 0) => {
                 for x in 5..=9 { set(x, 12, RoomTile::Platform); }
                 for x in 20..=24 { set(x, 12, RoomTile::Platform); }
                 for x in 12..=17 { set(x, 9, RoomTile::Platform); }
-                // Place spikes away from center bottom door shaft (12..=17)!
                 set(7, 14, RoomTile::Spike);
                 set(8, 14, RoomTile::Spike);
                 set(21, 14, RoomTile::Spike);
                 set(22, 14, RoomTile::Spike);
             }
-            1 => {
+            (_, 1) => {
                 for x in 6..=10 { set(x, 11, RoomTile::Platform); }
                 for x in 19..=23 { set(x, 11, RoomTile::Platform); }
-                // Low flanking cover blocks (NEVER block center doors x=12..=17!)
                 set(9, 14, RoomTile::Solid);
                 set(9, 13, RoomTile::Solid);
                 set(20, 14, RoomTile::Solid);

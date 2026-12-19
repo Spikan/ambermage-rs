@@ -136,7 +136,7 @@ impl AudioOutput {
     }
 }
 
-fn read_keyboard(win: &Window) -> (u8, bool) {
+fn read_keyboard(win: &Window) -> (u8, bool, bool) {
     let mut m = 0u8;
     if win.is_key_down(Key::Left) || win.is_key_down(Key::A) { m |= btn::LEFT; }
     if win.is_key_down(Key::Right) || win.is_key_down(Key::D) { m |= btn::RIGHT; }
@@ -146,8 +146,11 @@ fn read_keyboard(win: &Window) -> (u8, bool) {
     if win.is_key_down(Key::X) || win.is_key_down(Key::J) { m |= btn::B; }
     if win.is_key_down(Key::Enter) { m |= btn::START; }
     let dash = win.is_key_down(Key::LeftShift) || win.is_key_down(Key::RightShift) || win.is_key_down(Key::K);
-    (m, dash)
+    let spell = win.is_key_down(Key::Q) || win.is_key_down(Key::E);
+    (m, dash, spell)
 }
+
+const SAVE_FILE: &str = "ambermage_save.txt";
 
 fn main() {
     let seed = SystemTime::now()
@@ -160,11 +163,15 @@ fn main() {
     println!("  Z / Space / Cross : Jump (coyote + buffer + variable height)");
     println!("  X / J / Square    : Cast (hold to charge with Sunfire Core!)");
     println!("  Shift / K / R1    : Arcade Dash (brief i-frames + afterimages)");
+    println!("  Q / E / L1        : Solar Nova Active Spell (purges bullets + slows time)");
     println!("  Backspace / L2    : Live Rewind (up to 10s)");
     println!("  F6: Stereo/Mono   | F8: Hitbox & Relic Stats | M: Music | R: New Run");
 
     let audio = AudioOutput::open();
     let mut game = AmberGame::new(audio.sample_rate, seed);
+    if let Ok(saved) = std::fs::read_to_string(SAVE_FILE) {
+        game.load_meta(&saved);
+    }
     let mut pads = GamepadManager::new();
 
     let mut win = Window::new(
@@ -202,18 +209,22 @@ fn main() {
             game.restart(ns, true);
         }
 
-        let (kb_mask, kb_dash) = read_keyboard(&win);
+        let (kb_mask, kb_dash, kb_spell) = read_keyboard(&win);
         let pad = pads.poll();
         let rewinding = win.is_key_down(Key::Backspace) || pad.rewind;
 
         if rewinding {
             game.rewind_frame();
-            let silence = game.audio.step_frame_stereo(false, false);
+            let silence = game.audio.step_frame_stereo_floor(false, false, game.world.floor);
             if !muted { audio.push_stereo(&silence); }
         } else {
             let input = InputState { p1: kb_mask | pad.nes_mask, p2: 0 };
-            let stereo = game.step_frame(input, kb_dash || pad.weapon_next);
+            let stereo = game.step_frame(input, kb_dash || pad.weapon_next, kb_spell || pad.weapon_prev);
             if !muted { audio.push_stereo(&stereo); }
+        }
+
+        if game.take_meta_dirty() {
+            let _ = std::fs::write(SAVE_FILE, game.export_meta());
         }
 
         game.render();
