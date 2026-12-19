@@ -265,7 +265,7 @@ impl AmberGame {
             kill_count: 0,
             floor_red_hit: false,
             boss_intro: 0,
-            gold: 6,
+            gold: 3,
             score: 0,
             items: Vec::new(),
             synergies: Vec::new(),
@@ -308,7 +308,10 @@ impl AmberGame {
         self.world.coals.clear();
         self.world.room_grace = 18;
 
-        let floor_scale = 1.32f32.powi((self.world.floor as i32 - 1).max(0));
+        let floor_idx = (self.world.floor as i32 - 1).max(0);
+        let enemy_scale = 1.40f32.powi(floor_idx);
+        // Bosses scale faster to keep pace with stacking synergies & multi-shot builds!
+        let boss_scale = 1.62f32.powi(floor_idx);
         let room = &mut self.world.rooms[room_idx];
         room.visited = true;
         if room.kind == RoomKind::Boss && !room.cleared {
@@ -316,28 +319,30 @@ impl AmberGame {
         }
         if !room.cleared {
             for (ei, sp) in room.spawns.iter().enumerate() {
-                let base_hp = match sp.kind {
-                    EnemyKind::HardHat => 3.0,
-                    EnemyKind::Gargoyle => 4.0,
-                    EnemyKind::FlutterWisp => 2.0,
-                    EnemyKind::HopSlime => 3.0,
-                    EnemyKind::IronSentinel => 32.0,
-                    EnemyKind::PyroArchon => 38.0,
+                let (base_hp, is_boss) = match sp.kind {
+                    EnemyKind::HardHat => (4.0, false),
+                    EnemyKind::Gargoyle => (5.0, false),
+                    EnemyKind::FlutterWisp => (3.0, false),
+                    EnemyKind::HopSlime => (4.0, false),
+                    EnemyKind::IronSentinel => (28.0, true),
+                    EnemyKind::PyroArchon => (34.0, true),
                 };
                 let elite_mult = if sp.is_elite { 1.65 } else { 1.0 };
-                let hp = (base_hp * floor_scale * elite_mult).round().max(2.0) as i32;
+                let scale = if is_boss { boss_scale } else { enemy_scale };
+                let hp = (base_hp * scale * elite_mult).round().max(3.0) as i32;
                 self.world.enemies.push(Enemy {
                     kind: sp.kind,
                     x: sp.x,
                     y: sp.y,
-                    vx: 0.0,
+                    // For PyroArchon, vx holds the continuous movement phase (never teleports!)
+                    vx: if sp.kind == EnemyKind::PyroArchon { 0.7 } else { 0.0 },
                     vy: 0.0,
                     hp,
                     max_hp: hp,
                     alive: true,
                     // Stagger initial timers so enemies NEVER fire simultaneously!
                     timer: (ei as u16 * 35) % 90,
-                    spawn_in: 48, // generous 0.8s fair materialization ring!
+                    spawn_in: 48,
                     is_elite: sp.is_elite,
                     shielded: false,
                     telegraph: false,
@@ -764,9 +769,9 @@ impl AmberGame {
         self.world.fire_cd = if charged {
             8
         } else if shredder {
-            s.fire_cooldown.saturating_sub(2).max(4)
+            s.fire_cooldown.saturating_sub(1).max(6)
         } else {
-            s.fire_cooldown
+            s.fire_cooldown.max(6)
         };
         self.world.cast_anim = 7;
 
@@ -788,13 +793,15 @@ impl AmberGame {
         };
         let spread = if shredder { 0.14 } else { 0.17 };
         let gold_bonus = if s.gilded_level > 0 {
-            let per_10 = (self.world.gold / 10) as i32 * s.gilded_level as i32;
-            if self.has_synergy(Synergy::GoldenWrath) { per_10 * 2 } else { per_10 }
+            let cap = if self.has_synergy(Synergy::GoldenWrath) { 5 } else { 3 } * s.gilded_level as i32;
+            ((self.world.gold / 15) as i32 * s.gilded_level as i32).min(cap)
         } else {
             0
         };
         let sun_bonus = if charged { 2 + s.sunfire_level as i32 * 2 } else { 0 };
-        let dmg = s.damage + gold_bonus + sun_bonus;
+        // Keep big multishot fans juicy without turning into infinite exponential deletes
+        let raw_dmg = s.damage + gold_bonus + sun_bonus;
+        let dmg = if count >= 5 && !charged { (raw_dmg - 1).max(1) } else { raw_dmg };
         let size = (s.shot_size + if charged { 6 } else { 0 }).min(16);
         let spd = s.shot_speed + if charged { 1.4 } else { 0.0 };
         let col = if charged {
@@ -1219,14 +1226,16 @@ impl AmberGame {
                     }
                 }
                 EnemyKind::PyroArchon => {
-                    e.timer = e.timer.wrapping_add(if enrage { 2 } else { 1 });
-                    let cyc = e.timer % 116;
-                    e.telegraph = (48..68).contains(&cyc);
-                    e.x = 240.0 + (e.timer as f32 * 0.025 * spd).sin() * 145.0;
-                    e.y = 104.0 + (e.timer as f32 * 0.05 * spd).sin() * 24.0;
-                    if cyc == 68 {
+                    e.timer = e.timer.wrapping_add(1);
+                    let cyc = e.timer % if enrage { 78 } else { 116 };
+                    e.telegraph = cyc + 20 >= if enrage { 78 } else { 116 };
+                    // Smooth phase accumulator in `e.vx`: ZERO teleporting when chill/chrono/enrage toggles!
+                    e.vx += 0.024 * spd;
+                    e.x = 240.0 + e.vx.sin() * 145.0;
+                    e.y = 104.0 + (e.vx * 2.0).sin() * 24.0;
+                    if cyc == 0 {
                         let count = if enrage { 12 } else { 8 };
-                        let base = (e.timer as f32) * 0.13;
+                        let base = e.vx * 1.7;
                         let bs = (b_spd_base * 1.1).min(3.1);
                         for k in 0..count {
                             let ang = base + (k as f32 / count as f32) * std::f32::consts::TAU;
@@ -1423,22 +1432,32 @@ impl AmberGame {
         let mut killed = None;
         let mut pop_pos = None;
         let mut chain_src = None;
+        let mut shown_dmg = dmg;
         if let Some(e) = self.world.enemies.get_mut(idx) {
             if !e.alive { return; }
-            e.hp -= dmg;
+            let is_boss = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon);
+            // Soft boss damage cap per hit so late-floor bosses stay exciting even against god builds!
+            let eff_dmg = if is_boss {
+                let cap = 5 + self.world.floor as i32;
+                dmg.min(cap)
+            } else {
+                dmg
+            };
+            shown_dmg = eff_dmg;
+            e.hp -= eff_dmg;
             e.hurt_flash = 5;
             if frost { e.chill = 100; }
-            pop_pos = Some((e.x, e.y - if matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon) { 36.0 } else { 22.0 }));
+            pop_pos = Some((e.x, e.y - if is_boss { 36.0 } else { 22.0 }));
             chain_src = Some((e.x, e.y - 10.0));
             if e.hp <= 0 {
                 e.alive = false;
-                killed = Some((e.x, e.y - 10.0, matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon), e.is_elite));
+                killed = Some((e.x, e.y - 10.0, is_boss, e.is_elite));
             }
         }
         if let Some((px, py)) = pop_pos {
             self.world.dmg_pops.push(DamagePop {
-                x: px, y: py, text: format!("{dmg}"),
-                color: if frost { 0x7CF3FF } else if dmg >= 3 { 0xFFD23F } else { 0xFFB042 },
+                x: px, y: py, text: format!("{shown_dmg}"),
+                color: if frost { 0x7CF3FF } else if shown_dmg >= 3 { 0xFFD23F } else { 0xFFB042 },
                 life: 24,
             });
         }
@@ -1482,9 +1501,18 @@ impl AmberGame {
             self.audio.trigger(Sfx::Kill);
             self.spawn_burst(ex, ey, if is_elite { 0xFFD23F } else { 0xFFB042 }, if is_boss { 28 } else { 12 });
             self.spawn_burst(ex, ey, 0xFFE26A, if is_boss { 16 } else { 5 });
-            let loot_mult = if self.world.stats.lucky_level > 0 { 2 } else { 1 } * if self.has_synergy(Synergy::GoldenWrath) { 2 } else { 1 };
-            let base_coins = if is_boss { 12 } else if is_elite { 4 } else { 1 + self.world.rng.range(3) };
-            let coins = (base_coins * loot_mult).min(18);
+            // Tightened Isaac economy: save coins carefully for Shop relics & potions!
+            let lucky_bonus = if self.world.stats.lucky_level > 0 { 1 } else { 0 } + if self.has_synergy(Synergy::GoldenWrath) { 1 } else { 0 };
+            let base_coins = if is_boss {
+                5 + self.world.rng.range(3) // 5..=7G
+            } else if is_elite {
+                2 + self.world.rng.range(2) // 2..=3G
+            } else if self.world.rng.range(100) < 55 {
+                1
+            } else {
+                0
+            };
+            let coins = (base_coins + if base_coins > 0 { lucky_bonus } else { 0 }).min(12);
             for i in 0..coins {
                 let spread = (i as f32 - (coins as f32 - 1.0) * 0.5) * 0.8;
                 self.world.pickups.push(Pickup {

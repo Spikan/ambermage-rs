@@ -210,4 +210,51 @@ mod tests {
         assert_eq!(g.world.hp, 4);
         assert_eq!(g.world.revives, 0);
     }
+
+    #[test]
+    fn pyro_archon_never_teleports_and_shop_prices_scale() {
+        let mut g = AmberGame::new(48_000, 321);
+        g.restart(321, true);
+        // Spawn PyroArchon directly and toggle chill/chrono/enrage violently
+        g.world.enemies = vec![game::Enemy {
+            kind: rooms::EnemyKind::PyroArchon,
+            x: 240.0 + 0.7f32.sin() * 145.0,
+            y: 104.0 + 1.4f32.sin() * 24.0,
+            vx: 0.7,
+            vy: 0.0,
+            hp: 40,
+            max_hp: 40,
+            alive: true,
+            timer: 0,
+            spawn_in: 0,
+            is_elite: false,
+            shielded: false,
+            telegraph: false,
+            chill: 0,
+            hurt_flash: 0,
+        }];
+        let mut prev_x = g.world.enemies[0].x;
+        let mut prev_y = g.world.enemies[0].y;
+        for f in 0..40 {
+            if f == 10 { g.world.enemies[0].chill = 50; }
+            if f == 15 { g.world.chrono_slow = 40; }
+            if f == 20 { g.world.enemies[0].hp = 15; } // triggers enrage!
+            if f == 25 { g.world.chrono_slow = 0; g.world.enemies[0].chill = 0; }
+            let _ = g.step_frame(InputState::default(), false);
+            let e = &g.world.enemies[0];
+            assert!((e.x - prev_x).abs() < 12.0, "PyroArchon teleported X at frame {f}: {prev_x} -> {}", e.x);
+            assert!((e.y - prev_y).abs() < 8.0, "PyroArchon teleported Y at frame {f}: {prev_y} -> {}", e.y);
+            prev_x = e.x;
+            prev_y = e.y;
+        }
+
+        // Verify Shop prices start balanced and scale up per floor
+        let shop_f1 = g.world.rooms.iter().find(|r| r.kind == RoomKind::Shop).unwrap();
+        assert_eq!(shop_f1.pedestals[0].price, 15);
+        assert!(g.world.gold < shop_f1.pedestals[0].price, "Player shouldn't afford shop relic on frame 0!");
+        let mut rng = rooms::Rng::new(99);
+        let f3 = rooms::generate_floor(3, 99, &mut rng);
+        let shop_f3 = f3.iter().find(|r| r.kind == RoomKind::Shop).unwrap();
+        assert_eq!(shop_f3.pedestals[0].price, 23);
+    }
 }

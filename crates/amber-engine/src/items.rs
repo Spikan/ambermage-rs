@@ -156,7 +156,7 @@ impl ItemId {
             ItemId::VitalChalice => "+2 MAX HP + HEAL",
             ItemId::ChainSpark => "HITS ARC LIGHTNING",
             ItemId::GlassLantern => "+3 DMG, -2 MAX HP",
-            ItemId::GildedCoin => "+1 DMG PER 10 GOLD",
+            ItemId::GildedCoin => "+1 DMG PER 15G (CAP 3)",
             ItemId::VampChalice => "6 KILLS HEALS +1 HP",
             ItemId::EmberDash => "DASH DROPS FIRE COALS",
             ItemId::SwiftMantle => "FASTER MOVE & DASH",
@@ -285,8 +285,8 @@ impl Stats {
                 }
                 ItemId::ClusterEmber => s.cluster_level = s.cluster_level.saturating_add(1),
                 ItemId::TwinFocus => {
-                    s.fire_cooldown = s.fire_cooldown.saturating_sub(3).max(4);
-                    s.shot_speed = (s.shot_speed + 0.9).min(9.5);
+                    s.fire_cooldown = s.fire_cooldown.saturating_sub(2).max(6);
+                    s.shot_speed = (s.shot_speed + 0.8).min(9.2);
                 }
                 ItemId::GiantGrimoire => {
                     s.shot_size = (s.shot_size + 2).min(11);
@@ -321,7 +321,7 @@ impl Stats {
                 ItemId::VoidSiphon => s.void_siphon = s.void_siphon.saturating_add(1),
                 ItemId::StormCrown => {
                     s.damage += 1;
-                    s.fire_cooldown = s.fire_cooldown.saturating_sub(2).max(4);
+                    s.fire_cooldown = s.fire_cooldown.saturating_sub(2).max(6);
                     s.air_jumps = s.air_jumps.saturating_add(1);
                     s.bounces = s.bounces.saturating_add(1);
                 }

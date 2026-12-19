@@ -91,9 +91,9 @@ impl ChiptuneEngine {
             Sfx::Death => 44,
             Sfx::BossWin => 56,
         };
-        // Don't let low-priority cast/hit clobber big fanfares!
+        // Don't let low-priority cast/hit clobber big fanfares or charged Sunblasts!
         if let Some(cur) = self.active_sfx {
-            if matches!(cur.kind, Sfx::ItemGet | Sfx::BossWin | Sfx::Death)
+            if matches!(cur.kind, Sfx::ItemGet | Sfx::BossWin | Sfx::Death | Sfx::ChargeRelease)
                 && matches!(kind, Sfx::Cast | Sfx::Hit | Sfx::Jump | Sfx::Deflect)
             {
                 return;
@@ -225,11 +225,14 @@ impl ChiptuneEngine {
     }
 
     fn tick_sfx(&mut self) {
+        // Always silence all 4 SFX APU channels first so no previous SFX (like Triangle
+        // from ChargeRelease or Pulse 2 from ItemGet) can ever stay stuck ringing!
+        self.sfx_apu.write_reg(0x4000, 0x30);
+        self.sfx_apu.write_reg(0x4004, 0x30);
+        self.sfx_apu.write_reg(0x4008, 0x00);
+        self.sfx_apu.write_reg(0x400C, 0x30);
+
         let Some(mut s) = self.active_sfx else {
-            self.sfx_apu.write_reg(0x4000, 0x30);
-            self.sfx_apu.write_reg(0x4004, 0x30);
-            self.sfx_apu.write_reg(0x4008, 0x00);
-            self.sfx_apu.write_reg(0x400C, 0x30);
             return;
         };
         let f = s.frame as f64;

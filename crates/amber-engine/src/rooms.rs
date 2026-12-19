@@ -254,25 +254,27 @@ pub fn generate_floor(floor: u32, _seed: u64, rng: &mut Rng) -> Vec<RoomData> {
                 });
             }
             RoomKind::Shop => {
+                // Balanced per-floor pricing so shops feel like a real risk-reward decision!
+                let f = (floor as u32).saturating_sub(1);
                 pedestals.push(Pedestal {
                     kind: PedestalKind::Relic(pick_item(rng)),
                     x: 132.0,
                     y: 15.0 * 16.0,
-                    price: 12,
+                    price: 15 + f * 4,
                     taken: false,
                 });
                 pedestals.push(Pedestal {
                     kind: PedestalKind::SoulOrb,
                     x: 240.0,
                     y: 15.0 * 16.0,
-                    price: 6,
+                    price: 8 + f * 2,
                     taken: false,
                 });
                 pedestals.push(Pedestal {
                     kind: PedestalKind::HeartPotion,
                     x: 348.0,
                     y: 15.0 * 16.0,
-                    price: 5,
+                    price: 6 + f,
                     taken: false,
                 });
             }
