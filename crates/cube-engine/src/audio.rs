@@ -121,9 +121,9 @@ impl ChiptuneEngine {
                 self.ym.play_sfx(PATCH_WOOD_SMASH, 118.0, 52.0, 12.0, 0.12, 0.38, 0, 0.28, 15.0, 0.24);
             }
             Sfx::Shatter => {
-                // Heavy crunchy wood/stone box & barrier break (zero grating glass screech!)
-                self.ym.play_sfx(PATCH_WOOD_SMASH, 140.0, 48.0, 11.0, 0.18, 0.46, -1, 0.45, 13.0, 0.22);
-                self.ym.play_sfx(PATCH_FM_THUMP, 120.0, 38.0, 12.0, 0.16, 0.44, 1, 0.18, 16.0, 0.16);
+                // Clean, crisp wooden coffer/crate pop + subtle dry snap (never loud muddy rumble!)
+                self.ym.play_sfx(PATCH_SOFT_WOOD, 240.0, 96.0, 20.0, 0.075, 0.28, 0, 0.24, 34.0, 0.30);
+                self.ym.play_sfx(PATCH_FM_THUMP, 118.0, 54.0, 24.0, 0.055, 0.18, 0, 0.0, 30.0, 0.18);
             }
             Sfx::Hurt => {
                 // Heavy dull bruise hit
@@ -187,11 +187,11 @@ impl ChiptuneEngine {
                 self.ym.play_sfx(PATCH_SOFT_WOOD, 370.0, 510.0, 16.0, 0.055, 0.17, 0, 0.0, 40.0, 0.2);
             }
             Sfx::Bounce => {
-                // Heavy warm bronze YM2612 cathedral bell climbing a D-minor/pentatonic scale!
+                // Dedicated single-voice bell slot: rings warmly without stacking into mud!
                 let notes = [57, 60, 62, 65, 67, 69, 72, 74, 77];
                 let n = notes[(param as usize).min(notes.len() - 1)];
                 let hz = Self::midi_hz(n);
-                self.ym.play_sfx(PATCH_BRONZE_BELL, hz, hz, 0.0, 0.45, 0.44, 0, 0.16, 48.0, 0.22);
+                self.ym.play_bell(PATCH_BRONZE_BELL, hz, 0.42, 0.38, 0);
             }
             Sfx::ItemGet => {
                 let notes = [62, 66, 69, 74, 78];

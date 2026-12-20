@@ -307,12 +307,12 @@ impl YmChannel {
         }
 
         let mut raw = (out + n_out) * self.vol;
-        // Smooth 5ms anti-click onset fade + exponential carry-over from previous note
-        if self.t < 0.005 {
-            raw *= self.t / 0.005;
+        // Smooth 8ms anti-click onset fade + ~5ms exponential carry-over from previous note
+        if self.t < 0.008 {
+            raw *= self.t / 0.008;
         }
         raw += self.dc_pop;
-        self.dc_pop *= 0.986; // ~2.5ms decay at 48 kHz -> mathematically zero-cliff transitions!
+        self.dc_pop *= 0.992;
         if self.dc_pop.abs() < 1e-4 {
             self.dc_pop = 0.0;
         }
@@ -413,7 +413,7 @@ impl Ym2612 {
         ch.last_raw = carry;
     }
 
-    /// Spawn an SFX into dedicated slots 6..12 so multiple SFX never clip each other or music.
+    /// Spawn an SFX into dedicated slots 6..11 (reserving slot 11 exclusively for Bells!).
     #[allow(clippy::too_many_arguments)]
     pub fn play_sfx(
         &mut self,
@@ -430,7 +430,7 @@ impl Ym2612 {
     ) {
         let mut slot = 6usize;
         let mut oldest = -1.0f32;
-        for i in 6..12 {
+        for i in 6..11 {
             if !self.channels[i].active {
                 slot = i;
                 break;
@@ -453,6 +453,12 @@ impl Ym2612 {
             noise_decay,
             noise_cutoff,
         );
+    }
+
+    /// Dedicated single-voice bell slot (11): prevents muddy bell stacking while smoothly
+    /// crossfading into the new combo pitch via `dc_pop`.
+    pub fn play_bell(&mut self, patch: YmPatch, hz: f32, gate_dur: f32, vol: f32, pan: i8) {
+        self.note_on(11, patch, hz, hz, 0.0, gate_dur, vol, pan, 0.12, 52.0, 0.22);
     }
 
     pub fn render_stereo(&mut self, frames: usize, warm_model1: bool) -> Vec<i16> {
@@ -520,15 +526,15 @@ pub const PATCH_WARM_PAD: YmPatch = YmPatch {
 
 // --- Original Heavy & Meaty 4-Operator YM2612 Patches ---
 
-/// Thick, punchy, growling Genesis slap/synth bass (`ALG 4`, heavy `FB 6`!).
+/// Thick, punchy, smooth Genesis synth bass (`ALG 4`, controlled `FB 4` so low notes never pop!).
 pub const PATCH_SLAP_BASS: YmPatch = YmPatch {
     alg: 4,
-    fb: 6,
+    fb: 4,
     ops: [
-        OpPatch { mul: 1, dt: -1, tl: 20, ar: 31, d1r: 14, sl: 5, d2r: 4, rr: 7 },
-        OpPatch { mul: 1, dt: 0,  tl: 6,  ar: 31, d1r: 9,  sl: 4, d2r: 3, rr: 7 },
-        OpPatch { mul: 2, dt: 1,  tl: 28, ar: 31, d1r: 16, sl: 7, d2r: 5, rr: 8 },
-        OpPatch { mul: 0, dt: 0,  tl: 14, ar: 31, d1r: 8,  sl: 3, d2r: 2, rr: 7 },
+        OpPatch { mul: 1, dt: -1, tl: 24, ar: 22, d1r: 13, sl: 5, d2r: 4, rr: 7 },
+        OpPatch { mul: 1, dt: 0,  tl: 8,  ar: 24, d1r: 9,  sl: 4, d2r: 3, rr: 7 },
+        OpPatch { mul: 2, dt: 1,  tl: 30, ar: 24, d1r: 15, sl: 7, d2r: 5, rr: 8 },
+        OpPatch { mul: 0, dt: 0,  tl: 14, ar: 22, d1r: 8,  sl: 3, d2r: 2, rr: 7 },
     ],
 };
 
@@ -559,12 +565,12 @@ pub const PATCH_FM_BRASS: YmPatch = YmPatch {
 /// Dark muted harpsichord/lute pluck sitting smoothly beneath the lead.
 pub const PATCH_DARK_PLUCK: YmPatch = YmPatch {
     alg: 4,
-    fb: 3,
+    fb: 2,
     ops: [
-        OpPatch { mul: 2, dt: 0,  tl: 30, ar: 31, d1r: 16, sl: 8, d2r: 6, rr: 8 },
-        OpPatch { mul: 1, dt: -1, tl: 14, ar: 31, d1r: 12, sl: 5, d2r: 5, rr: 8 },
-        OpPatch { mul: 1, dt: 1,  tl: 34, ar: 31, d1r: 15, sl: 7, d2r: 5, rr: 8 },
-        OpPatch { mul: 1, dt: 0,  tl: 16, ar: 31, d1r: 13, sl: 6, d2r: 4, rr: 8 },
+        OpPatch { mul: 2, dt: 0,  tl: 32, ar: 24, d1r: 16, sl: 8, d2r: 6, rr: 8 },
+        OpPatch { mul: 1, dt: -1, tl: 16, ar: 25, d1r: 12, sl: 5, d2r: 5, rr: 8 },
+        OpPatch { mul: 1, dt: 1,  tl: 36, ar: 24, d1r: 15, sl: 7, d2r: 5, rr: 8 },
+        OpPatch { mul: 1, dt: 0,  tl: 18, ar: 25, d1r: 13, sl: 6, d2r: 4, rr: 8 },
     ],
 };
 
