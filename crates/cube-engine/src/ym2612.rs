@@ -176,6 +176,8 @@ struct YmChannel {
     noise_lp: f32,
     noise_cutoff: f32,
     rng: u32,
+    last_raw: f32,
+    dc_pop: f32,
 }
 
 impl Default for YmChannel {
@@ -196,6 +198,8 @@ impl Default for YmChannel {
             noise_lp: 0.0,
             noise_cutoff: 0.25,
             rng: 0xACE1_1337,
+            last_raw: 0.0,
+            dc_pop: 0.0,
         }
     }
 }
@@ -303,10 +307,16 @@ impl YmChannel {
         }
 
         let mut raw = (out + n_out) * self.vol;
-        // Soft 3ms DC/click-smoothing envelope on voice onset
-        if self.t < 0.003 {
-            raw *= self.t / 0.003;
+        // Smooth 5ms anti-click onset fade + exponential carry-over from previous note
+        if self.t < 0.005 {
+            raw *= self.t / 0.005;
         }
+        raw += self.dc_pop;
+        self.dc_pop *= 0.986; // ~2.5ms decay at 48 kHz -> mathematically zero-cliff transitions!
+        if self.dc_pop.abs() < 1e-4 {
+            self.dc_pop = 0.0;
+        }
+        self.last_raw = raw;
         match self.pan {
             -1 => (raw, raw * 0.42),
             1 => (raw * 0.42, raw),
@@ -380,6 +390,8 @@ impl Ym2612 {
     ) {
         let ch = &mut self.channels[slot % 12];
         self.next_rng = self.next_rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        // Carry over previous live output level so retriggering a note NEVER causes a vertical pop!
+        let carry = if ch.active { ch.last_raw } else { 0.0 };
         ch.active = true;
         ch.patch = patch;
         for op in &mut ch.ops {
@@ -397,6 +409,8 @@ impl Ym2612 {
         ch.noise_lp = 0.0;
         ch.noise_cutoff = noise_cutoff.clamp(0.03, 0.9);
         ch.rng = self.next_rng | 1;
+        ch.dc_pop = carry;
+        ch.last_raw = carry;
     }
 
     /// Spawn an SFX into dedicated slots 6..12 so multiple SFX never clip each other or music.
