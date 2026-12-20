@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#090612" />
-  <title>Amber Mage — Arcane Relics</title>
+  <title>THE CUBE — Subzero Citadel?</title>
   <style>
     :root {
       --bg: #090612;
@@ -137,11 +137,9 @@
       transform: scale(0.94);
       background: rgba(124, 243, 255, 0.35);
     }
-    #btn-jump { width: 68px; height: 68px; right: 6px; bottom: 4px; border-color: #ffb042; color: #fff2a6; }
-    #btn-cast { width: 64px; height: 64px; right: 86px; bottom: 26px; border-color: #7cf3ff; }
-    #btn-dash { width: 56px; height: 56px; right: 20px; bottom: 82px; border-color: #57e37a; color: #b8ffca; }
-    #btn-spell { width: 52px; height: 42px; border-radius: 10px; right: 98px; bottom: 96px; border-color: #ffd23f; color: #fff2a6; font-size: 10px; }
-    #btn-slash { width: 52px; height: 42px; border-radius: 10px; right: 156px; bottom: 56px; border-color: #fff2a6; color: #fff2a6; font-size: 9px; }
+    #btn-jump  { width: 68px; height: 68px; right: 6px; bottom: 8px; border-color: #7cf3ff; color: #e6fcff; }
+    #btn-slide { width: 68px; height: 68px; right: 88px; bottom: 26px; border-color: #ffd23f; color: #fff7b8; }
+    #btn-prism { width: 56px; height: 56px; right: 24px; bottom: 88px; border-color: #57e37a; color: #b8ffca; font-size: 11px; }
     #loading {
       position: fixed;
       inset: 0;
@@ -158,8 +156,8 @@
 </head>
 <body>
   <div id="loading">
-    <div style="font-size:20px;letter-spacing:2px;">AMBER MAGE</div>
-    <div style="font-size:12px;color:#7cf3ff;">Loading Arcane WASM...</div>
+    <div style="font-size:22px;letter-spacing:3px;color:#9defff;">THE CUBE</div>
+    <div style="font-size:12px;color:#7cf3ff;">Loading Subzero Citadel?</div>
   </div>
 
   <div class="stage">
@@ -184,10 +182,8 @@
     </div>
     <div class="actions">
       <div class="abtn" id="btn-jump">JUMP</div>
-      <div class="abtn" id="btn-cast">CAST</div>
-      <div class="abtn" id="btn-dash">DASH</div>
-      <div class="abtn" id="btn-spell">NOVA</div>
-      <div class="abtn" id="btn-slash">SLASH</div>
+      <div class="abtn" id="btn-slide">SLIDE</div>
+      <div class="abtn" id="btn-prism">PRISM</div>
     </div>
   </div>
 
@@ -215,7 +211,7 @@
 
     // --- Input state ---
     const keys = new Set();
-    let touchMask = 0, touchDash = false, touchSpell = false, touchSlash = false, mapPulse = 0, menuPulse = 0;
+    let touchMask = 0, touchSlide = false, touchPrism = false, mapPulse = 0, menuPulse = 0;
     document.getElementById('btn-menu').addEventListener('click', () => { ensureAudio.unlock(); menuPulse = 2; });
     document.getElementById('btn-map').addEventListener('click', () => { ensureAudio.unlock(); mapPulse = 2; });
 
@@ -340,10 +336,8 @@
       el.addEventListener('pointercancel', () => set(false));
     }
     bindTouchBtn('btn-jump', (v) => { if (v) touchMask |= BTN.A; else touchMask &= ~BTN.A; });
-    bindTouchBtn('btn-cast', (v) => { if (v) touchMask |= BTN.B; else touchMask &= ~BTN.B; });
-    bindTouchBtn('btn-dash', (v) => { touchDash = v; });
-    bindTouchBtn('btn-spell', (v) => { touchSpell = v; });
-    bindTouchBtn('btn-slash', (v) => { touchSlash = v; });
+    bindTouchBtn('btn-slide', (v) => { touchSlide = v; });
+    bindTouchBtn('btn-prism', (v) => { touchPrism = v; });
 
     function readInputs() {
       let m = touchMask;
@@ -355,9 +349,8 @@
       if (keys.has('KeyX') || keys.has('KeyJ')) m |= BTN.B;
       if (keys.has('Enter') || menuPulse > 0) { m |= BTN.START; if (menuPulse > 0) menuPulse--; }
       if (keys.has('Tab') || keys.has('KeyP') || mapPulse > 0) { m |= BTN.SELECT; if (mapPulse > 0) mapPulse--; }
-      let dash = touchDash || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK');
-      let spell = touchSpell || keys.has('KeyQ') || keys.has('KeyE');
-      let slash = touchSlash || keys.has('KeyC') || keys.has('KeyL');
+      let slide = touchSlide || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK') || keys.has('KeyX') || keys.has('KeyJ');
+      let prism = touchPrism || keys.has('KeyC') || keys.has('KeyQ') || keys.has('KeyE');
 
       // Standard Browser Gamepad API (PS5 DualSense / Xbox!)
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -369,14 +362,12 @@
         if (gp.buttons[12]?.pressed || ay < -0.35) m |= BTN.UP;
         if (gp.buttons[13]?.pressed || ay > 0.35) m |= BTN.DOWN;
         if (gp.buttons[0]?.pressed || gp.buttons[1]?.pressed) m |= BTN.A;
-        if (gp.buttons[2]?.pressed) m |= BTN.B;
-        if (gp.buttons[3]?.pressed) slash = true;
+        if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed) slide = true;
+        if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed) prism = true;
         if (gp.buttons[9]?.pressed) m |= BTN.START;
         if (gp.buttons[8]?.pressed) m |= BTN.SELECT;
-        if (gp.buttons[4]?.pressed) spell = true;
-        if (gp.buttons[5]?.pressed) dash = true;
       }
-      return { mask: m, dash, spell, slash };
+      return { mask: m, dash: slide, spell: prism, slash: false };
     }
 
     let wasmRestart = null;
@@ -403,7 +394,7 @@
 
       const randSeed = () => [((Math.random() * 0xFFFFFFFF) >>> 0), ((Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0)];
       const [sLo, sHi] = randSeed();
-      const META_KEY = 'ambermage_mv_v1';
+      const META_KEY = 'the_cube_v1';
       ex.init(sLo, sHi, 48000);
       try {
         const saved = localStorage.getItem(META_KEY);

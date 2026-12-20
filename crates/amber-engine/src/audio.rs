@@ -9,22 +9,25 @@ const CPU_FREQ: f64 = 1_789_773.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sfx {
     Jump,
-    Cast,
-    ChargeRelease,
     Hit,
     Deflect,
     Kill,
     Dash,
-    DoorOpen,
     ItemGet,
     Pickup,
     Hurt,
     Death,
     BossWin,
-    ActiveSpell,
     Land,
-    Slash,
-    Pogo,
+    UiMove,
+    UiConfirm,
+    UiCancel,
+    Bounce,
+    Shatter,
+    PrismPlace,
+    ReVector,
+    VoiceMid,
+    VoiceUp,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -32,6 +35,7 @@ struct ActiveSfx {
     kind: Sfx,
     frame: u16,
     duration: u16,
+    param: u8,
 }
 
 pub struct ChiptuneEngine {
@@ -82,35 +86,48 @@ impl ChiptuneEngine {
     }
 
     pub fn trigger(&mut self, kind: Sfx) {
+        self.trigger_param(kind, 0);
+    }
+
+    pub fn trigger_bounce(&mut self, combo: u8) {
+        self.trigger_param(Sfx::Bounce, combo);
+    }
+
+    pub fn trigger_voice(&mut self, rising: bool) {
+        self.trigger_param(if rising { Sfx::VoiceUp } else { Sfx::VoiceMid }, 0);
+    }
+
+    fn trigger_param(&mut self, kind: Sfx, param: u8) {
         let duration = match kind {
             Sfx::Jump => 8,
-            Sfx::Cast => 6,
-            Sfx::ChargeRelease => 18,
             Sfx::Hit => 6,
             Sfx::Deflect => 7,
             Sfx::Kill => 13,
             Sfx::Dash => 10,
-            Sfx::DoorOpen => 14,
             Sfx::ItemGet => 28,
-            Sfx::Pickup => 10,
+            Sfx::Pickup => 8,
             Sfx::Hurt => 16,
             Sfx::Death => 44,
             Sfx::BossWin => 56,
-            Sfx::ActiveSpell => 26,
             Sfx::Land => 5,
-            Sfx::Slash => 7,
-            Sfx::Pogo => 8,
+            Sfx::UiMove => 4,
+            Sfx::UiConfirm => 9,
+            Sfx::UiCancel => 8,
+            Sfx::Bounce => 9,
+            Sfx::Shatter => 18,
+            Sfx::PrismPlace => 10,
+            Sfx::ReVector => 11,
+            Sfx::VoiceMid => 3,
+            Sfx::VoiceUp => 7,
         };
         if let Some(cur) = self.active_sfx {
-            if matches!(
-                cur.kind,
-                Sfx::ItemGet | Sfx::BossWin | Sfx::Death | Sfx::ChargeRelease | Sfx::ActiveSpell
-            ) && matches!(kind, Sfx::Cast | Sfx::Hit | Sfx::Jump | Sfx::Deflect)
+            if matches!(cur.kind, Sfx::ItemGet | Sfx::BossWin | Sfx::Death)
+                && matches!(kind, Sfx::Hit | Sfx::Jump | Sfx::Deflect | Sfx::VoiceMid | Sfx::VoiceUp)
             {
                 return;
             }
         }
-        self.active_sfx = Some(ActiveSfx { kind, frame: 0, duration });
+        self.active_sfx = Some(ActiveSfx { kind, frame: 0, duration, param });
     }
 
     pub fn reset_music(&mut self) {
@@ -357,66 +374,67 @@ impl ChiptuneEngine {
         let t = f / (s.duration.max(1) as f64);
         match s.kind {
             Sfx::Jump => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 9, 240.0 + t * 420.0);
-            }
-            Sfx::Cast => {
-                Self::set_pulse(
-                    &mut self.sfx_apu,
-                    0x4000,
-                    0,
-                    (10.0 * (1.0 - t * 0.4)) as u8,
-                    1320.0 - t * 880.0,
-                );
-            }
-            Sfx::ChargeRelease => {
-                let hz = 480.0 + (1.0 - t) * 520.0;
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 12, hz);
-                Self::set_tri(&mut self.sfx_apu, hz * 0.5);
-                Self::set_noise(&mut self.sfx_apu, (10.0 * (1.0 - t)) as u8, 6, false);
-            }
-            Sfx::ActiveSpell => {
-                let hz = 320.0 + t * 880.0;
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 12, hz);
-                Self::set_pulse(&mut self.sfx_apu, 0x4004, 2, 9, hz * 1.25);
-                Self::set_tri(&mut self.sfx_apu, hz * 0.5);
-                Self::set_noise(&mut self.sfx_apu, (11.0 * (1.0 - t * 0.6)) as u8, 4, false);
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 9, 250.0 + t * 440.0);
             }
             Sfx::Land => {
                 Self::set_noise(&mut self.sfx_apu, (5.0 * (1.0 - t)) as u8, 12, false);
             }
-            Sfx::Slash => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, (10.0 * (1.0 - t * 0.5)) as u8, 920.0 - t * 560.0);
-                Self::set_noise(&mut self.sfx_apu, (9.0 * (1.0 - t)) as u8, 2, false);
+            Sfx::UiMove => {
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 5, 620.0 + t * 90.0);
             }
-            Sfx::Pogo => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 11, 520.0 + t * 520.0);
-                Self::set_tri(&mut self.sfx_apu, 260.0 + t * 180.0);
+            Sfx::UiConfirm => {
+                let hz = if s.frame < 4 { 660.0 } else { 990.0 };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 8, hz);
+                Self::set_tri(&mut self.sfx_apu, hz * 0.5);
+            }
+            Sfx::UiCancel => {
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, 7, 380.0 - t * 140.0);
+            }
+            Sfx::Bounce => {
+                // Ascending crystalline pentatonic chime per ricochet combo!
+                let notes = [69, 72, 74, 76, 79, 81, 84, 86, 88];
+                let n = notes[(s.param as usize).min(notes.len() - 1)];
+                let hz = Self::midi_hz(n);
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, (10.0 * (1.0 - t * 0.45)) as u8, hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 1, 5, hz * 1.5);
+            }
+            Sfx::Shatter => {
+                let hz = 1600.0 - t * 1150.0;
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, (11.0 * (1.0 - t * 0.5)) as u8, hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 2, 8, hz * 0.75);
+                Self::set_noise(&mut self.sfx_apu, (13.0 * (1.0 - t * 0.7)) as u8, 2, false);
+            }
+            Sfx::PrismPlace => {
+                let hz = 880.0 + t * 520.0;
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, 9, hz);
+                Self::set_tri(&mut self.sfx_apu, hz * 0.5);
+            }
+            Sfx::ReVector => {
+                let hz = 520.0 + t * 660.0;
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 11, hz);
+                Self::set_noise(&mut self.sfx_apu, (8.0 * (1.0 - t)) as u8, 3, false);
+            }
+            Sfx::VoiceMid => {
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 5, 440.0 + (s.frame as f64) * 18.0);
+            }
+            Sfx::VoiceUp => {
+                // Iconic deadpan upward-inflection '?' pitch rise!
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 6, 460.0 + t * 340.0);
             }
             Sfx::Hit => {
                 Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, 10, 520.0 - t * 240.0);
                 Self::set_noise(&mut self.sfx_apu, (6.0 * (1.0 - t)) as u8, 3, false);
             }
             Sfx::Deflect => {
-                Self::set_pulse(
-                    &mut self.sfx_apu,
-                    0x4000,
-                    0,
-                    10,
-                    if s.frame < 2 { 1760.0 } else { 2340.0 },
-                );
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, 10, if s.frame < 2 { 1760.0 } else { 2340.0 });
             }
             Sfx::Kill => {
                 Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, 11, 340.0 - t * 220.0);
                 Self::set_noise(&mut self.sfx_apu, (12.0 * (1.0 - t)) as u8, 8, false);
             }
             Sfx::Dash => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, 7, 740.0 - t * 420.0);
-                Self::set_noise(&mut self.sfx_apu, (9.0 * (1.0 - t)) as u8, 3, false);
-            }
-            Sfx::DoorOpen => {
-                let note = if s.frame < 7 { 62 } else { 69 };
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 9, Self::midi_hz(note));
-                Self::set_noise(&mut self.sfx_apu, 4, 6, false);
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, 8, 820.0 - t * 440.0);
+                Self::set_noise(&mut self.sfx_apu, (8.0 * (1.0 - t)) as u8, 2, false);
             }
             Sfx::ItemGet => {
                 let notes = [74, 78, 81, 86];
@@ -427,7 +445,7 @@ impl ChiptuneEngine {
             }
             Sfx::Pickup => {
                 let note = if s.frame < 4 { 79 } else { 86 };
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 9, Self::midi_hz(note));
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 8, Self::midi_hz(note));
             }
             Sfx::Hurt => {
                 Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, 12, 180.0 - t * 90.0);
@@ -436,13 +454,7 @@ impl ChiptuneEngine {
             Sfx::Death => {
                 let notes = [74, 70, 67, 62, 57, 50];
                 let idx = ((s.frame as usize) / 7).min(notes.len() - 1);
-                Self::set_pulse(
-                    &mut self.sfx_apu,
-                    0x4000,
-                    2,
-                    (11.0 * (1.0 - t * 0.6)) as u8,
-                    Self::midi_hz(notes[idx]),
-                );
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, (11.0 * (1.0 - t * 0.6)) as u8, Self::midi_hz(notes[idx]));
                 Self::set_tri(&mut self.sfx_apu, Self::midi_hz(notes[idx] - 12));
                 Self::set_noise(&mut self.sfx_apu, if s.frame < 10 { 8 } else { 0 }, 5, false);
             }

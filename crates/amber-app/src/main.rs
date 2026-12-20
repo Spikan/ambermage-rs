@@ -152,7 +152,7 @@ fn read_keyboard(win: &Window) -> (u8, bool, bool, bool) {
     (m, dash, spell, slash)
 }
 
-const SAVE_FILE: &str = "ambermage_mv_save.txt";
+const SAVE_FILE: &str = "the_cube_save.txt";
 
 fn main() {
     let seed = SystemTime::now()
@@ -160,14 +160,13 @@ fn main() {
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0xA5B3_1987);
 
-    println!("Amber Mage — Arcane Citadel (seed {seed:016X})");
-    println!("  Arrows/WASD/D-Pad : Move (stop-on-a-dime Mega Man feel!)");
-    println!("  Z / Space / Cross : Jump (coyote + buffer + variable height)");
-    println!("  X / J / Square    : Cast (hold to charge with Sunfire Core!)");
-    println!("  C / L / Triangle  : Staff Slash (cuts bullets; Down = Pogo!)");
-    println!("  Shift / K / R1    : Arcade Dash (brief i-frames + afterimages)");
-    println!("  Q / E / L1        : Solar Nova (recharges via Soul hits!)");
-    println!("  Enter: Pause Menu | Tab / P: World Map | F6: Stereo | F8: Box | M: Music");
+    println!("THE CUBE — Subzero Citadel? (seed {seed:016X})");
+    println!("  Arrows/WASD/D-Pad    : Move / Aim");
+    println!("  Z / Space / Cross    : Jump");
+    println!("  X / Shift / Square   : Slide & Ricochet (Your body is the weapon!)");
+    println!("  C / Q / Triangle/L1  : Re-Vector (mid-slide) / Place 45° Ice Prism");
+    println!("  UP                   : Read Tablet / Talk / Save / Buy");
+    println!("  Enter: Pause Menu    | Tab / P: World Map | M: Music");
 
     let audio = AudioOutput::open();
     let mut game = AmberGame::new(audio.sample_rate, seed);
@@ -217,8 +216,8 @@ fn main() {
         let stereo = game.step_frame(
             input,
             kb_dash || pad.weapon_next,
-            kb_spell || pad.weapon_prev,
-            kb_slash || pad.rapid_fire,
+            kb_spell || kb_slash || pad.weapon_prev || pad.rapid_fire,
+            false,
         );
         if !muted { audio.push_stereo(&stereo); }
 

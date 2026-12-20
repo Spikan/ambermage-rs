@@ -12,311 +12,181 @@ use crate::gfx::{
 };
 use crate::items::draw_item_icon;
 use crate::rooms::{PedestalKind, RoomKind};
-use crate::types::SlashDir;
 
-// Chromatic dark ink (never pure dead black — keeps moody shadows rich & warm!)
-const INK: u32 = 0x160C1C;
-const ROBE_RIM: u32 = 0xFFD573;   // warm top rim highlight
-const ROBE_HI: u32 = 0xFF9E3B;    // amber saffron light
-const ROBE_MID: u32 = 0xD9531A;   // rich tangerine cloak
-const ROBE_DEEP: u32 = 0x8C2612;  // deep burnt-orange fold
-const ROBE_DARK: u32 = 0x541319;  // interior shadow
-const HAT_BAND: u32 = 0x4C2454;   // plum-violet contrast band
-const GOLD: u32 = 0xFFE27A;       // brass buckle & rune trim
-const FACE_VOID: u32 = 0x12091B;  // shadowed hood interior
-const BOOT: u32 = 0x331B1C;
-const WOOD: u32 = 0x6E3E22;
-const WOOD_HI: u32 = 0xB87344;
-
-// Amber Mage torso + wide-brimmed sweeping bent hat (28×30 indexed sprite, facing right!)
-// Legend:
-//   o = chromatic dark ink
-//   R = rim highlight, H = robe hi, M = robe mid, D = robe deep, S = interior shadow
-//   B = plum hat band, G = gold buckle/hem, F = shadowed face, E = glowing eye, K = boot
-const MAGE_IDLE: &[&str] = &[
-    "...oo.......................",
-    "..oMo.......................",
-    ".oMMooo.....................",
-    ".oDoHMo.....................",
-    "..ooRHMMo...................",
-    "....oRHHMo..................",
-    ".....oRHMMo.................",
-    "....oRHHMMDo................",
-    "...oRHHMMMDDo...............",
-    "..oRHHMMMMDDo...............",
-    "..oBBBBGGBBBo...............",
-    ".oRHHHMMMDDo................",
-    "oRHHHHHHHHMMMo..............",
-    ".ooodFFFFFdooo..............",
-    "....oFFEFFEo................",
-    "....oFFFFFDo................",
-    "...oRHHHHHMo................",
-    "..oRHHMMMHHDo...............",
-    ".oDHHMMBGMMMo...............",
-    ".oDMHMMMMMMDo...............",
-    "..oDMMMMMMMDo...............",
-    "..oDHMMBGGMDo...............",
-    "..oDDHMMMMDDo...............",
-    "..oDDHHMMMDDDo..............",
-    "..oDHHMMMMDDDo..............",
-    "..oDHHMMMDDDo...............",
-    "..oDGGGGGGDDo...............",
-    "...oSDo..oSDo...............",
-    "...oKDo..oKDo...............",
-    "...ooo....ooo...............",
-];
-
-const MAGE_RUN_A: &[&str] = &[
-    "...oo.......................",
-    "..oMo.......................",
-    ".oMMooo.....................",
-    ".oDoHMo.....................",
-    "..ooRHMMo...................",
-    "....oRHHMo..................",
-    ".....oRHMMo.................",
-    "....oRHHMMDo................",
-    "...oRHHMMMDDo...............",
-    "..oRHHMMMMDDo...............",
-    "..oBBBBGGBBBo...............",
-    ".oRHHHMMMDDo................",
-    "oRHHHHHHHHMMMo..............",
-    ".ooodFFFFFdooo..............",
-    "....oFFEFFEo................",
-    "....oFFFFFDo................",
-    "..oRHHHHHHMo................",
-    ".oDHHMMHHMMDo...............",
-    "oDDHMMBGMMMDo...............",
-    "oDDDHMMMMMDDo...............",
-    ".oDMMMMMMMDo................",
-    "..oDHMMBGGMDo...............",
-    ".oDDHHMMMDDDo...............",
-    "oDDDHHMMMMDDDo..............",
-    "oDDHHMMMMMMDDDo.............",
-    ".oDDHMMMDDDMMDo.............",
-    "..oDGGGGGDDGDo..............",
-    "..oKDo....oKDo..............",
-    ".oKDo......oKDo.............",
-    ".ooo........ooo.............",
-];
-
-const MAGE_RUN_B: &[&str] = &[
-    "....oo......................",
-    "...oMo......................",
-    "..oMMooo....................",
-    "..oDoHMo....................",
-    "...ooRHMMo..................",
-    ".....oRHHMo.................",
-    "......oRHMMo................",
-    ".....oRHHMMDo...............",
-    "....oRHHMMMDDo..............",
-    "...oRHHMMMMDDo..............",
-    "...oBBBBGGBBBo..............",
-    "..oRHHHMMMDDo...............",
-    ".oRHHHHHHHHMMMo.............",
-    "..ooodFFFFFdooo.............",
-    ".....oFFEFFEo...............",
-    ".....oFFFFFDo...............",
-    "....oRHHHHHMo...............",
-    "...oRHHMMMHHDo..............",
-    "..oDHHMMBGMMMo..............",
-    "..oDMHMMMMMMDo..............",
-    "...oDMMMMMMMDo..............",
-    "...oDHMMBGGMDo..............",
-    "...oDDHMMMMDDo..............",
-    "...oDDHHMMMDDDo.............",
-    "...oDHHMMMMDDDo.............",
-    "...oDHHMMMDDDo..............",
-    "...oDGGGGGGDDo..............",
-    "....oKDo.oKDo...............",
-    "....oKDo.oKDo...............",
-    "....ooo...ooo...............",
-];
-
-const MAGE_AIR: &[&str] = &[
-    "..oo........................",
-    ".oMo........................",
-    "oMMooo......................",
-    "oDoHMo......................",
-    ".ooRHMMo....................",
-    "...oRHHMo...................",
-    "....oRHMMo..................",
-    "...oRHHMMDo.................",
-    "..oRHHMMMDDo................",
-    "..oRHHMMMMDDo...............",
-    "..oBBBBGGBBBo...............",
-    ".oRHHHMMMDDo................",
-    "oRHHHHHHHHMMMo..............",
-    ".ooodFFFFFdooo..............",
-    "....oFFEFFEo................",
-    "....oFFFFFDo................",
-    "..oRHHHHHHMo................",
-    ".oDHHMMHHMMDo...............",
-    "oDDHMMBGMMMDo...............",
-    "oDDDHMMMMMDDo...............",
-    ".oDDMMMMMMMDo...............",
-    ".oDDHMMBGGMDo...............",
-    "oDDDHHMMMDDDo...............",
-    "oDDHHMMMMDDDo...............",
-    "oDHHMMMDMMMDDo..............",
-    ".oDHHMDDoDGGDo..............",
-    "..oGGDo..oSDo...............",
-    "...oDo...oKDo...............",
-    "..oKDo...ooo................",
-    "..ooo.......................",
-];
-
-/// Draw the Amber Mage with moody rim lighting, flowing cloak trail, dynamic angled staff,
-/// and physical weapon swing arc during slashes!
+/// Draw THE CUBE: glossy translucent beveled ice block in sleek black sunglasses!
+/// ZERO anatomical features — pure deadpan cool, dynamic squash/stretch & combo aura!
 #[allow(clippy::too_many_arguments)]
-pub fn draw_amber_mage(
+pub fn draw_the_cube(
     fb: &mut [u32],
     cx: i32,
     by: i32,
     facing_right: bool,
     on_ground: bool,
-    running: bool,
-    dashing: bool,
-    casting: bool,
+    sliding: bool,
+    combo: u8,
     hurt_flash: bool,
-    charge_level: u8,
-    slash: Option<(SlashDir, f32)>,
+    squash: f32,
+    shade_glint: u8,
     tick: u32,
 ) {
     let dir = if facing_right { 1 } else { -1 };
-    let breath = if !running && on_ground && (tick / 22) % 2 == 1 { 1 } else { 0 };
-    let bob = if running && on_ground { ((tick / 6) % 2) as i32 } else { breath };
+    let sq = squash.clamp(-0.45, 0.45);
+    let hw = (11.0 * (1.0 - sq * 0.55)).round() as i32;
+    let h = (23.0 * (1.0 + sq * 0.55)).round() as i32;
+    let cy = by - h / 2;
 
-    // Soft elliptical ground contact shadow
     if on_ground {
-        fill_ellipse_alpha(fb, cx, by - 1, 10, 3, 0x06030A, 130);
+        fill_ellipse_alpha(fb, cx, by - 1, hw + 2, 3, 0x05030B, 140);
     }
 
-    // Trailing moody cape ribbon (dynamic cloth behind wizard!)
-    let flow = if dashing { 12 } else if running { 8 } else if !on_ground { 7 } else { 3 };
-    let flutter = ((tick as f32 * 0.22).sin() * 2.0) as i32;
-    let cape_y = by - 16 + bob;
-    for i in 0..flow {
-        let px = cx - dir * (5 + i);
-        let sag = (i * i) / 28 + if !on_ground { i / 4 } else { 0 };
-        let py = cape_y + sag + (flutter * i) / flow.max(1);
-        let col = if i < 2 { ROBE_MID } else if i < flow / 2 { ROBE_DEEP } else { ROBE_DARK };
-        fill_rect(fb, px, py - 1, 2, 5 - (i / 4).min(3), INK);
-        put_px(fb, px, py, col);
-        put_px(fb, px, py + 1, col);
-    }
-
-    // Sunfire Charge soft radial aura
-    if charge_level > 0 {
-        let pulse = 0.8 + ((tick as f32 * 0.35).sin() * 0.2);
-        let (acol, rad) = if charge_level >= 2 {
-            (0xFF9F43, (22.0 * pulse) as i32)
+    // Combo / slide atmospheric frost aura (cyan -> gold -> white-hot!)
+    if sliding || combo >= 2 {
+        let (acol, rad, str) = if combo >= 4 {
+            (0xFFFFFF, 28, 92)
+        } else if combo >= 2 {
+            (0xFFD23F, 25, 82)
         } else {
-            (0xFFD23F, (16.0 * pulse) as i32)
+            (0x4CE3FF, 22, 68)
         };
-        radial_glow(fb, cx, by - 14, rad, acol, if charge_level >= 2 { 92 } else { 58 });
-        if charge_level >= 2 && (tick / 3) % 2 == 0 {
-            draw_ring(fb, cx, by - 14, 15 + ((tick / 2) % 4) as i32, 1, 0xFFF7B8, 130);
+        radial_glow(fb, cx, cy, rad, acol, str);
+        if sliding {
+            draw_ring(fb, cx, cy, hw + 4 + ((tick / 2) % 3) as i32, 1, acol, 150);
         }
+    } else {
+        // Subtle crisp cold-blue rim presence separating The Cube from moody dusk stone!
+        radial_glow(fb, cx, cy, 18, 0x5CEBFF, 34);
     }
 
-    // Choose animation frame
-    let sprite = if !on_ground || dashing {
-        MAGE_AIR
-    } else if running {
-        if (tick / 6) % 2 == 0 { MAGE_RUN_A } else { MAGE_RUN_B }
+    let (edge, hi, mid, deep) = if hurt_flash {
+        (0xFF6B6B, 0xFFFFFF, 0xFFB0B0, 0xD94A4A)
+    } else if combo >= 3 && sliding {
+        (0xFFE27A, 0xFFFFFF, 0x9DEFFF, 0x42A8E8)
     } else {
-        MAGE_IDLE
+        (0x162C42, 0xE6FCFF, 0x7CE3FF, 0x2B95CC)
     };
 
-    let eye_col = if charge_level >= 2 {
-        0xFFF7B8
-    } else if casting || slash.is_some() {
+    let x0 = cx - hw;
+    let y0 = by - h;
+    // Outer ink bevel + rounded corners
+    fill_rect(fb, x0, y0 + 2, hw * 2, h - 4, edge);
+    fill_rect(fb, x0 + 2, y0, hw * 2 - 4, h, edge);
+    // Main translucent ice fill
+    fill_rect(fb, x0 + 1, y0 + 2, hw * 2 - 2, h - 4, mid);
+    fill_rect(fb, x0 + 2, y0 + 1, hw * 2 - 4, h - 2, mid);
+    // Deep lower/side refraction face
+    fill_rect(fb, x0 + 2, by - 6, hw * 2 - 4, 4, deep);
+    fill_rect(fb, if dir > 0 { x0 + 2 } else { cx + hw - 5 }, y0 + 4, 3, h - 9, deep);
+    // Glossy top-left ice bevel & diagonal internal sheen
+    fill_rect(fb, x0 + 2, y0 + 2, hw * 2 - 5, 3, hi);
+    fill_rect(fb, x0 + 2, y0 + 2, 3, h - 8, hi);
+    draw_line(fb, x0 + 3, y0 + h - 7, x0 + hw * 2 - 6, y0 + 4, 1, 0xC8F8FF);
+    put_px(fb, x0 + 3, y0 + 3, 0xFFFFFF);
+    put_px(fb, x0 + 4, y0 + 3, 0xFFFFFF);
+
+    // --- Iconic Jet-Black Sunglasses (the ONLY feature on The Cube!) ---
+    let sy = y0 + (h / 3) + 1;
+    let gx = cx + dir * 2;
+    // Bridge + thin arms
+    fill_rect(fb, gx - hw + 2, sy, hw * 2 - 4, 2, 0x0C0814);
+    // Left lens
+    fill_rect(fb, gx - 8, sy - 1, 7, 5, 0x0B0812);
+    fill_rect(fb, gx - 7, sy + 3, 5, 1, 0x262038);
+    // Right lens
+    fill_rect(fb, gx + 1, sy - 1, 7, 5, 0x0B0812);
+    fill_rect(fb, gx + 2, sy + 3, 5, 1, 0x262038);
+    // Cool diagonal lens reflection + animated glint!
+    let glint_col = if shade_glint > 0 || (tick / 26) % 7 == 0 {
         0xFFFFFF
+    } else if combo >= 2 {
+        0xFFE27A
     } else {
-        0x7CF3FF
+        0x8CEFFF
     };
-
-    // Draw sprite with selective chromatic ink & rich orange ramp
-    draw_sprite(fb, cx, by + bob, !facing_right, sprite, |ch| {
-        if hurt_flash {
-            return match ch {
-                'o' => Some(0x6E1B24),
-                'E' => Some(0xFFFFFF),
-                _ => Some(if (tick / 2) % 2 == 0 { 0xFFFFFF } else { 0xFF9E9E }),
-            };
-        }
-        match ch {
-            'o' => Some(INK),
-            'R' => Some(ROBE_RIM),
-            'H' => Some(ROBE_HI),
-            'M' => Some(ROBE_MID),
-            'D' => Some(ROBE_DEEP),
-            'S' => Some(ROBE_DARK),
-            'B' => Some(HAT_BAND),
-            'G' => Some(GOLD),
-            'F' => Some(FACE_VOID),
-            'd' => Some(0x281736),
-            'E' => Some(eye_col),
-            'K' => Some(BOOT),
-            _ => None,
-        }
-    });
-
-    // Subtle soft warm light emitted from the mage's presence (grounds figure in dark rooms!)
-    radial_glow(fb, cx + dir * 2, by - 16 + bob, 20, 0xFFB042, 24);
-
-    // --- Dynamic curved wooden staff + levitating glowing mana crystal! ---
-    // Computes actual shaft angle: idle upright, slight lean forward when casting,
-    // sweeping cleanly along the arc during Staff Slash!
-    let (hand_x, hand_y, tip_ang) = if let Some((sdir, prog)) = slash {
-        let base = match sdir {
-            SlashDir::Right => 0.0f32,
-            SlashDir::Left => std::f32::consts::PI,
-            SlashDir::Up => -std::f32::consts::FRAC_PI_2,
-            SlashDir::Down => std::f32::consts::FRAC_PI_2,
-        };
-        let swing = (prog - 0.5) * 2.15;
-        let a = match sdir {
-            SlashDir::Left => base - swing,
-            _ => base + swing,
-        };
-        (cx + dir * 5, by - 12 + bob, a)
-    } else if casting {
-        (cx + dir * 6, by - 13 + bob, if facing_right { -0.18 } else { std::f32::consts::PI + 0.18 })
-    } else if dashing {
-        (cx - dir * 2, by - 13 + bob, if facing_right { 2.5 } else { 0.65 })
-    } else {
-        let sway = (tick as f32 * 0.08).sin() * 0.05;
-        (cx + dir * 8, by - 11 + bob, -std::f32::consts::FRAC_PI_2 + dir as f32 * 0.22 + sway)
-    };
-
-    let back_len = if slash.is_some() { 5.0 } else { 9.0 };
-    let tip_len = if slash.is_some() { 20.0 } else { 15.0 };
-    let bx = hand_x - (tip_ang.cos() * back_len) as i32;
-    let by_s = hand_y - (tip_ang.sin() * back_len) as i32;
-    let tx = hand_x + (tip_ang.cos() * tip_len) as i32;
-    let ty = hand_y + (tip_ang.sin() * tip_len) as i32;
-
-    // Staff ink outline + warm wooden shaft + highlight
-    draw_line(fb, bx, by_s, tx, ty, 2, INK);
-    draw_line(fb, bx, by_s, tx, ty, 1, WOOD);
-    put_px(fb, (hand_x + tx) / 2, (hand_y + ty) / 2 - 1, WOOD_HI);
-    // Brass finial cradle
-    fill_circle(fb, tx, ty, 2, GOLD);
-    put_px(fb, tx, ty, INK);
-
-    // Levitating glowing mana crystal hovering just past the staff tip!
-    let hover = ((tick as f32 * 0.14).sin() * 1.5) as i32;
-    let ox = tx + (tip_ang.cos() * 4.0) as i32;
-    let oy = ty + (tip_ang.sin() * 4.0) as i32 + if slash.is_some() { 0 } else { hover - 1 };
-    let orb_core = if charge_level >= 2 { 0xFFF7B8 } else if casting || slash.is_some() { 0xFFFFFF } else { 0xA8F8FF };
-    let orb_glow = if charge_level >= 2 { 0xFF9F43 } else if charge_level == 1 { 0xFFD23F } else { 0x4CE3FF };
-    let glow_r = if charge_level >= 2 { 16 } else if casting || slash.is_some() { 13 } else { 10 };
-    radial_glow(fb, ox, oy, glow_r, orb_glow, if charge_level >= 2 || casting { 115 } else { 78 });
-    fill_circle(fb, ox, oy, 2, orb_glow);
-    put_px(fb, ox, oy, orb_core);
-    put_px(fb, ox - 1, oy - 1, 0xFFFFFF);
+    put_px(fb, gx - 6, sy, glint_col);
+    put_px(fb, gx - 5, sy + 1, glint_col);
+    put_px(fb, gx + 3, sy, glint_col);
+    put_px(fb, gx + 4, sy + 1, glint_col);
+    if shade_glint > 0 {
+        let f = shade_glint as i32;
+        draw_line(fb, gx + 4 - f / 3, sy - 1, gx + 4 + f / 3, sy - 1, 1, 0xFFFFFF);
+        draw_line(fb, gx + 4, sy - 1 - f / 3, gx + 4, sy - 1 + f / 3, 1, 0xFFFFFF);
+    }
 }
+
+/// Round glowing Crystal Bumper — bounces The Cube cleanly & boosts combo!
+pub fn draw_bumper(fb: &mut [u32], cx: i32, cy: i32, r: i32, flash: u8, tick: u32) {
+    let pulse = if flash > 0 { 3 } else { ((tick / 18) % 2) as i32 };
+    let glow_c = if flash > 0 { 0xFFFFFF } else { 0x4CE3FF };
+    radial_glow(fb, cx, cy, r + 14 + pulse, glow_c, if flash > 0 { 115 } else { 52 });
+    fill_circle(fb, cx, cy, r + 1, INK);
+    fill_circle(fb, cx, cy, r, if flash > 0 { 0xFFF7B8 } else { 0x24628A });
+    draw_ring(fb, cx, cy, r - 1, 2, if flash > 0 { 0xFFFFFF } else { 0x7CF3FF }, 240);
+    fill_circle(fb, cx, cy, (r - 5).max(3), if flash > 0 { 0xFFFFFF } else { 0xB8F8FF });
+    put_px(fb, cx - 2, cy - 2, 0xFFFFFF);
+}
+
+/// Cracked glowing ice-crystal barrier displaying required combo (`1x`, `2x`, ...).
+pub fn draw_crystal_wall(fb: &mut [u32], cx: i32, by: i32, w: i32, h: i32, req: u8, shake: u8, tick: u32) {
+    let sx = if shake > 0 { ((tick as i32 * 5) % 5) - 2 } else { 0 };
+    let x0 = cx - w / 2 + sx;
+    let y0 = by - h;
+    let glow_c = if req >= 2 { 0xFFD23F } else { 0x6CE4FF };
+    radial_glow(fb, cx + sx, by - h / 2, h / 2 + 12, glow_c, 36);
+    fill_rect(fb, x0, y0, w, h, INK);
+    fill_rect(fb, x0 + 1, y0 + 1, w - 2, h - 2, if req >= 2 { 0x4E5B80 } else { 0x2D7CA8 });
+    fill_rect(fb, x0 + 2, y0 + 2, 4, h - 4, if req >= 2 { 0xFFE27A } else { 0xB8F8FF });
+    // Fracture cracks
+    draw_line(fb, x0 + 2, y0 + h / 4, x0 + w - 3, y0 + h / 2, 1, INK);
+    draw_line(fb, x0 + w - 3, y0 + h / 2, x0 + 4, y0 + (h * 3) / 4, 1, INK);
+    draw_text_shadow(fb, cx + sx - 6, by - h / 2 - 4, &format!("{req}x"), 0xFFFFFF, 1);
+}
+
+/// Gleaming 45° Ice Prism mirror that bends horizontal slides straight UP!
+pub fn draw_placed_prism(fb: &mut [u32], cx: i32, cy: i32, slope: i8, flash: u8, tick: u32) {
+    let glow_c = if flash > 0 { 0xFFFFFF } else { 0x7CF3FF };
+    radial_glow(fb, cx, cy, if flash > 0 { 30 } else { 22 }, glow_c, if flash > 0 { 118 } else { 62 });
+    let (dx, dy) = if slope >= 0 { (13, -13) } else { (-13, -13) };
+    // Outer ink + glowing mirror blade
+    draw_line(fb, cx - dx, cy - dy, cx + dx, cy + dy, 3, INK);
+    draw_line(fb, cx - dx, cy - dy, cx + dx, cy + dy, 2, if flash > 0 { 0xFFFFFF } else { 0x7CF3FF });
+    draw_line(fb, cx - dx, cy - dy, cx + dx, cy + dy, 1, 0xFFFFFF);
+    // Floating upward glint diamond showing boost direction!
+    let bob = ((tick as f32 * 0.16).sin() * 2.0) as i32;
+    fill_circle(fb, cx, cy - 16 + bob, 2, 0xFFF7B8);
+}
+
+/// Ancient inscribed Rune Tablet stele (`UP: READ`).
+pub fn draw_rune_tablet(fb: &mut [u32], cx: i32, by: i32, near: bool, tick: u32) {
+    fill_ellipse_alpha(fb, cx, by - 1, 12, 2, 0x06030A, 120);
+    if near {
+        radial_glow(fb, cx, by - 18, 26, 0x7CF3FF, 58);
+    }
+    fill_rect(fb, cx - 9, by - 26, 18, 26, INK);
+    fill_rect(fb, cx - 8, by - 24, 16, 23, 0x3D3754);
+    fill_rect(fb, cx - 7, by - 26, 14, 4, 0x615880);
+    // Glowing etched rune lines
+    let rc = if near || (tick / 18) % 2 == 0 { 0x9DEFFF } else { 0x4E8AA6 };
+    fill_rect(fb, cx - 5, by - 19, 10, 1, rc);
+    fill_rect(fb, cx - 4, by - 15, 8, 1, rc);
+    fill_rect(fb, cx - 5, by - 11, 7, 1, rc);
+    fill_rect(fb, cx - 2, by - 7, 4, 1, rc);
+    if near {
+        draw_text_shadow(fb, cx - 24, by - 40, "UP: READ", 0x9DEFFF, 1);
+    }
+}
+
+/// Draw mini portrait of The Cube inside the dialogue box!
+pub fn draw_cube_portrait(fb: &mut [u32], x: i32, y: i32, rising: bool) {
+    fill_rect(fb, x, y, 28, 28, 0x101321);
+    fill_rect(fb, x + 1, y + 1, 26, 26, 0x1A2238);
+    draw_the_cube(fb, x + 14, y + 25, true, false, false, if rising { 2 } else { 0 }, false, 0.0, if rising { 6 } else { 0 }, 0);
+}
+
+// Chromatic dark ink (never pure dead black — keeps moody shadows rich & warm!)
+const INK: u32 = 0x160C1C;
+const GOLD: u32 = 0xFFE27A;
+const FACE_VOID: u32 = 0x12091B;
+const WOOD_HI: u32 = 0xB87344;
 
 // Travelling Merchant pilgrim with wide pointed hood, scarf, clasp & folded robes (24×31)
 const MERCHANT_SPRITE: &[&str] = &[
