@@ -192,7 +192,7 @@ impl AmberGame {
                 draw_text_shadow(fb, 40 + ox, 198 + oy, "ARROWS: MOVE", 0x9DEFFF, 1);
             }
             if (self.world.seen_flags & (1 << 5)) == 0 && self.world.px > 180.0 {
-                draw_text_shadow(fb, 286 + ox, 162 + oy, "X/SHIFT: SLIDE!", 0xFFE27A, 1);
+                draw_text_shadow(fb, 256 + ox, 162 + oy, "HOLD X: AIM · RELEASE!", 0xFFE27A, 1);
             }
         }
         if room.id == 2 && !self.world.prism_unlocked && self.world.dialogue.is_none() {
@@ -276,7 +276,20 @@ impl AmberGame {
             put_px(fb, x - 1, y - 1, 0xFFFFFF);
         }
 
-        // 12. THE CUBE!
+        // 12. Live dotted AIM TRAJECTORY ray (bends off walls, bumpers & 45° Ice Prisms!)
+        if self.world.aiming && self.world.mode == Mode::Playing {
+            let (pts, bounce_pt) = self.simulate_aim_preview();
+            for (i, &(px, py, post)) in pts.iter().enumerate() {
+                let col = if post { 0xFFD23F } else { 0x9DEFFF };
+                let r = if i % 2 == 0 { 2 } else { 1 };
+                fill_circle_alpha(fb, px as i32 + ox, py as i32 + oy, r, col, if post { 235 } else { 210 });
+            }
+            if let Some((bx, by)) = bounce_pt {
+                draw_ring(fb, bx as i32 + ox, by as i32 + oy, 7, 1, 0xFFD23F, 220);
+            }
+        }
+
+        // 13. THE CUBE!
         if self.world.mode != Mode::Dead {
             draw_the_cube(
                 fb,
@@ -284,13 +297,19 @@ impl AmberGame {
                 self.world.py as i32 + oy,
                 self.world.facing_right,
                 self.world.on_ground,
-                self.world.slide_timer > 0,
+                self.world.slide_timer > 0 || self.world.aiming,
                 self.world.bounce_combo,
                 self.world.hurt_timer > 0 && (self.world.tick & 2) == 0,
                 self.world.squash,
-                self.world.shade_glint,
+                if self.world.aiming { 8 } else { self.world.shade_glint },
                 self.world.tick,
             );
+            // Tiny sleek slide-energy bar right beneath The Cube while sliding!
+            if self.world.slide_timer > 0 {
+                let w = ((self.world.slide_timer as i32 * 22) / 26).clamp(1, 22);
+                fill_rect(fb, self.world.px as i32 - 11 + ox, self.world.py as i32 + 3 + oy, 22, 2, 0x101321);
+                fill_rect(fb, self.world.px as i32 - 11 + ox, self.world.py as i32 + 3 + oy, w, 2, if self.world.bounce_combo >= 2 { 0xFFD23F } else { 0x7CF3FF });
+            }
         }
 
         // 13. Particles, shockwaves & damage pops
@@ -649,7 +668,7 @@ impl AmberGame {
             draw_text_shadow(fb, 198, 88, "CONTROLS", 0x7CF3FF, 2);
             draw_text_shadow(fb, 76, 118, "MOVE / AIM       : ARROWS / WASD / D-PAD", 0xECFCFF, 1);
             draw_text_shadow(fb, 76, 134, "JUMP             : Z / SPACE / CROSS", 0xECFCFF, 1);
-            draw_text_shadow(fb, 76, 150, "SLIDE / RICOCHET : X / SHIFT / SQUARE / R1", 0x9DEFFF, 1);
+            draw_text_shadow(fb, 76, 150, "AIM / LAUNCH     : HOLD X/SHIFT -> RELEASE!", 0x9DEFFF, 1);
             draw_text_shadow(fb, 76, 166, "RE-VECTOR/PRISM  : C / Q / TRIANGLE / L1", 0xFFD23F, 1);
             draw_text_shadow(fb, 76, 182, "INTERACT / READ  : UP  |  ENTER: PAUSE", 0x57E37A, 1);
             draw_text_shadow(fb, 168, 198, "PRESS ANY KEY TO CLOSE", 0x9C94B8, 1);

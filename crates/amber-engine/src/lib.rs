@@ -70,14 +70,15 @@ mod tests {
         g.restart(0, true);
         g.world.fade_dir = 0;
         g.world.fade_alpha = 0;
-        // Vestibule crystal at x=344 requires 1x slide
+        // Vestibule crystal at x=344 requires 1x slide: HOLD to aim, RELEASE to launch!
         g.world.px = 324.0;
         g.world.py = 240.0;
         let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, true, false, false);
+        assert!(g.world.aiming, "Holding SLIDE must enter aim mode!");
         for _ in 0..8 {
             let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, false, false, false);
         }
-        assert!(g.world.rooms[0].crystals[0].broken, "1x slide must shatter Vestibule crystal!");
+        assert!(g.world.rooms[0].crystals[0].broken, "1x slide release must shatter Vestibule crystal!");
 
         // Enemy collision while sliding deals damage, builds combo, deals ZERO player damage!
         g.world.hp = 6;
@@ -122,6 +123,17 @@ mod tests {
         g.world.prism = Some(types::PlacedPrism { x: 206.0, y: 228.0, slope: 1, flash: 0, cooldown: 0 });
         let _ = g.step_frame(InputState::default(), false, false, false);
         assert!(g.world.vy < -6.0, "45° '/' prism must launch Cube straight UP, got vy={}", g.world.vy);
+
+        // Aim preview ray pointing RIGHT into '/' prism must bend UP (post-bounce points above prism)!
+        g.world.aiming = true;
+        g.world.aim_dx = 1.0;
+        g.world.aim_dy = 0.0;
+        g.world.px = 150.0;
+        g.world.py = 240.0;
+        g.world.prism = Some(types::PlacedPrism { x: 206.0, y: 228.0, slope: 1, flash: 0, cooldown: 0 });
+        let (pts, bpt) = g.simulate_aim_preview();
+        assert!(bpt.is_some(), "Aim preview must detect prism reflection point!");
+        assert!(pts.iter().any(|&(_, y, post)| post && y < 180.0), "Reflected aim preview must point straight UP!");
     }
 
     #[test]

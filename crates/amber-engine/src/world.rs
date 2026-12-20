@@ -392,8 +392,8 @@ pub fn build_world() -> Vec<WorldRoom> {
             y: 416.0,
             flag_bit: 3,
             lines: vec![
-                "Place a prism with C? Slide right into it?",
-                "Bounce straight up? That actually works?",
+                "Press C to drop a prism ahead of you?",
+                "Hold X to see the path bounce straight up?",
             ],
         }],
         pedestals: vec![Pedestal {

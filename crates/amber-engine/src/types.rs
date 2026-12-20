@@ -189,6 +189,10 @@ pub struct WorldState {
     // --- Pure-Collision Ricochet & 45° Ice Prism physics! ---
     pub slide_timer: u8,      // >0 while The Cube is a lethal ricochet projectile!
     pub slide_cd: u8,
+    pub aiming: bool,         // true while holding SLIDE to aim trajectory ray!
+    pub aim_dx: f32,          // normalized 8-way aim direction
+    pub aim_dy: f32,
+    pub aim_ticks: u16,       // bullet-time meter while aiming
     pub bounce_combo: u8,     // climbs 1 -> 2 -> 3 -> 4+ with every wall/bumper/enemy/prism bounce!
     pub max_combo: u8,
     pub combo_decay: u8,

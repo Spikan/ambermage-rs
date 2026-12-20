@@ -198,6 +198,10 @@ impl AmberGame {
             stats,
             slide_timer: 0,
             slide_cd: 0,
+            aiming: false,
+            aim_dx: 1.0,
+            aim_dy: 0.0,
+            aim_ticks: 0,
             bounce_combo: 0,
             max_combo: 0,
             combo_decay: 0,
@@ -719,7 +723,7 @@ impl AmberGame {
             if self.world.slide_timer > 0 && self.world.revector_left {
                 // Mid-slide directional RE-VECTOR!
                 self.world.revector_left = false;
-                let spd = self.world.vx.hypot(self.world.vy).max(SLIDE_SPD + 1.0);
+                let spd = self.world.vx.hypot(self.world.vy).max(SLIDE_SPD + 0.6);
                 let (dx, dy) = if up_now {
                     (0.0, -1.0)
                 } else if down_now {
@@ -742,56 +746,94 @@ impl AmberGame {
                 self.spawn_burst(self.world.px, self.world.py - 12.0, 0xA8F8FF, 10);
                 self.audio.trigger(Sfx::ReVector);
             } else if self.world.prism_unlocked {
-                // Place / rotate a gleaming 45° Ice Prism!
+                // Smart 45° Ice Prism: placed 48px ahead (generous runway!), auto-angled to shoot straight UP!
                 let dir = if self.world.facing_right { 1.0 } else { -1.0 };
-                let slope = if left_now { -1 } else if right_now { 1 } else if self.world.facing_right { 1 } else { -1 };
+                let slope = if self.world.facing_right { 1 } else { -1 };
+                let rx = (self.world.px + dir * 48.0).clamp(32.0, self.world.rooms[self.world.cur_room].w as f32 * 16.0 - 32.0);
+                let ry = (self.world.py - 14.0).clamp(32.0, self.world.rooms[self.world.cur_room].h as f32 * 16.0 - 36.0);
                 self.world.prism = Some(PlacedPrism {
-                    x: self.world.px + dir * 28.0,
-                    y: self.world.py - 14.0,
+                    x: rx,
+                    y: ry,
                     slope,
-                    flash: 10,
+                    flash: 12,
                     cooldown: 0,
                 });
-                self.spawn_burst(self.world.px + dir * 28.0, self.world.py - 14.0, 0x9DEFFF, 8);
+                self.spawn_burst(rx, ry, 0x9DEFFF, 8);
                 self.audio.trigger(Sfx::PrismPlace);
             }
         }
 
-        // --- SLIDE / LAUNCH Button (X / Shift / Square / R1) ---
-        if slide_edge && self.world.slide_cd == 0 {
+        // --- HOLD SLIDE TO AIM (bullet-time + bending ray!) -> RELEASE TO LAUNCH! ---
+        let mut launch_now = false;
+        let slide_release = !slide_now && self.world.aiming;
+        if slide_edge && self.world.slide_cd == 0 && !self.world.aiming {
+            self.world.aiming = true;
+            self.world.aim_ticks = 0;
+            let (ax, ay) = Self::read_aim_dir(left_now, right_now, up_now, down_now, self.world.facing_right);
+            self.world.aim_dx = ax;
+            self.world.aim_dy = ay;
+            self.world.squash = -0.25;
+            self.world.shade_glint = 6;
+            self.audio.trigger(Sfx::UiMove);
+        }
+        if self.world.aiming {
+            self.world.aim_ticks = self.world.aim_ticks.saturating_add(1);
+            let (ax, ay) = Self::read_aim_dir(left_now, right_now, up_now, down_now, self.world.facing_right);
+            self.world.aim_dx = ax;
+            self.world.aim_dy = ay;
+            if ax > 0.1 { self.world.facing_right = true; }
+            else if ax < -0.1 { self.world.facing_right = false; }
+            // Auto-launch if held past 75 frames (~1.25s) so bullet-time never stalls forever
+            if slide_release || self.world.aim_ticks >= 75 {
+                self.world.aiming = false;
+                launch_now = true;
+            }
+        }
+
+        if launch_now {
             self.world.seen_flags |= 1 << 5;
-            if right_now { self.world.facing_right = true; }
-            if left_now { self.world.facing_right = false; }
-            let dir = if self.world.facing_right { 1.0 } else { -1.0 };
             let boost = if self.world.items.contains(&ItemId::SwiftMantle) { 0.8 } else { 0.0 };
+            let spd = SLIDE_SPD + boost;
             self.world.slide_timer = SLIDE_FRAMES;
-            self.world.slide_cd = 12;
-            self.world.vx = dir * (SLIDE_SPD + boost);
-            if up_now && !self.world.on_ground {
-                self.world.vy = -5.6;
-            } else {
+            self.world.slide_cd = 10;
+            self.world.vx = self.world.aim_dx * spd;
+            self.world.vy = self.world.aim_dy * spd;
+            // Prevent digging into floor when aiming straight horizontally on ground
+            if self.world.on_ground && self.world.vy > 0.0 {
                 self.world.vy = 0.0;
             }
             self.world.bounce_combo = self.world.bounce_combo.max(1);
             self.world.max_combo = self.world.max_combo.max(self.world.bounce_combo);
-            self.world.combo_decay = 40;
+            self.world.combo_decay = 44;
             self.world.shade_glint = 12;
             self.world.squash = -0.35;
             self.world.shockwaves.push((self.world.px, self.world.py - 12.0, 10, 0x7CF3FF));
-            self.spawn_dust(self.world.px, self.world.py, -dir, 5);
+            self.spawn_dust(self.world.px, self.world.py, -self.world.aim_dx.signum(), 5);
             self.audio.trigger(Sfx::Dash);
         }
 
-        // --- Horizontal Movement ---
-        if self.world.slide_timer > 0 {
+        // --- Horizontal Movement (smooth friction + braking + jump-cancel!) ---
+        if self.world.aiming {
+            // Soft focus slow while lining up your shot
+            self.world.vx *= 0.65;
+            if self.world.on_ground { self.world.vy = 0.0; } else { self.world.vy *= 0.7; }
+        } else if self.world.slide_timer > 0 {
             self.world.slide_timer -= 1;
-            self.world.combo_decay = 42;
+            self.world.combo_decay = 44;
             if self.world.tick % 2 == 0 {
                 let acol = if self.world.bounce_combo >= 3 { 0xFFD23F } else { 0x7CF3FF };
                 self.world.afterimages.push((self.world.px, self.world.py, 9, acol));
             }
-            if self.world.slide_timer == 0 {
-                self.world.vx *= 0.45;
+            if self.world.on_ground {
+                // Smooth predictable braking if player holds opposite direction!
+                let opposing = (self.world.vx > 0.5 && left_now) || (self.world.vx < -0.5 && right_now);
+                if opposing {
+                    self.world.vx *= 0.78;
+                    if self.world.tick % 3 == 0 { self.spawn_dust(self.world.px, self.world.py, self.world.vx.signum(), 1); }
+                    if self.world.vx.abs() < 2.2 { self.world.slide_timer = 0; }
+                } else {
+                    self.world.vx *= 0.985;
+                }
             }
         } else if right_now && !left_now {
             self.world.facing_right = true;
@@ -800,18 +842,24 @@ impl AmberGame {
             self.world.facing_right = false;
             self.world.vx = -WALK_SPD;
         } else if self.world.on_ground {
-            self.world.vx = 0.0;
+            self.world.vx *= 0.65;
+            if self.world.vx.abs() < 0.25 { self.world.vx = 0.0; }
         } else {
             self.world.vx *= 0.94;
         }
 
-        // --- Jump (with coyote time + slide momentum carry!) ---
+        // --- Jump (clean jump-cancel out of slide carrying horizontal momentum!) ---
         if self.world.jump_buf > 0 && self.world.coyote > 0 {
             self.world.seen_flags |= 1 << 6;
+            self.world.aiming = false;
             self.world.vy = JUMP_VEL;
             self.world.on_ground = false;
             self.world.coyote = 0;
             self.world.jump_buf = 0;
+            if self.world.slide_timer > 0 {
+                self.world.slide_timer = 0;
+                self.world.vx = self.world.vx.clamp(-5.0, 5.0);
+            }
             self.world.squash = 0.35;
             self.audio.trigger(Sfx::Jump);
             self.spawn_dust(self.world.px, self.world.py, 0.0, 3);
@@ -819,8 +867,8 @@ impl AmberGame {
         if !a_now && self.world.vy < -2.6 && self.world.slide_timer == 0 {
             self.world.vy *= 0.80;
         }
-        if self.world.slide_timer == 0 || self.world.vy.abs() > 0.25 {
-            self.world.vy = (self.world.vy + GRAVITY * if self.world.slide_timer > 0 { 0.45 } else { 1.0 }).min(MAX_FALL);
+        if !self.world.aiming && (self.world.slide_timer == 0 || self.world.vy.abs() > 0.25 || !self.world.on_ground) {
+            self.world.vy = (self.world.vy + GRAVITY * if self.world.slide_timer > 0 { 0.58 } else { 1.0 }).min(MAX_FALL);
         }
 
         // --- Move + Elastic Ricochet Collisions ---
@@ -852,8 +900,10 @@ impl AmberGame {
             self.try_interact();
         }
 
-        self.update_enemies();
-        self.update_projectiles();
+        if !self.world.aiming || (self.world.tick % 4) == 0 {
+            self.update_enemies();
+            self.update_projectiles();
+        }
         self.update_pickups();
         self.update_particles();
         self.world.dmg_pops.retain_mut(|d| { d.y -= 0.45; if d.life > 1 { d.life -= 1; true } else { false } });
@@ -1001,11 +1051,12 @@ impl AmberGame {
     }
 
     fn ricochet_x(&mut self, dir: f32) {
-        self.world.wall_hit_cd = 5;
-        let spd = self.world.vx.abs().max(SLIDE_SPD);
+        self.world.wall_hit_cd = 6;
+        // Predictable 88% damped wall rebound — no infinite chaotic ping-pong!
+        let spd = (self.world.vx.abs() * 0.88).max(3.6);
         self.world.vx = dir * spd;
         self.world.facing_right = dir > 0.0;
-        self.world.slide_timer = SLIDE_FRAMES.max(self.world.slide_timer);
+        self.world.slide_timer = (self.world.slide_timer + 6).min(SLIDE_FRAMES);
         self.world.bounce_combo = (self.world.bounce_combo + 1).min(9);
         self.world.max_combo = self.world.max_combo.max(self.world.bounce_combo);
         self.world.combo_decay = 48;
@@ -1018,6 +1069,99 @@ impl AmberGame {
         self.world.dmg_pops.push(DamagePop {
             x: self.world.px, y: self.world.py - 28.0, text: format!("{}x", self.world.bounce_combo), color: 0xFFF2A6, life: 24,
         });
+    }
+
+    /// Clean normalized 8-way aim direction for predictable launch shots!
+    fn read_aim_dir(left: bool, right: bool, up: bool, down: bool, facing_right: bool) -> (f32, f32) {
+        let mut dx: f32 = if right && !left { 1.0 } else if left && !right { -1.0 } else { 0.0 };
+        let dy: f32 = if up && !down { -1.0 } else if down && !up { 1.0 } else { 0.0 };
+        if dx == 0.0 && dy == 0.0 {
+            dx = if facing_right { 1.0 } else { -1.0 };
+        }
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        (dx / len, dy / len)
+    }
+
+    /// Shared deterministic trajectory simulator: draws exact preview dots INCLUDING 1 wall/bumper/prism bounce!
+    pub fn simulate_aim_preview(&self) -> (Vec<(f32, f32, bool)>, Option<(f32, f32)>) {
+        let mut pts = Vec::with_capacity(28);
+        let mut bounce_pt = None;
+        let boost = if self.world.items.contains(&ItemId::SwiftMantle) { 0.8 } else { 0.0 };
+        let spd = SLIDE_SPD + boost;
+        let mut x = self.world.px;
+        let mut y = self.world.py - 12.0;
+        let mut vx = self.world.aim_dx * spd;
+        let mut vy = self.world.aim_dy * spd;
+        if self.world.on_ground && vy > 0.0 { vy = 0.0; }
+        let mut bounced = false;
+        let cur = self.world.cur_room;
+        let bumpers = &self.world.rooms[cur].bumpers;
+
+        for step in 1..=26 {
+            let nx = x + vx * 1.4;
+            let ny = y + vy * 1.4;
+
+            // 1. Check 45° Ice Prism reflection!
+            if !bounced {
+                if let Some(ref pr) = self.world.prism {
+                    if (nx - pr.x).abs() < 24.0 && (ny - pr.y).abs() < 24.0 {
+                        let (mut rvx, mut rvy) = if pr.slope >= 0 { (-vy, -vx) } else { (vy, vx) };
+                        let s = rvx.hypot(rvy).max(0.01);
+                        rvx = (rvx / s) * 7.6;
+                        rvy = (rvy / s) * 7.6;
+                        if rvy < 0.0 && rvx.abs() < 1.2 { rvy = -8.2; }
+                        vx = rvx;
+                        vy = rvy;
+                        x = pr.x;
+                        y = pr.y;
+                        bounced = true;
+                        bounce_pt = Some((pr.x, pr.y));
+                        pts.push((x, y, true));
+                        continue;
+                    }
+                }
+            }
+
+            // 2. Check Crystal Bumper 8-way snapped bounce!
+            if !bounced {
+                if let Some(b) = bumpers.iter().find(|b| (nx - b.x).hypot(ny - b.y) < b.r + 10.0) {
+                    let ang = (ny - b.y).atan2(nx - b.x);
+                    let snap = (ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
+                    vx = snap.cos() * 6.8;
+                    vy = snap.sin() * 6.8;
+                    x = b.x + snap.cos() * (b.r + 11.0);
+                    y = b.y + snap.sin() * (b.r + 11.0);
+                    bounced = true;
+                    bounce_pt = Some((b.x, b.y));
+                    pts.push((x, y, true));
+                    continue;
+                }
+            }
+
+            // 3. Check solid wall bounce!
+            let hit_x = self.tile_at(((nx + vx.signum() * HALF_W) / 16.0).floor() as i32, (y / 16.0).floor() as i32) == RoomTile::Solid;
+            let hit_y = self.tile_at((x / 16.0).floor() as i32, ((ny + vy.signum() * 10.0) / 16.0).floor() as i32) == RoomTile::Solid;
+            if hit_x || hit_y {
+                if !bounced {
+                    if hit_x { vx = -vx * 0.88; }
+                    if hit_y { vy = -vy * 0.85; }
+                    bounced = true;
+                    bounce_pt = Some((x, y));
+                } else {
+                    break;
+                }
+            } else {
+                x = nx;
+                y = ny;
+            }
+            if step % 2 == 0 {
+                pts.push((x, y, bounced));
+            }
+            if vy.abs() > 0.2 || !self.world.on_ground {
+                vy = (vy + GRAVITY * 0.58 * 1.4).min(MAX_FALL);
+            }
+        }
+        (pts, bounce_pt)
     }
 
     fn resolve_y(&mut self, prev_y: f32, drop_through: bool) {
@@ -1078,7 +1222,7 @@ impl AmberGame {
             if pr.flash > 0 { pr.flash -= 1; }
             if pr.cooldown > 0 {
                 pr.cooldown -= 1;
-            } else if sliding && (self.world.px - pr.x).abs() < 18.0 && (cy - pr.y).abs() < 18.0 {
+            } else if sliding && (self.world.px - pr.x).abs() < 24.0 && (cy - pr.y).abs() < 24.0 {
                 pr.flash = 16;
                 pr.cooldown = 10;
                 hit = Some((pr.x, pr.y, pr.slope));
@@ -1128,9 +1272,12 @@ impl AmberGame {
             }
         }
         if let Some((_, bx, by, nx, ny)) = hit {
-            let launch = 7.4;
-            self.world.vx = nx * launch;
-            self.world.vy = ny * launch - 0.6;
+            // Predictable 8-way snapped pinball angle (never weird random 2-px deflections!)
+            let raw_ang = ny.atan2(nx);
+            let snap_ang = (raw_ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
+            let launch = 6.8;
+            self.world.vx = snap_ang.cos() * launch;
+            self.world.vy = snap_ang.sin() * launch;
             self.world.slide_timer = SLIDE_FRAMES;
             self.world.revector_left = true;
             self.world.bounce_combo = (self.world.bounce_combo + 1).min(9);
