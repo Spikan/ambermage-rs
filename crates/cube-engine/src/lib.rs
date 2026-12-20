@@ -1,8 +1,8 @@
 pub mod apu;
 pub mod art;
 pub mod audio;
-pub mod fm;
 pub mod font;
+pub mod ym2612;
 pub mod game;
 pub mod gfx;
 pub mod items;
