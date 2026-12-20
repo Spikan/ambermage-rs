@@ -1,6 +1,7 @@
 //! 16-bit Sega Genesis (YM2612 4-operator FM) audio engine with 5 distinct gothic floor
 //! tracks + Boss remix, dedicated 6-voice Music + 6-voice SFX banks, and Model 1 analog warmth.
 
+use crate::wav::{WavClip, WavMixer};
 use crate::ym2612::{
     Ym2612, YmPatch, PATCH_BRONZE_BELL, PATCH_DARK_PLUCK, PATCH_FM_BRASS, PATCH_FM_THUMP,
     PATCH_GOTHIC_ORGAN, PATCH_SLAP_BASS, PATCH_SOFT_WOOD, PATCH_STEEL_PING, PATCH_WARM_PAD,
@@ -8,27 +9,30 @@ use crate::ym2612::{
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
 pub enum Sfx {
-    Jump,
-    Skate,
-    Deflect,
-    Kill,
-    Dash,
-    ItemGet,
-    Pickup,
-    Hurt,
-    Death,
-    BossWin,
-    Land,
-    UiMove,
-    UiConfirm,
-    UiCancel,
-    Bounce,
-    Shatter,
-    SpikesOut,
-    VoiceMid,
-    VoiceUp,
+    Jump = 0,
+    Skate = 1,
+    Deflect = 2,
+    Kill = 3,
+    Dash = 4,
+    ItemGet = 5,
+    Pickup = 6,
+    Hurt = 7,
+    Death = 8,
+    BossWin = 9,
+    Land = 10,
+    UiMove = 11,
+    UiConfirm = 12,
+    UiCancel = 13,
+    Bounce = 14,
+    Shatter = 15,
+    SpikesOut = 16,
+    VoiceMid = 17,
+    VoiceUp = 18,
 }
+
+pub const SFX_COUNT: usize = 19;
 
 #[derive(Clone, Copy)]
 struct SeqEvent {
@@ -44,6 +48,8 @@ struct SeqEvent {
 
 pub struct ChiptuneEngine {
     ym: Ym2612,
+    wavs: WavMixer,
+    sfx_wav_map: [Option<usize>; SFX_COUNT],
     step_tick: u32,
     step_idx: usize,
     seq_queue: Vec<SeqEvent>,
@@ -57,12 +63,25 @@ impl ChiptuneEngine {
         let sr = sample_rate.max(8000);
         Self {
             ym: Ym2612::new(sr),
+            wavs: WavMixer::new(),
+            sfx_wav_map: [None; SFX_COUNT],
             step_tick: 0,
             step_idx: 0,
             seq_queue: Vec::with_capacity(16),
             music_enabled: true,
             stereo_warm: true,
             sample_rate: sr,
+        }
+    }
+
+    /// Override any SFX slot with an uncompressed 16-bit PCM `.wav` file!
+    pub fn load_sfx_wav(&mut self, kind: Sfx, bytes: &[u8]) -> bool {
+        if let Some(clip) = WavClip::from_bytes(bytes) {
+            let id = self.wavs.add_clip(clip);
+            self.sfx_wav_map[kind as usize] = Some(id);
+            true
+        } else {
+            false
         }
     }
 
@@ -90,6 +109,15 @@ impl ChiptuneEngine {
     }
 
     fn trigger_param(&mut self, kind: Sfx, param: u8) {
+        if let Some(clip_id) = self.sfx_wav_map[kind as usize] {
+            let vol = match kind {
+                Sfx::Skate | Sfx::UiMove | Sfx::VoiceMid | Sfx::VoiceUp => 0.45,
+                Sfx::Land | Sfx::Pickup => 0.55,
+                _ => 0.72,
+            };
+            self.wavs.play(clip_id, self.sample_rate, vol);
+            return;
+        }
         match kind {
             Sfx::Jump => {
                 // Soft rounded Genesis woody pop-lift (never fatiguing)
@@ -116,14 +144,14 @@ impl ChiptuneEngine {
                 self.ym.play_sfx(PATCH_STEEL_PING, 494.0, 587.0, 24.0, 0.08, 0.32, 0, 0.22, 36.0, 0.30);
             }
             Sfx::Kill => {
-                // Meaty heavy impact punch + wood/stone crunch
-                self.ym.play_sfx(PATCH_FM_THUMP, 155.0, 42.0, 15.0, 0.14, 0.52, 0, 0.35, 18.0, 0.22);
-                self.ym.play_sfx(PATCH_WOOD_SMASH, 118.0, 52.0, 12.0, 0.12, 0.38, 0, 0.28, 15.0, 0.24);
+                // Level-matched punchy impact + crunch
+                self.ym.play_sfx(PATCH_FM_THUMP, 155.0, 42.0, 15.0, 0.12, 0.28, 0, 0.30, 20.0, 0.22);
+                self.ym.play_sfx(PATCH_WOOD_SMASH, 118.0, 52.0, 12.0, 0.10, 0.20, 0, 0.22, 18.0, 0.24);
             }
             Sfx::Shatter => {
                 // Clean, crisp wooden coffer/crate pop + subtle dry snap (never loud muddy rumble!)
-                self.ym.play_sfx(PATCH_SOFT_WOOD, 240.0, 96.0, 20.0, 0.075, 0.28, 0, 0.24, 34.0, 0.30);
-                self.ym.play_sfx(PATCH_FM_THUMP, 118.0, 54.0, 24.0, 0.055, 0.18, 0, 0.0, 30.0, 0.18);
+                self.ym.play_sfx(PATCH_SOFT_WOOD, 240.0, 96.0, 22.0, 0.06, 0.24, 0, 0.20, 38.0, 0.28);
+                self.ym.play_sfx(PATCH_FM_THUMP, 118.0, 54.0, 26.0, 0.045, 0.14, 0, 0.0, 34.0, 0.18);
             }
             Sfx::Hurt => {
                 // Heavy dull bruise hit
@@ -265,7 +293,9 @@ impl ChiptuneEngine {
         }
 
         let frames = (self.sample_rate as usize) / 60;
-        self.ym.render_stereo(frames.max(64), self.stereo_warm)
+        let mut out = self.ym.render_stereo(frames.max(64), self.stereo_warm);
+        self.wavs.mix_into(&mut out);
+        out
     }
 
     fn tick_music(&mut self, boss_mode: bool, floor: u32) {

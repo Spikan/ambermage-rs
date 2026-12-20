@@ -261,6 +261,37 @@ fn main() {
     if let Ok(saved) = std::fs::read_to_string(SAVE_FILE) {
         game.load_meta(&saved);
     }
+    // Load any optional CC0/custom PCM `.wav` overrides from `sfx/`!
+    let sfx_files: &[(&str, cube_engine::Sfx)] = &[
+        ("sfx/jump.wav", cube_engine::Sfx::Jump),
+        ("sfx/land.wav", cube_engine::Sfx::Land),
+        ("sfx/skate.wav", cube_engine::Sfx::Skate),
+        ("sfx/dash.wav", cube_engine::Sfx::Dash),
+        ("sfx/deflect.wav", cube_engine::Sfx::Deflect),
+        ("sfx/spikes.wav", cube_engine::Sfx::SpikesOut),
+        ("sfx/kill.wav", cube_engine::Sfx::Kill),
+        ("sfx/shatter.wav", cube_engine::Sfx::Shatter),
+        ("sfx/hurt.wav", cube_engine::Sfx::Hurt),
+        ("sfx/pickup.wav", cube_engine::Sfx::Pickup),
+        ("sfx/bounce.wav", cube_engine::Sfx::Bounce),
+        ("sfx/item_get.wav", cube_engine::Sfx::ItemGet),
+        ("sfx/boss_win.wav", cube_engine::Sfx::BossWin),
+        ("sfx/death.wav", cube_engine::Sfx::Death),
+        ("sfx/ui_move.wav", cube_engine::Sfx::UiMove),
+        ("sfx/ui_confirm.wav", cube_engine::Sfx::UiConfirm),
+        ("sfx/ui_cancel.wav", cube_engine::Sfx::UiCancel),
+    ];
+    let mut loaded_wavs = 0usize;
+    for &(path, kind) in sfx_files {
+        if let Ok(bytes) = std::fs::read(path) {
+            if game.audio.load_sfx_wav(kind, &bytes) {
+                loaded_wavs += 1;
+            }
+        }
+    }
+    if loaded_wavs > 0 {
+        println!("Audio: loaded {loaded_wavs} custom WAV SFX from sfx/");
+    }
     let mut pads = GamepadManager::new();
 
     let mut win = Window::new(

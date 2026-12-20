@@ -480,13 +480,13 @@
     let wasmRestart = null;
 
     async function start() {
-      let res = await fetch('./cube_web.wasm');
+      let res = await fetch('./cube_web.wasm?v=20261220b');
       let instance;
       if (WebAssembly.instantiateStreaming) {
         try {
           ({ instance } = await WebAssembly.instantiateStreaming(res, {}));
         } catch {
-          res = await fetch('./cube_web.wasm');
+          res = await fetch('./cube_web.wasm?v=20261220b');
           ({ instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {}));
         }
       } else {

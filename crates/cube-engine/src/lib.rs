@@ -2,6 +2,7 @@ pub mod apu;
 pub mod art;
 pub mod audio;
 pub mod font;
+pub mod wav;
 pub mod ym2612;
 pub mod game;
 pub mod gfx;
@@ -467,5 +468,34 @@ mod tests {
         assert!(max_abs > 1000, "Audio output must be clearly audible (got {max_abs})");
         assert!(max_abs < 32_767, "Audio output must not hard-clip (got {max_abs})");
         assert!(max_delta < 14_000, "Audio must not have hard sample pops (got {max_delta})");
+    }
+
+    #[test]
+    fn custom_pcm_wav_sfx_loads_and_mixes_cleanly() {
+        let mut wav = Vec::new();
+        let data_len = 800u32 * 2;
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&48_000u32.to_le_bytes());
+        wav.extend_from_slice(&(48_000u32 * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        for i in 0..800u32 {
+            let s = ((i as f32 * 0.1).sin() * 16000.0) as i16;
+            wav.extend_from_slice(&s.to_le_bytes());
+        }
+
+        let mut eng = ChiptuneEngine::new(48_000);
+        eng.music_enabled = false;
+        assert!(eng.load_sfx_wav(Sfx::Shatter, &wav));
+        eng.trigger(Sfx::Shatter);
+        let out = eng.step_frame_stereo(false, false);
+        assert!(out.iter().any(|&v| v.abs() > 1000), "Custom WAV SFX must mix audibly!");
     }
 }

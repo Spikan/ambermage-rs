@@ -493,7 +493,7 @@ impl Ym2612 {
             self.hall_r[self.hall_pos] = r + self.hall_lp_l * 0.34;
             self.hall_pos = (self.hall_pos + 1) % hlen;
 
-            let wet = if warm_model1 { 0.26 } else { 0.12 };
+            let wet = if warm_model1 { 0.08 } else { 0.0 };
             let ml = l + self.hall_lp_l * wet;
             let mr = r + self.hall_lp_r * wet;
 
