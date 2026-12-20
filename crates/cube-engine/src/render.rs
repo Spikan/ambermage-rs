@@ -357,7 +357,7 @@ impl CubeGame {
                 && (self.world.py - shy).abs() < 46.0
                 && self.world.dialogue.is_none()
             {
-                draw_text_centered(fb, shx as i32 + ox, shy as i32 - 48 + oy, "Up: Rest & Save", 0x9DEFFF, 1);
+                draw_text_centered(fb, shx as i32 + ox, shy as i32 - 48 + oy, "[Up] Rest", 0x9DEFFF, 1);
             }
         }
         for lv in &room.levers {
@@ -368,7 +368,7 @@ impl CubeGame {
                 && (self.world.py - lv.y).abs() < 40.0
                 && self.world.dialogue.is_none()
             {
-                draw_text_centered(fb, lv.x as i32 + ox, lv.y as i32 - 36 + oy, "Strike Lever", 0xFFE27A, 1);
+                draw_text_centered(fb, lv.x as i32 + ox, lv.y as i32 - 36 + oy, "Hit Lever", 0xFFE27A, 1);
             }
         }
         for tab in &room.tablets {
@@ -383,7 +383,7 @@ impl CubeGame {
                 && (self.world.py - ay).abs() < 42.0
                 && self.world.dialogue.is_none()
             {
-                draw_text_centered(fb, ax as i32 + ox, ay as i32 - 34 + oy, "Up: Talk to Ashton", 0xFF9EA8, 1);
+                draw_text_centered(fb, ax as i32 + ox, ay as i32 - 36 + oy, "[Up] Ashton", 0xFF9EA8, 1);
             }
         }
         if let Some((mx, my)) = room.merchant {
@@ -392,22 +392,22 @@ impl CubeGame {
                 && (self.world.py - my).abs() < 42.0
                 && self.world.dialogue.is_none()
             {
-                draw_text_centered(fb, mx as i32 + ox, my as i32 - 42 + oy, "Up: Talk", 0xFFE27A, 1);
+                draw_text_centered(fb, mx as i32 + ox, my as i32 - 42 + oy, "[Up] Shop", 0xFFE27A, 1);
             }
         }
 
         if room.id == 0 && self.world.dialogue.is_none() {
             if (self.world.seen_flags & (1 << 12)) == 0 {
-                draw_text_centered(fb, 118 + ox, 196 + oy, "Move · Double-Tap L/R to Ice-Skate", 0x9DEFFF, 1);
+                draw_text_centered(fb, 118 + ox, 198 + oy, "Double-tap L/R to skate", 0x9DEFFF, 1);
             } else if (self.world.seen_flags & (1 << 13)) == 0 {
-                draw_text_centered(fb, 196 + ox, 164 + oy, "Z / Space: Jump", 0x9DEFFF, 1);
+                draw_text_centered(fb, 196 + ox, 166 + oy, "[Z / Space] Jump", 0x9DEFFF, 1);
             }
         } else if room.id == 1
             && (self.world.seen_flags & (1 << 14)) == 0
             && self.world.px > 210.0
             && self.world.dialogue.is_none()
         {
-            draw_text_centered(fb, 304 + ox, 196 + oy, "Tap X/Click: Tackle · Hold: Aim", 0xFFE27A, 1);
+            draw_text_centered(fb, 304 + ox, 198 + oy, "Tap [X] Tackle   Hold [X] Aim", 0xFFE27A, 1);
         }
 
         for b in &room.bumpers {
@@ -613,6 +613,15 @@ impl CubeGame {
             self.fb = t_fb;
             return;
         }
+        if self.world.mode == Mode::DashTutorial {
+            let mut tut_fb = vec![0u32; SCREEN_W * SCREEN_H];
+            self.render_dash_tutorial(&mut tut_fb);
+            if self.world.fade_alpha > 0 {
+                fill_rect_alpha(&mut tut_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fade_alpha as u32);
+            }
+            self.fb = tut_fb;
+            return;
+        }
         if self.world.mode == Mode::Paused {
             let mut copy = self.fb.clone();
             self.render_pause_map(&mut copy);
@@ -732,11 +741,11 @@ impl CubeGame {
             draw_gothic_header(fb, 240, 14, r.name, floor_biome(r.biome).mote_color, 1, 2);
         }
         if let Some((ref t1, ref t2, col, _)) = self.world.banner {
-            fill_rect_alpha(fb, 92, 50, 296, 32, 0x090512, 220);
-            draw_filigree_divider(fb, 240, 50, 138, col);
-            draw_filigree_divider(fb, 240, 82, 138, col);
-            draw_gothic_header(fb, 240, 56, t1, col, 1, 2);
-            draw_text_centered(fb, 240, 69, t2, 0xECFCFF, 1);
+            fill_rect_alpha(fb, 96, 50, 288, 30, 0x090612, 224);
+            stroke_rect(fb, 96, 50, 288, 30, 0x3D3554);
+            fill_rect(fb, 96, 50, 288, 1, col);
+            draw_text_centered(fb, 240, 56, t1, col, 1);
+            draw_text_centered(fb, 240, 68, t2, 0xECFCFF, 1);
         }
         if let Some((biome_id, frames_left)) = self.world.biome_card {
             let elapsed = 165u16.saturating_sub(frames_left);
@@ -749,12 +758,11 @@ impl CubeGame {
             };
             let b = floor_biome(biome_id);
             let cy = 88;
-            fill_rect_alpha(fb, 0, cy - 26, SCREEN_W as i32, 54, 0x06040C, (alpha * 5) / 10);
+            fill_rect_alpha(fb, 0, cy - 22, SCREEN_W as i32, 46, 0x06040C, (alpha * 5) / 10);
             if alpha > 75 {
-                draw_filigree_divider(fb, 240, cy - 20, 150, b.mote_color);
-                draw_gothic_header(fb, 240, cy - 10, b.name, 0xF4F8FF, 2, 4);
+                fill_rect_alpha(fb, 130, cy - 16, 220, 1, b.mote_color, alpha / 2);
+                draw_gothic_header(fb, 240, cy - 10, b.name, 0xF4F8FF, 2, 3);
                 draw_text_centered(fb, 240, cy + 10, b.sub, b.mote_color, 1);
-                draw_filigree_divider(fb, 240, cy + 24, 150, b.mote_color);
             }
         }
 
@@ -799,21 +807,17 @@ impl CubeGame {
         match self.world.mode {
             Mode::Dead => {
                 fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x08030B, 185);
-                draw_filigree_divider(fb, 240, 92, 130, 0x7CF3FF);
-                draw_gothic_header(fb, 240, 104, "MELTED?", 0x9DEFFF, 2, 4);
-                draw_text_centered(fb, 240, 130, "Um... classic Ashton prank, uh, yeah?", 0xFFE26A, 1);
-                draw_text_centered(fb, 240, 150, "Enter / Z: Reform at Cryo Sanctuary", 0x7CF3FF, 1);
-                draw_filigree_divider(fb, 240, 168, 130, 0x7CF3FF);
+                draw_gothic_header(fb, 240, 102, "MELTED", 0x9DEFFF, 2, 4);
+                draw_text_centered(fb, 240, 128, "Classic Ashton prank.", 0xFFE26A, 1);
+                draw_text_centered(fb, 240, 150, "Enter / Z  Wake at Sanctuary", 0x9C94B8, 1);
             }
             Mode::Won => {
                 fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x08040E, 200);
-                draw_filigree_divider(fb, 240, 70, 155, 0x7CF3FF);
                 draw_gothic_header(fb, 240, 82, "ACT I COMPLETE", 0x9DEFFF, 2, 4);
                 let secs = self.world.run_ticks / 60;
-                draw_text_centered(fb, 240, 112, &format!("The Ashen Belfry · {}% · Time {}:{:02}", live_pct, secs / 60, secs % 60), 0xFFF2A6, 1);
-                draw_text_centered(fb, 240, 132, "Um... The Cube beat Ashton's prank kiln, uh, yeah?", 0x7CF3FF, 1);
-                draw_text_centered(fb, 240, 162, "Enter/Z: Keep Exploring  |  Up: New Journey", 0xECFCFF, 1);
-                draw_filigree_divider(fb, 240, 184, 155, 0x7CF3FF);
+                draw_text_centered(fb, 240, 114, &format!("{}% explored   {}:{:02}", live_pct, secs / 60, secs % 60), 0xFFF2A6, 1);
+                draw_text_centered(fb, 240, 134, "The Cube survived Ashton's kiln.", 0x7CF3FF, 1);
+                draw_text_centered(fb, 240, 162, "Enter/Z  Keep Exploring    Up  New Game", 0xC8C0DE, 1);
             }
             _ => {}
         }
@@ -934,11 +938,142 @@ impl CubeGame {
             }
         }
 
-        draw_text_centered(fb, 240, 200, "Amber ?: Unexplored Exit   Red Bar: Locked Gate   A: Ashton", pulse_amber, 1);
-        draw_text_centered(fb, 240, 214, "S: Sanctuary   M: Merchant   B: Boss   R: Relic   ^: Spire", 0xB8C6DB, 1);
+        draw_text_centered(fb, 240, 206, "Amber ?: Unvisited exit   Red: Locked gate", pulse_amber, 1);
+        draw_text_centered(fb, 240, 220, "S Font  M Shop  A Ashton  B Boss  R Relic", 0x9CA6BF, 1);
         let cur = &self.world.rooms[self.world.cur_room];
-        draw_text_centered(fb, 240, 228, &format!("Here: {} ({})", cur.name, floor_biome(cur.biome).name), 0x7CF3FF, 1);
-        draw_text_centered(fb, 240, 242, "X/Enter: Menu   Tab/Select: Close", 0x9C94B8, 1);
+        draw_text_centered(fb, 240, 236, cur.name, 0xE6FCFF, 1);
+    }
+
+    /// Short 9-second live-rendered 3-beat animated dash tutorial shown on New Game!
+    fn render_dash_tutorial(&self, fb: &mut [u32]) {
+        let t = self.world.tutorial_tick as i32;
+        let phase = (t / 180).clamp(0, 2);
+        let f = t % 180; // frame within current 3-second beat
+
+        // Twilight Belfry backdrop
+        let b = floor_biome(2);
+        draw_biome_backdrop(fb, b, RoomKind::Start, self.world.tick, 0.0, 0.0, 0, 0);
+        // Clean solid stone demo floor (y = 200..270)
+        fill_rect(fb, 0, 200, SCREEN_W as i32, 70, 0x15121F);
+        fill_rect(fb, 0, 200, SCREEN_W as i32, 3, b.stone_hi);
+        fill_rect(fb, 0, 200, SCREEN_W as i32, 1, 0xA8C0E0);
+
+        // Clean top header + step label (no heavy filigree clutter)
+        let (title, hint, key_lbl, key_active) = match phase {
+            0 => (
+                "ICE TACKLE",
+                "Quick tap X or Left-Click to dash through enemies.",
+                "TAP X",
+                (38..54).contains(&f),
+            ),
+            1 => (
+                "AIMED LAUNCH",
+                "Hold X or Left-Click to slow time, aim, and release.",
+                "HOLD X",
+                (26..92).contains(&f),
+            ),
+            _ => (
+                "ICE-SKATE",
+                "Double-tap Left or Right to glide and jump farther.",
+                "L/R x2",
+                (18..28).contains(&f) || (34..48).contains(&f),
+            ),
+        };
+
+        fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, 54, 0x090711, 200);
+        draw_text_centered(fb, 240, 12, title, 0xE6FCFF, 2);
+        draw_text_centered(fb, 240, 34, hint, 0x9CB4CC, 1);
+
+        // Animated miniature keycap chip (top-left of stage)
+        let kx = 36;
+        let ky = 68;
+        let kw = 58;
+        fill_rect(fb, kx, ky + if key_active { 1 } else { 0 }, kw, 18, if key_active { 0x3A6E8C } else { 0x1D1A2B });
+        stroke_rect(fb, kx, ky + if key_active { 1 } else { 0 }, kw, 18, if key_active { 0x9DEFFF } else { 0x4E4769 });
+        draw_text_centered(fb, kx + kw / 2, ky + 5 + if key_active { 1 } else { 0 }, key_lbl, if key_active { 0xFFFFFF } else { 0x9C94B8 }, 1);
+
+        match phase {
+            0 => {
+                // Beat 1: Quick-Tap Ice Tackle smashing an Ash Husk!
+                let (cx, sliding, husk_alive) = if f < 40 {
+                    (130, false, true)
+                } else if f < 78 {
+                    let p = (f - 40) as f32 / 38.0;
+                    (130 + (p * 170.0) as i32, true, p < 0.72)
+                } else {
+                    (300, false, false)
+                };
+                if husk_alive {
+                    draw_ash_husk(fb, 260, 200, false, false, self.world.tick);
+                } else if (68..96).contains(&f) {
+                    let r = (f - 68) / 2 + 4;
+                    draw_ring(fb, 260, 192, r, 2, 0x9DEFFF, 220 - ((f - 68) as u32 * 7));
+                    draw_text_centered(fb, 260, 174 - (f - 68) / 3, "1", 0x9DEFFF, 1);
+                }
+                draw_the_cube(fb, cx, 200, true, true, false, sliding, false, false, SpikeFace::Right, false, if sliding { -0.22 } else { 0.0 }, if sliding { 8 } else { 0 }, self.world.tick);
+            }
+            1 => {
+                // Beat 2: Hold to Bullet-Time Aim -> launch off ground -> ring Tarnished Bell!
+                fill_rect(fb, 316, 138, 128, 7, 0x161224);
+                fill_rect(fb, 318, 139, 124, 3, b.plat_top);
+                let bell_flash = if (112..132).contains(&f) { 10 } else { 0 };
+                draw_tarnished_bell(fb, 268, 108, 12, bell_flash, self.world.tick);
+
+                if (26..92).contains(&f) {
+                    fill_rect_alpha(fb, 0, 54, SCREEN_W as i32, 146, 0x06081A, 125);
+                    draw_tarnished_bell(fb, 268, 108, 12, 0, self.world.tick);
+                    // Sweeping dotted aim arc up toward the bell
+                    for i in 1..=9i32 {
+                        let u = i as f32 / 9.0;
+                        let px = 128.0 + u * 136.0;
+                        let py = 186.0 - u * 78.0 - (1.0 - (2.0 * u - 1.0).powi(2)) * 12.0;
+                        fill_circle_alpha(fb, px as i32, py as i32, 2, 0x9DEFFF, 225);
+                    }
+                    draw_ring(fb, 268, 108, 16, 1, 0xFFD23F, 220);
+                    draw_the_cube(fb, 128, 200, true, true, false, true, true, false, SpikeFace::Right, false, -0.25, 8, self.world.tick);
+                } else if f < 26 {
+                    draw_the_cube(fb, 128, 200, true, true, false, false, false, false, SpikeFace::Right, false, 0.0, 0, self.world.tick);
+                } else if f < 118 {
+                    let u = ((f - 92) as f32 / 26.0).clamp(0.0, 1.0);
+                    let cx = 128 + (u * 138.0) as i32;
+                    let cy = 200 - (u * 90.0) as i32;
+                    draw_the_cube(fb, cx, cy, true, false, false, true, true, false, SpikeFace::Right, false, -0.2, 6, self.world.tick);
+                } else {
+                    let u = ((f - 118) as f32 / 34.0).clamp(0.0, 1.0);
+                    let cx = 266 + (u * 102.0) as i32;
+                    let cy = 110 + (u * 28.0) as i32;
+                    draw_the_cube(fb, cx, cy, true, u >= 0.99, false, u < 0.7, true, false, SpikeFace::Right, false, 0.0, 0, self.world.tick);
+                }
+            }
+            _ => {
+                // Beat 3: Double-Tap Ice-Skate across a gap preserving momentum!
+                fill_rect(fb, 200, 200, 96, 10, 0x0A0812);
+                for sx in (206..290).step_by(8) {
+                    fill_triangle(fb, sx, 209, sx + 6, 209, sx + 3, 200, 0x8F9BB3);
+                }
+                let (cx, cy, skating, on_g) = if f < 36 {
+                    (92, 200, false, true)
+                } else if f < 74 {
+                    let p = (f - 36) as f32 / 38.0;
+                    (92 + (p * 102.0) as i32, 200, true, true)
+                } else if f < 130 {
+                    let p = (f - 74) as f32 / 56.0;
+                    let arc = (p * std::f32::consts::PI).sin() * 48.0;
+                    (194 + (p * 156.0) as i32, 200 - arc as i32, true, false)
+                } else {
+                    (350 + ((f - 130).min(30)), 200, f < 156, true)
+                };
+                draw_the_cube(fb, cx, cy, true, on_g, skating, false, false, false, SpikeFace::Right, false, if !on_g { 0.14 } else { 0.0 }, 0, self.world.tick);
+            }
+        }
+
+        // Bottom 3-dot progress bar + understated start prompt
+        for i in 0..3 {
+            let active = i == phase;
+            fill_rect(fb, 214 + i * 20, 232, 12, 3, if active { 0x7CF3FF } else { 0x35314A });
+        }
+        draw_text_centered(fb, 240, 246, "Z / Enter / Click to begin", 0x9C94B8, 1);
+        apply_vignette_lut(fb, &self.vignette_lut, 0x05030B);
     }
 
     fn render_title_screen(&self, fb: &mut [u32]) {
@@ -1017,23 +1152,21 @@ impl CubeGame {
 
         if self.world.show_controls {
             fill_rect_alpha(fb, 34, 58, 412, 156, 0x07040E, 244);
-            draw_filigree_divider(fb, 240, 58, 190, 0x7CF3FF);
-            draw_filigree_divider(fb, 240, 214, 190, 0x7CF3FF);
-            draw_gothic_header(fb, 240, 72, "CONTROLS", 0x9DEFFF, 2, 4);
-            draw_text_shadow(fb, 58, 102, "Move / Double-Tap Skate : Arrows / WASD / Stick", 0xECFCFF, 1);
-            draw_text_shadow(fb, 58, 118, "Jump / Long-Jump        : Z / Space / Cross", 0xECFCFF, 1);
-            draw_text_shadow(fb, 58, 134, "Ice Tackle (1 dmg)      : Tap X / Click", 0x9DEFFF, 1);
-            draw_text_shadow(fb, 58, 150, "360 Aim Launch (2 dmg)  : Hold X / Click -> Release", 0x7CF3FF, 1);
-            draw_text_shadow(fb, 58, 166, "Frost Spikes (1 side)   : Hold C / R-Click / L1", 0xFFD23F, 1);
-            draw_text_shadow(fb, 58, 182, "Interact: Up   |   Tab: Map   |   Enter: Pause", 0x57E37A, 1);
+            stroke_rect(fb, 34, 58, 412, 156, 0x4E5A78);
+            draw_gothic_header(fb, 240, 72, "CONTROLS", 0x9DEFFF, 2, 3);
+            draw_text_shadow(fb, 58, 102, "Move / Double-Tap Skate  Arrows / WASD / Stick", 0xECFCFF, 1);
+            draw_text_shadow(fb, 58, 118, "Jump / Long-Jump         Z / Space / Cross", 0xECFCFF, 1);
+            draw_text_shadow(fb, 58, 134, "Ice Tackle (1 dmg)       Tap X / Click", 0x9DEFFF, 1);
+            draw_text_shadow(fb, 58, 150, "Aimed Launch (2 dmg)     Hold X / Click, release", 0x7CF3FF, 1);
+            draw_text_shadow(fb, 58, 166, "Frost Spikes (1 side)    Hold C / R-Click / L1", 0xFFD23F, 1);
+            draw_text_shadow(fb, 58, 182, "Interact: Up    Map: Tab    Pause: Enter", 0x9C94B8, 1);
         }
 
         if self.world.mode == Mode::ConfirmOverwrite {
             fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030B, 175);
             fill_rect_alpha(fb, 128, 92, 224, 84, 0x0B0814, 240);
-            draw_filigree_divider(fb, 240, 92, 104, 0xFF7B7B);
-            draw_filigree_divider(fb, 240, 176, 104, 0xFF7B7B);
-            draw_text_centered(fb, 240, 106, "Overwrite Sanctuary Save?", 0xFFD23F, 1);
+            stroke_rect(fb, 128, 92, 224, 84, 0x5E4A59);
+            draw_text_centered(fb, 240, 106, "Overwrite Sanctuary Save?", 0xFFD257, 1);
             for (i, lbl) in ["Yes, Begin Anew", "No, Keep Save"].iter().enumerate() {
                 let sel = i as u8 == self.world.overwrite_cursor;
                 draw_text_centered(fb, 240, 128 + i as i32 * 18, lbl, if sel { 0xFFFFFF } else { 0x9C94B8 }, 1);
@@ -1044,9 +1177,8 @@ impl CubeGame {
 
     fn render_pause_menu(&self, fb: &mut [u32]) {
         fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06040D, 208);
-        draw_filigree_divider(fb, 240, 44, 104, 0x7CF3FF);
-        draw_filigree_divider(fb, 240, 222, 104, 0x7CF3FF);
-        draw_gothic_header(fb, 240, 56, "PAUSED", 0x9DEFFF, 2, 4);
+        stroke_rect(fb, 134, 44, 212, 180, 0x3D4663);
+        draw_gothic_header(fb, 240, 56, "PAUSED", 0x9DEFFF, 2, 3);
         let room = &self.world.rooms[self.world.cur_room];
         draw_text_centered(fb, 240, 78, room.name, 0x7CF3FF, 1);
         let music_lbl = if self.audio.music_enabled { "Music: On" } else { "Music: Off" };
@@ -1059,28 +1191,27 @@ impl CubeGame {
             }
             draw_text_centered(fb, 240, y, lbl, if sel { 0xFFFFFF } else { 0xB8C6DB }, 1);
         }
-        draw_text_centered(fb, 240, 206, "X: Back   Tab/Select: Map   Z: OK", 0x9C94B8, 1);
+        draw_text_centered(fb, 240, 206, "X Back   Tab Map   Z Confirm", 0x9C94B8, 1);
     }
 
     fn render_stats_view(&self, fb: &mut [u32]) {
         fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06040D, 232);
-        draw_filigree_divider(fb, 240, 22, 195, 0x7CF3FF);
-        draw_filigree_divider(fb, 240, 248, 195, 0x7CF3FF);
-        draw_gothic_header(fb, 240, 32, "THE CUBE — STATUS", 0x9DEFFF, 1, 3);
+        stroke_rect(fb, 34, 22, 412, 226, 0x3D4663);
+        draw_gothic_header(fb, 240, 32, "STATUS", 0x9DEFFF, 1, 3);
         let secs = self.world.run_ticks / 60;
         draw_text_centered(
             fb,
             240,
             54,
             &format!(
-                "HP {}/{} · Armor {} · Gold {} · Shortcuts {}/2 · {}:{:02}",
+                "HP {}/{}   Armor {}   Gold {}   Gates {}/2   {}:{:02}",
                 self.world.hp, self.world.stats.max_hp, self.world.soul_hp, self.world.gold, self.world.gates_open.count_ones(), secs / 60, secs % 60
             ),
             0xFFE26A,
             1,
         );
         if self.world.items.is_empty() {
-            draw_text_centered(fb, 240, 124, "No relics yet — explore chapels, nooks & vaults.", 0x8F88A8, 1);
+            draw_text_centered(fb, 240, 124, "No relics yet.", 0x8F88A8, 1);
         } else {
             for (i, &it) in self.world.items.iter().take(7).enumerate() {
                 let y = 84 + i as i32 * 20;
@@ -1089,6 +1220,6 @@ impl CubeGame {
                 draw_text_shadow(fb, 206, y, it.desc(), 0xC8D4E8, 1);
             }
         }
-        draw_text_centered(fb, 240, 232, "X/Enter: Back   Tab/Select: Map", 0x9C94B8, 1);
+        draw_text_centered(fb, 240, 232, "X/Enter Back   Tab Map", 0x9C94B8, 1);
     }
 }

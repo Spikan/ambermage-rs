@@ -318,4 +318,40 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn new_game_enters_dash_tutorial_loops_and_skips_to_playing() {
+        let mut g = CubeGame::new(48_000, 0);
+        // On Title screen, trigger New Game (slot 0, no existing save)
+        g.world.mode = Mode::Title;
+        g.world.fade_alpha = 0;
+        g.world.fade_dir = 0;
+        g.world.title_cursor = 0;
+        let _ = g.step_frame(InputState { buttons: btn::JUMP }, false, false);
+        assert!(g.world.pending_start_new);
+
+        // Advance through title fade-out into Mode::DashTutorial
+        for _ in 0..30 {
+            let _ = g.step_frame(InputState::default(), false, false);
+            if g.world.mode == Mode::DashTutorial {
+                break;
+            }
+        }
+        assert_eq!(g.world.mode, Mode::DashTutorial, "New Game must open the dash tutorial!");
+        let start_tick = g.world.tutorial_tick;
+
+        // Advance past frame 18 and confirm tick loops cleanly at 540
+        for _ in 0..545 {
+            let _ = g.step_frame(InputState::default(), false, false);
+        }
+        assert_eq!(g.world.mode, Mode::DashTutorial);
+        assert!(g.world.tutorial_tick < 20 && g.world.tutorial_tick >= start_tick);
+
+        // Ensure tick > 18 and skip via JUMP -> enters Mode::Playing with biome card
+        for _ in 0..25 {
+            let _ = g.step_frame(InputState::default(), false, false);
+        }
+        let _ = g.step_frame(InputState { buttons: btn::JUMP }, false, false);
+        assert_eq!(g.world.mode, Mode::Playing, "Pressing Jump after frame 18 must start Act I!");
+    }
 }

@@ -292,6 +292,7 @@ impl CubeGame {
             show_controls: false,
             pause_cursor: 0,
             overwrite_cursor: 0,
+            tutorial_tick: 0,
             room_grace: 0,
         }
     }
@@ -528,7 +529,11 @@ impl CubeGame {
                     self.world.pending_start_new = false;
                     self.meta = MetaSave::default();
                     self.meta_dirty = true;
-                    self.restart(0, true);
+                    self.restart(0, false);
+                    self.world.mode = Mode::DashTutorial;
+                    self.world.tutorial_tick = 0;
+                    self.world.fade_alpha = 256;
+                    self.world.fade_dir = -1;
                     self.sync_save();
                 } else if self.world.pending_continue {
                     self.world.pending_continue = false;
@@ -677,6 +682,21 @@ impl CubeGame {
                             self.audio.trigger(Sfx::UiCancel);
                         }
                     }
+                }
+                return self.audio.step_frame_stereo_floor(true, false, 1);
+            }
+            Mode::DashTutorial => {
+                self.world.tick = self.world.tick.wrapping_add(1);
+                self.world.tutorial_tick = self.world.tutorial_tick.saturating_add(1);
+                if (jump_edge || slide_edge || pause_edge) && self.world.tutorial_tick > 18 {
+                    self.world.mode = Mode::Playing;
+                    self.world.biomes_discovered = 1;
+                    self.world.biome_card = Some((1, 165));
+                    self.world.fade_alpha = 220;
+                    self.world.fade_dir = -1;
+                    self.audio.trigger(Sfx::UiConfirm);
+                } else if self.world.tutorial_tick >= 540 {
+                    self.world.tutorial_tick = 0; // loop smoothly until player skips/begins
                 }
                 return self.audio.step_frame_stereo_floor(true, false, 1);
             }
@@ -863,9 +883,9 @@ impl CubeGame {
                 self.start_dialogue(
                     Speaker::Cube,
                     vec![
-                        "Um... hostile furnace knight inbound? Definitely an Ashton prank, uh, yeah?".into(),
-                        "The Cube sees the Ash-Cam rolling right behind the pillars, uh, yeah?".into(),
-                        "Okay, huge budget, Ashton! The Cube is sliding anyway!".into(),
+                        "Hostile furnace knight inbound. Definitely an Ashton prank.".into(),
+                        "The Cube can see the Ash-Cam rolling behind those pillars.".into(),
+                        "Big budget, Ashton. Sliding anyway.".into(),
                     ],
                 );
             }
@@ -1400,16 +1420,16 @@ impl CubeGame {
             if (self.world.px - ax).abs() < 30.0 && (self.world.py - ay).abs() < 34.0 {
                 if cur == 4 {
                     self.start_scripted_dialogue(vec![
-                        (Speaker::Cube, "Um... oh my gosh, is that Ashton? Wait, are you a boy or a girl?"),
-                        (Speaker::Ashton, "Don't talk to me, Cube. Leave me alone."),
-                        (Speaker::Cube, "Haha, classic Ashton! Turning on the Three Kilns to melt The Cube is genius, uh, yeah?"),
-                        (Speaker::Ashton, "I didn't touch the Kilns. You are genuinely exhausting."),
+                        (Speaker::Cube, "No way. Ashton? The Cube is a huge fan."),
+                        (Speaker::Ashton, "Don't talk to me, Cube."),
+                        (Speaker::Cube, "Turning on the Kilns to melt The Cube is a solid prank, uh, yeah?"),
+                        (Speaker::Ashton, "I didn't touch the Kilns. Leave me alone."),
                     ]);
                 } else {
                     self.start_scripted_dialogue(vec![
-                        (Speaker::Cube, "Whoa, Ashton again? Did you set up the iron gate prank right here too?"),
-                        (Speaker::Ashton, "That's a load-bearing shortcut. Hit the lever and walk away."),
-                        (Speaker::Cube, "Such a celebrity. So mysterious. The Cube is a huge fan, uh, yeah?"),
+                        (Speaker::Cube, "Ashton again. Are you running the iron gate bit right here too?"),
+                        (Speaker::Ashton, "It's a shortcut. Hit the lever and go away."),
+                        (Speaker::Cube, "So aloof. So mysterious. Classic Ashton."),
                     ]);
                 }
                 self.audio.trigger(Sfx::UiConfirm);
@@ -1421,9 +1441,9 @@ impl CubeGame {
                 self.start_dialogue(
                     Speaker::Cube,
                     vec![
-                        "Um... hello purple cloak person? Are you a boy or a girl?".into(),
-                        "The Cube can't really tell sometimes, uh, yeah? Did Ashton send you?".into(),
-                        "Do you take shiny gold circles? The Cube found some in boxes?".into(),
+                        "Hey, purple cloak. Boy or a girl? The Cube can't tell.".into(),
+                        "Did Ashton pay you to set up shop down here?".into(),
+                        "You take gold coins, right?".into(),
                     ],
                 );
                 self.audio.trigger(Sfx::UiConfirm);

@@ -9,6 +9,7 @@ use crate::world::WorldRoom;
 pub enum Mode {
     Title,
     ConfirmOverwrite,
+    DashTutorial,
     Playing,
     PauseMenu,
     StatsView,
@@ -264,5 +265,6 @@ pub struct WorldState {
     pub show_controls: bool,
     pub pause_cursor: u8,
     pub overwrite_cursor: u8,
+    pub tutorial_tick: u16,
     pub room_grace: u8,
 }

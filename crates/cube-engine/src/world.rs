@@ -298,11 +298,11 @@ pub fn build_world() -> Vec<WorldRoom> {
             x: 152.0,
             y: 240.0,
             flag_bit: 0,
-            inscription: "Beneath this Belfry burn the Three Kilns. Pilgrims, turn back from the ash.",
+            inscription: "Beneath this belfry burn the Three Kilns. Pilgrims, turn back from the ash.",
             cube_lines: vec![
-                "Um... hot ash blowing everywhere? Definitely another prank by Ashton, uh, yeah?",
-                "Ashton is like the coolest celebrity ever, so this must be a huge deal?",
-                "The Cube is skating downstairs to find Ashton and turn the heater off, uh, yeah?",
+                "Hot ash blowing up here and melting all the good snow. Definitely Ashton.",
+                "The Cube doesn't even want to be a puddle today.",
+                "Time to skate downstairs and shut the heater off, uh, yeah?",
             ],
         });
         r.urns = vec![
@@ -346,11 +346,11 @@ pub fn build_world() -> Vec<WorldRoom> {
             x: 112.0,
             y: 512.0,
             flag_bit: 1,
-            inscription: "Only those clad in Rime-Thorns may scale the High Spire Flue.",
+            inscription: "Only those clad in rime-thorns may scale the High Spire Flue.",
             cube_lines: vec![
-                "Um... super smooth walls going straight up? Classic Ashton prank, uh, yeah?",
-                "Probably greased them up with warm butter so The Cube slides right off?",
-                "Good thing The Cube can just grab some pointy frost spikes first?",
+                "Super smooth walls going straight up. Classic Ashton move.",
+                "He probably greased them so The Cube slides right back down.",
+                "The Cube is gonna need some frost spikes first.",
             ],
         });
         r.torches = vec![(84, 430), (396, 430), (192, 280), (288, 280), (192, 120), (288, 120)];
@@ -370,8 +370,8 @@ pub fn build_world() -> Vec<WorldRoom> {
             flag_bit: 2,
             inscription: "Drink of the Cryo Font, that thy frost endure the ash.",
             cube_lines: vec![
-                "Ooh, freezing stone basin? Feels awesome on The Cube's corners, uh, yeah?",
-                "And a floor grate locked from below? Bet Ashton hid the lever down there?",
+                "Freezing stone basin. Great for The Cube's corners.",
+                "Floor grate's locked from underneath, though. Ashton definitely hid the lever.",
             ],
         });
         r.torches = vec![(82, 144), (240, 134), (398, 144)];
@@ -524,8 +524,8 @@ pub fn build_world() -> Vec<WorldRoom> {
             flag_bit: 3,
             inscription: "Saint Vera sealed her heart in rime so the bells might rest.",
             cube_lines: vec![
-                "Um... there is a glowing cold heart crystal on that ledge up there?",
-                "Ashton probably forgot to lock it up when setting up the prank, uh, yeah?",
+                "There's a glowing cold heart up on that ledge.",
+                "Ashton must've left it out by accident during setup.",
             ],
         });
         r.urns = vec![
@@ -580,8 +580,8 @@ pub fn build_world() -> Vec<WorldRoom> {
             flag_bit: 4,
             inscription: "The Iron Acolytes yield to no frontal blow. Strike from shadow or sky.",
             cube_lines: vec![
-                "Um... big shields blocking The Cube from the front? Very Ashton energy?",
-                "The Cube can hop over and slide right behind them though, uh, yeah?",
+                "Enemy shield guy inbound. Blocking from the front is pretty cheap.",
+                "Just hop over and slide straight into his back.",
             ],
         });
         r.torches = vec![(84, 146), (240, 134), (396, 146)];
@@ -710,8 +710,8 @@ pub fn build_world() -> Vec<WorldRoom> {
             flag_bit: 5,
             inscription: "Beyond stands the First Warden, chained forever to stoke the ember.",
             cube_lines: vec![
-                "Um... getting super toasty next door? The Cube's shades are fogging up?",
-                "If Ashton rented a giant furnace knight for a prank, respect, uh, yeah?",
+                "Getting real toasty next door. Shades are fogging up.",
+                "If Ashton rented a whole furnace knight for a bit, respect, uh, yeah?",
             ],
         });
         r.urns = vec![
@@ -816,8 +816,8 @@ pub fn build_world() -> Vec<WorldRoom> {
             flag_bit: 6,
             inscription: "Ahead rises the Clockwork Keep, where the Second Kiln slumbers.",
             cube_lines: vec![
-                "Um... giant castle in the clouds? Ashton's budget is unreal, uh, yeah?",
-                "At least it is freezing up here! The Cube wins round one, uh, yeah?",
+                "Huge castle out there in the clouds. Ashton's budget is unreal.",
+                "At least the wind is freezing up here. Round one goes to The Cube.",
             ],
         });
         r.torches = vec![(86, 152), (394, 152)];
