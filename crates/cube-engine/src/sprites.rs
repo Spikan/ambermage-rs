@@ -359,9 +359,6 @@ pub fn draw_rune_tablet(fb: &mut [u32], cx: i32, by: i32, near: bool, tick: u32)
     fill_rect(fb, cx - 4, by - 17, 8, 1, rc);
     fill_rect(fb, cx - 5, by - 13, 9, 1, rc);
     fill_rect(fb, cx - 3, by - 9, 6, 1, rc);
-    if near {
-        draw_text_centered(fb, cx, by - 44, "Up: Read", 0x9DEFFF, 1);
-    }
 }
 
 const MERCHANT_SPRITE: &[&str] = &[

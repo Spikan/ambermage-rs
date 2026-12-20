@@ -378,6 +378,10 @@ impl CubeGame {
                 && (self.world.py - tab.y).abs() < 40.0
                 && self.world.dialogue.is_none();
             draw_rune_tablet(fb, tab.x as i32 + ox, tab.y as i32 + oy, near, self.world.tick);
+            if near {
+                let msg = format!("[{}] Read", dev.up());
+                draw_text_centered(fb, tab.x as i32 + ox, tab.y as i32 - 44 + oy, &msg, 0x9DEFFF, 1);
+            }
         }
         if let Some((ax, ay)) = room.ashton {
             draw_ashton(fb, ax as i32 + ox, ay as i32 + oy, self.world.px > ax, self.world.tick);
@@ -446,12 +450,12 @@ impl CubeGame {
                     draw_text_centered(fb, p.x as i32 + ox, p.y as i32 - 58 + oy, label, lcol, 1);
                     let pr = if p.price > 0 {
                         if self.world.gold >= p.price {
-                            format!("{}: Buy", dev.up())
+                            format!("[{}] Buy", dev.up())
                         } else {
                             "Need Gold".to_string()
                         }
                     } else {
-                        format!("{}: Claim", dev.up())
+                        format!("[{}] Claim", dev.up())
                     };
                     draw_text_centered(fb, p.x as i32 + ox, p.y as i32 - 68 + oy, &pr, 0xFFF2A6, 1);
                 }
