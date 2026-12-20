@@ -89,6 +89,16 @@ impl CubeGame {
 
     pub fn set_input_device(&mut self, device: InputDevice) {
         self.world.input_device = device;
+        if device != InputDevice::KeyboardMouse {
+            self.world.mouse_visible = false;
+        }
+    }
+
+    /// Update mouse cursor position in `480×270` logical canvas coordinates.
+    pub fn set_mouse_pos(&mut self, sx: f32, sy: f32, visible: bool) {
+        self.world.mouse_x = sx.clamp(0.0, (SCREEN_W - 1) as f32);
+        self.world.mouse_y = sy.clamp(0.0, (SCREEN_H - 1) as f32);
+        self.world.mouse_visible = visible;
     }
 
     /// Queue a menu scroll wheel tick (`dy < 0` moves up, `dy > 0` moves down).
@@ -413,6 +423,9 @@ impl CubeGame {
             pending_wheel: 0,
             pending_menu_confirm: false,
             pending_menu_cancel: false,
+            mouse_x: 240.0,
+            mouse_y: 135.0,
+            mouse_visible: false,
             room_grace: 0,
         }
     }

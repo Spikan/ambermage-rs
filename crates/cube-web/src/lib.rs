@@ -117,6 +117,15 @@ pub extern "C" fn set_input_device(id: u8) {
 }
 
 #[no_mangle]
+pub extern "C" fn set_mouse_pos(sx: f32, sy: f32, visible: u8) {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            st.game.set_mouse_pos(sx, sy, visible != 0);
+        }
+    });
+}
+
+#[no_mangle]
 pub extern "C" fn mouse_scroll(dy: i32) {
     STATE.with(|s| {
         if let Some(ref mut st) = *s.borrow_mut() {

@@ -48,6 +48,7 @@
       box-shadow: 0 0 0 2px #2c2345, 0 18px 60px rgba(0, 0, 0, 0.65);
       background: #090612;
       display: block;
+      cursor: none;
     }
     .topbar {
       position: fixed;
@@ -213,8 +214,11 @@
     let canvasAimX = 0, canvasAimY = 0, mouseAimActive = false, mouseCanvasX = 240, mouseCanvasY = 135;
     let mouseSlideHeld = false, mousePrismHeld = false;
     let lastPlayerSX = () => 240, lastPlayerSY = () => 135;
-    let wasmMouseScroll = null, wasmMouseMove = null, wasmMouseClick = null, wasmIsInMenu = () => false;
+    let wasmMouseScroll = null, wasmMouseMove = null, wasmMouseClick = null, wasmSetMousePos = null, wasmIsInMenu = () => false;
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('pointerleave', () => {
+      if (wasmSetMousePos) wasmSetMousePos(mouseCanvasX, mouseCanvasY, 0);
+    });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
       activeInputDevice = 0;
@@ -228,6 +232,7 @@
         mouseCanvasY = ((e.clientY - r.top) / r.height) * canvas.height;
         mouseAimActive = true;
         activeInputDevice = 0;
+        if (wasmSetMousePos) wasmSetMousePos(mouseCanvasX, mouseCanvasY, 1);
         if (wasmIsInMenu() && wasmMouseClick) {
           wasmMouseClick(mouseCanvasX, mouseCanvasY, e.button === 2 ? 1 : 0);
           return;
@@ -251,6 +256,7 @@
         mouseCanvasX = ((e.clientX - r.left) / r.width) * canvas.width;
         mouseCanvasY = ((e.clientY - r.top) / r.height) * canvas.height;
         mouseAimActive = true;
+        if (wasmSetMousePos) wasmSetMousePos(mouseCanvasX, mouseCanvasY, 1);
         if (wasmIsInMenu() && wasmMouseMove) wasmMouseMove(mouseCanvasX, mouseCanvasY);
       } else if (e.pointerId === canvasAimPtr && canvasAimActive) {
         const dx = e.clientX - swipeStartX;
@@ -478,6 +484,7 @@
       if (ex.mouse_scroll) wasmMouseScroll = (dy) => ex.mouse_scroll(dy);
       if (ex.mouse_menu_move) wasmMouseMove = (x, y) => ex.mouse_menu_move(x, y);
       if (ex.mouse_menu_click) wasmMouseClick = (x, y, r) => ex.mouse_menu_click(x, y, r);
+      if (ex.set_mouse_pos) wasmSetMousePos = (x, y, v) => ex.set_mouse_pos(x, y, v);
       if (ex.is_in_menu) wasmIsInMenu = () => ex.is_in_menu() !== 0;
       const W = ex.screen_w();
       const H = ex.screen_h();

@@ -625,6 +625,7 @@ impl CubeGame {
             if self.world.fade_alpha > 0 {
                 fill_rect_alpha(&mut t_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fade_alpha as u32);
             }
+            self.draw_mouse_cursor(&mut t_fb);
             self.fb = t_fb;
             return;
         }
@@ -634,24 +635,28 @@ impl CubeGame {
             if self.world.fade_alpha > 0 {
                 fill_rect_alpha(&mut tut_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fade_alpha as u32);
             }
+            self.draw_mouse_cursor(&mut tut_fb);
             self.fb = tut_fb;
             return;
         }
         if self.world.mode == Mode::Paused {
             let mut copy = self.fb.clone();
             self.render_pause_map(&mut copy);
+            self.draw_mouse_cursor(&mut copy);
             self.fb = copy;
             return;
         }
         if self.world.mode == Mode::PauseMenu {
             let mut copy = self.fb.clone();
             self.render_pause_menu(&mut copy);
+            self.draw_mouse_cursor(&mut copy);
             self.fb = copy;
             return;
         }
         if self.world.mode == Mode::StatsView {
             let mut copy = self.fb.clone();
             self.render_stats_view(&mut copy);
+            self.draw_mouse_cursor(&mut copy);
             self.fb = copy;
             return;
         }
@@ -848,6 +853,84 @@ impl CubeGame {
 
         if self.world.fade_alpha > 0 {
             fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fade_alpha as u32);
+        }
+        Self::draw_mouse_cursor_raw(
+            fb,
+            self.world.input_device,
+            self.world.mouse_visible,
+            self.world.mouse_x,
+            self.world.mouse_y,
+            self.world.mode == Mode::Playing,
+        );
+    }
+
+    /// Crisp pixel-art mouse cursor: icy pointer in menus, notched cyan reticle in gameplay.
+    fn draw_mouse_cursor(&self, fb: &mut [u32]) {
+        Self::draw_mouse_cursor_raw(
+            fb,
+            self.world.input_device,
+            self.world.mouse_visible,
+            self.world.mouse_x,
+            self.world.mouse_y,
+            self.world.mode == Mode::Playing,
+        );
+    }
+
+    fn draw_mouse_cursor_raw(
+        fb: &mut [u32],
+        device: InputDevice,
+        visible: bool,
+        mouse_x: f32,
+        mouse_y: f32,
+        is_playing: bool,
+    ) {
+        if device != InputDevice::KeyboardMouse || !visible {
+            return;
+        }
+        let mx = mouse_x as i32;
+        let my = mouse_y as i32;
+        if is_playing {
+            // Subtle notched aim crosshair with dark outline for readability on snow or dark stone
+            for &(dx, dy) in &[(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                put_px(fb, mx + dx, my + dy, 0x07050E);
+            }
+            put_px(fb, mx, my, 0xFFFFFF);
+            for d in 3..=6 {
+                put_px(fb, mx - d, my, 0x7CF3FF);
+                put_px(fb, mx + d, my, 0x7CF3FF);
+                put_px(fb, mx, my - d, 0x7CF3FF);
+                put_px(fb, mx, my + d, 0x7CF3FF);
+                put_px(fb, mx - d, my - 1, 0x07050E);
+                put_px(fb, mx + d, my + 1, 0x07050E);
+                put_px(fb, mx - 1, my - d, 0x07050E);
+                put_px(fb, mx + 1, my + d, 0x07050E);
+            }
+        } else {
+            // Classic 9×11 gothic-ice pixel pointer arrow (hot-spot at top-left pixel)
+            const ARROW: &[&str] = &[
+                "o........",
+                "oo.......",
+                "oWo......",
+                "oCWo.....",
+                "oCCWo....",
+                "oCCCWo...",
+                "oCCCCWo..",
+                "oCCCCCWo.",
+                "oCCooooo.",
+                "oCo......",
+                "oo.......",
+            ];
+            for (ry, row) in ARROW.iter().enumerate() {
+                for (rx, ch) in row.bytes().enumerate() {
+                    let col = match ch {
+                        b'o' => 0x090612,
+                        b'W' => 0xECFCFF,
+                        b'C' => 0x7CF3FF,
+                        _ => continue,
+                    };
+                    put_px(fb, mx + rx as i32, my + ry as i32, col);
+                }
+            }
         }
     }
 

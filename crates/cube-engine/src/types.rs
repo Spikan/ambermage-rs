@@ -453,5 +453,8 @@ pub struct WorldState {
     pub pending_wheel: i8, // -1 = up, +1 = down (consumed by menu navigation)
     pub pending_menu_confirm: bool,
     pub pending_menu_cancel: bool,
+    pub mouse_x: f32,
+    pub mouse_y: f32,
+    pub mouse_visible: bool,
     pub room_grace: u8,
 }

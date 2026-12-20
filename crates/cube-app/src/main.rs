@@ -240,6 +240,7 @@ fn main() {
     )
     .expect("Failed to open window");
     win.set_target_fps(60);
+    win.set_cursor_visibility(false);
 
     let frame_dur = Duration::from_secs_f64(1.0 / 60.0);
     let mut next_frame = Instant::now();
@@ -287,6 +288,10 @@ fn main() {
             let moved = prev_mouse
                 .map(|(pmx, pmy)| (mx - pmx).abs() > 1.0 || (my - pmy).abs() > 1.0)
                 .unwrap_or(false);
+            if moved || mouse_slide || mouse_spikes {
+                game.set_mouse_pos(mx, my, true);
+                mouse_aim_active = true;
+            }
             if in_menu {
                 if moved {
                     game.mouse_menu_move(mx, my);
@@ -296,9 +301,6 @@ fn main() {
                 } else if m_right_edge {
                     game.mouse_menu_click(mx, my, true);
                 }
-            }
-            if mouse_slide || mouse_spikes || moved {
-                mouse_aim_active = true;
             }
             prev_mouse = Some((mx, my));
         }
