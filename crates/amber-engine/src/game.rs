@@ -892,22 +892,18 @@ impl AmberGame {
             self.world.aim_dx = ax;
             self.world.aim_dy = ay;
         } else if self.world.hold_charge > 0 && !self.world.aiming {
-            let (ax, ay) = Self::resolve_aim_dir(
-                self.world.analog_x,
-                self.world.analog_y,
-                left_now,
-                right_now,
-                up_now,
-                down_now,
-                self.world.facing_right,
-            );
-            self.world.aim_dx = ax;
-            self.world.aim_dy = ay;
-            if !slide_now {
-                // Released before threshold -> instant, zero-slowdown Quick-Tap Ice Tackle!
-                self.world.hold_charge = 0;
-                self.fire_slide(false, left_now, right_now);
-            } else {
+            if slide_now {
+                let (ax, ay) = Self::resolve_aim_dir(
+                    self.world.analog_x,
+                    self.world.analog_y,
+                    left_now,
+                    right_now,
+                    up_now,
+                    down_now,
+                    self.world.facing_right,
+                );
+                self.world.aim_dx = ax;
+                self.world.aim_dy = ay;
                 self.world.hold_charge += 1;
                 if self.world.hold_charge >= AIM_HOLD_THRESHOLD {
                     self.world.hold_charge = 0;
@@ -917,26 +913,33 @@ impl AmberGame {
                     self.world.shade_glint = 6;
                     self.audio.trigger(Sfx::UiMove);
                 }
+            } else {
+                // Released before threshold -> preserve locked-in aim_dx/aim_dy & fire Quick-Tap Tackle!
+                self.world.hold_charge = 0;
+                self.fire_slide(false, left_now, right_now);
             }
         } else if self.world.aiming {
             self.world.aim_ticks = self.world.aim_ticks.saturating_add(1);
-            let (ax, ay) = Self::resolve_aim_dir(
-                self.world.analog_x,
-                self.world.analog_y,
-                left_now,
-                right_now,
-                up_now,
-                down_now,
-                self.world.facing_right,
-            );
-            self.world.aim_dx = ax;
-            self.world.aim_dy = ay;
-            if ax > 0.1 {
-                self.world.facing_right = true;
-            } else if ax < -0.1 {
-                self.world.facing_right = false;
+            if slide_now {
+                let (ax, ay) = Self::resolve_aim_dir(
+                    self.world.analog_x,
+                    self.world.analog_y,
+                    left_now,
+                    right_now,
+                    up_now,
+                    down_now,
+                    self.world.facing_right,
+                );
+                self.world.aim_dx = ax;
+                self.world.aim_dy = ay;
+                if ax > 0.1 {
+                    self.world.facing_right = true;
+                } else if ax < -0.1 {
+                    self.world.facing_right = false;
+                }
             }
             if !slide_now || self.world.aim_ticks >= 96 {
+                // Preserve exact aimed ray vector from before button release!
                 self.world.aiming = false;
                 self.fire_slide(true, left_now, right_now);
             }
@@ -1153,9 +1156,9 @@ impl AmberGame {
             if self.world.on_ground && self.world.vy > 0.0 {
                 self.world.vy = 0.0;
                 self.world.vx = (if self.world.aim_dx >= 0.0 { 1.0 } else { -1.0 }) * spd;
-            } else if self.world.on_ground && self.world.vy < -0.5 {
+            } else if self.world.on_ground && self.world.vy < -0.2 {
                 self.world.on_ground = false;
-                self.world.vy = self.world.vy.min(-2.2);
+                self.world.vy = self.world.vy.min(-2.4);
             }
             self.world.shade_glint = 12;
             self.world.squash = -0.35;
@@ -1163,11 +1166,15 @@ impl AmberGame {
                 .shockwaves
                 .push((self.world.px, self.world.py - 12.0, 11, 0x9DEFFF));
         } else {
-            // Instant, low-commitment Quick-Tap Ice Tackle!
+            // Instant, low-commitment Quick-Tap Ice Tackle (lifts off ground when aimed upward!)
             let spd = TACKLE_SPD + boost;
             self.world.slide_timer = TACKLE_FRAMES;
             self.world.slide_cd = 8;
-            if self.world.on_ground {
+            if self.world.on_ground && self.world.aim_dy < -0.25 {
+                self.world.on_ground = false;
+                self.world.vx = self.world.aim_dx * spd;
+                self.world.vy = (self.world.aim_dy * spd).min(-2.4);
+            } else if self.world.on_ground {
                 let dir = if left_now && !right_now {
                     -1.0
                 } else if right_now && !left_now {
@@ -1468,9 +1475,9 @@ impl AmberGame {
         if on_ground && vy > 0.0 {
             vy = 0.0;
             vx = (if self.world.aim_dx >= 0.0 { 1.0 } else { -1.0 }) * spd;
-        } else if on_ground && vy < -0.5 {
+        } else if on_ground && vy < -0.2 {
             on_ground = false;
-            vy = vy.min(-2.2);
+            vy = vy.min(-2.4);
         }
         let mut bounced = false;
         let cur = self.world.cur_room;

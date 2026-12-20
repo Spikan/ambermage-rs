@@ -141,6 +141,33 @@ mod tests {
             g.world.py - 12.0,
             pred_y
         );
+
+        // 3. Grounded mouse-only upward dash (BOTH held release AND quick-click < 8f)
+        // even if analog_aim drops to (0, 0) on the mouse-button release frame!
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+        assert!(g.world.on_ground && (g.world.py - 240.0).abs() < 0.1);
+        g.set_analog_aim(0.25, -0.96); // Mouse cursor above The Cube, ZERO keyboard keys pressed!
+        for _ in 0..9 {
+            let _ = g.step_frame(InputState::default(), true, false, false);
+        }
+        assert!(g.world.aiming && g.world.aim_dy < -0.9);
+        // Simulate releasing Left Mouse Button (even if analog resets to 0 on release frame!)
+        g.set_analog_aim(0.0, 0.0);
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        assert!(!g.world.on_ground, "Grounded mouse-only upward release must lift off ground!");
+        assert!(g.world.vy < -5.0 && g.world.py < 236.0, "vy={} py={}", g.world.vy, g.world.py);
+
+        // Also test quick-click (< 8 frames) upward from ground using only mouse!
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+        g.set_analog_aim(0.0, -1.0);
+        let _ = g.step_frame(InputState::default(), true, false, false);
+        g.set_analog_aim(0.0, 0.0);
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        assert!(!g.world.on_ground && g.world.vy < -4.5 && g.world.py < 236.0);
     }
 
     #[test]

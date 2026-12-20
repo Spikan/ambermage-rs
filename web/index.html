@@ -404,14 +404,19 @@
       let prism = touchPrism || mousePrismHeld || keys.has('KeyC') || keys.has('KeyQ') || keys.has('KeyE');
       let aimX = 0, aimY = 0;
 
-      // Touch swipe-to-dash direction overrides smoothly while dragging finger on canvas!
+      const kbDirs = (m & (BTN.LEFT | BTN.RIGHT | BTN.UP | BTN.DOWN)) !== 0;
+      if (kbDirs && !mouseSlideHeld && !mousePrismHeld) {
+        mouseAimActive = false;
+      }
+
+      // Touch swipe-to-dash or live mouse cursor aim (preserved across release frame!)
       if (canvasAimActive && Math.hypot(canvasAimX, canvasAimY) > 10) {
         aimX = canvasAimX;
         aimY = canvasAimY;
-      } else if (mouseSlideHeld || (mouseAimActive && slide)) {
+      } else if (mouseSlideHeld || mousePrismHeld || mouseAimActive) {
         const dx = mouseCanvasX - lastPlayerSX();
         const dy = mouseCanvasY - lastPlayerSY();
-        if (Math.hypot(dx, dy) > 6) { aimX = dx; aimY = dy; }
+        if (Math.hypot(dx, dy) > 4) { aimX = dx; aimY = dy; }
       }
 
       // Standard Browser Gamepad API (PS5 DualSense / Xbox!)

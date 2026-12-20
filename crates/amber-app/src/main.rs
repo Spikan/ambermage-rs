@@ -220,23 +220,29 @@ fn main() {
         let mouse_prism = win.get_mouse_down(MouseButton::Right);
         let mpos = win.get_mouse_pos(MouseMode::Clamp);
         if let Some((mx, my)) = mpos {
-            if let Some((pmx, pmy)) = prev_mouse {
+            if mouse_slide || mouse_prism {
+                mouse_aim_active = true;
+            } else if let Some((pmx, pmy)) = prev_mouse {
                 if (mx - pmx).abs() > 1.0 || (my - pmy).abs() > 1.0 {
                     mouse_aim_active = true;
                 }
             }
             prev_mouse = Some((mx, my));
         }
-        // Pressing directional keys or using analog stick clears mouse override cleanly
+        let kb_dirs = (kb_mask & (btn::LEFT | btn::RIGHT | btn::UP | btn::DOWN)) != 0;
+        // Gamepad stick or keyboard directional keys (when not clicking mouse) take over cleanly
         if (aim_x * aim_x + aim_y * aim_y) >= 0.05 {
             mouse_aim_active = false;
-        } else if (mouse_slide || (kb_dash && mouse_aim_active)) && mpos.is_some() {
-            let (mx, my) = mpos.unwrap();
-            let dx = mx - game.player_screen_x();
-            let dy = my - game.player_screen_y();
-            if dx * dx + dy * dy > 16.0 {
-                aim_x = dx;
-                aim_y = dy;
+        } else if kb_dirs && !mouse_slide && !mouse_prism {
+            mouse_aim_active = false;
+        } else if mouse_aim_active {
+            if let Some((mx, my)) = mpos {
+                let dx = mx - game.player_screen_x();
+                let dy = my - game.player_screen_y();
+                if dx * dx + dy * dy > 16.0 {
+                    aim_x = dx;
+                    aim_y = dy;
+                }
             }
         }
         game.set_analog_aim(aim_x, aim_y);
