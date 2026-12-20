@@ -96,32 +96,43 @@ impl ChiptuneEngine {
         self.trigger_param(if rising { Sfx::VoiceUp } else { Sfx::VoiceMid }, 0);
     }
 
+    fn sfx_priority(kind: Sfx) -> u8 {
+        match kind {
+            Sfx::Death | Sfx::BossWin | Sfx::ItemGet => 5,
+            Sfx::Shatter | Sfx::Kill | Sfx::Hurt => 4,
+            Sfx::Bounce | Sfx::Deflect | Sfx::SpikesOut | Sfx::Dash => 3,
+            Sfx::Jump | Sfx::Pickup | Sfx::UiConfirm | Sfx::UiCancel => 2,
+            Sfx::Skate | Sfx::Land | Sfx::UiMove | Sfx::VoiceMid | Sfx::VoiceUp => 1,
+        }
+    }
+
     fn trigger_param(&mut self, kind: Sfx, param: u8) {
         let duration = match kind {
-            Sfx::Jump => 8,
-            Sfx::Skate => 7,
-            Sfx::Deflect => 7,
-            Sfx::Kill => 13,
-            Sfx::Dash => 10,
-            Sfx::ItemGet => 28,
-            Sfx::Pickup => 8,
-            Sfx::Hurt => 16,
-            Sfx::Death => 44,
-            Sfx::BossWin => 56,
-            Sfx::Land => 5,
-            Sfx::UiMove => 4,
-            Sfx::UiConfirm => 9,
-            Sfx::UiCancel => 8,
-            Sfx::Bounce => 9,
-            Sfx::Shatter => 18,
-            Sfx::SpikesOut => 10,
+            Sfx::Jump => 11,
+            Sfx::Skate => 9,
+            Sfx::Deflect => 11,
+            Sfx::Kill => 19,
+            Sfx::Dash => 13,
+            Sfx::ItemGet => 36,
+            Sfx::Pickup => 12,
+            Sfx::Hurt => 18,
+            Sfx::Death => 52,
+            Sfx::BossWin => 68,
+            Sfx::Land => 7,
+            Sfx::UiMove => 3,
+            Sfx::UiConfirm => 12,
+            Sfx::UiCancel => 9,
+            Sfx::Bounce => 18,
+            Sfx::Shatter => 26,
+            Sfx::SpikesOut => 14,
             Sfx::VoiceMid => 3,
             Sfx::VoiceUp => 7,
         };
         if let Some(cur) = self.active_sfx {
-            if matches!(cur.kind, Sfx::ItemGet | Sfx::BossWin | Sfx::Death)
-                && matches!(kind, Sfx::Skate | Sfx::Jump | Sfx::Deflect | Sfx::VoiceMid | Sfx::VoiceUp)
-            {
+            let cur_p = Self::sfx_priority(cur.kind);
+            let new_p = Self::sfx_priority(kind);
+            // Protect high-impact SFX tails from being stomped by footsteps/UI/voice ticks.
+            if new_p < cur_p && cur.frame < cur.duration.saturating_sub(2) {
                 return;
             }
         }
@@ -369,93 +380,200 @@ impl ChiptuneEngine {
             return;
         };
         let f = s.frame as f64;
-        let t = f / (s.duration.max(1) as f64);
+        let t = (f / (s.duration.max(1) as f64)).clamp(0.0, 1.0);
+        let env = |peak: f64, curve: f64| -> u8 {
+            (peak * (1.0 - t).powf(curve)).round().clamp(0.0, 14.0) as u8
+        };
+        let vib = (f * 0.95).sin();
         match s.kind {
             Sfx::Jump => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 9, 250.0 + t * 440.0);
+                // Springy curved pitch lift + crisp frost-foot pop + sub punch on frame 0..3
+                let hz = 195.0 + 495.0 * t.powf(0.55);
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, env(9.0, 1.6), hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 0, env(4.0, 2.8), hz * 2.0);
+                if s.frame < 4 {
+                    Self::set_tri(&mut self.sfx_apu, 160.0 + f * 35.0);
+                }
+                if s.frame < 2 {
+                    Self::set_noise(&mut self.sfx_apu, (5 - s.frame * 2) as u8, 1, false);
+                }
             }
             Sfx::Land => {
-                Self::set_noise(&mut self.sfx_apu, (5.0 * (1.0 - t)) as u8, 12, false);
+                // Grounded stone/ice thud: low triangle drop + short crunch transient
+                Self::set_tri(&mut self.sfx_apu, 125.0 - 78.0 * t.powf(0.6));
+                Self::set_noise(&mut self.sfx_apu, env(8.0, 2.4), (10 + (s.frame / 2).min(4)) as u8, false);
             }
             Sfx::UiMove => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 5, 620.0 + t * 90.0);
+                // Soft crisp ice tick (no harsh buzz)
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, env(5.0, 2.2), 740.0 + t * 180.0);
             }
             Sfx::UiConfirm => {
-                let hz = if s.frame < 4 { 660.0 } else { 990.0 };
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 8, hz);
-                Self::set_tri(&mut self.sfx_apu, hz * 0.5);
+                // Clean two-tone crystalline chime with decaying tail
+                let hz = if s.frame < 4 { 740.0 } else { 1108.7 };
+                let local_v = if s.frame < 4 {
+                    (8.5 * (1.0 - s.frame as f64 / 5.0)).round() as u8
+                } else {
+                    (9.0 * (1.0 - (s.frame - 4) as f64 / 8.0).powf(1.5)).round() as u8
+                };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, local_v, hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 0, (local_v / 2).min(4), hz * 1.5);
+                if s.frame < 6 {
+                    Self::set_tri(&mut self.sfx_apu, hz * 0.5);
+                }
             }
             Sfx::UiCancel => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, 7, 380.0 - t * 140.0);
+                // Soft rounded descending blip
+                let hz = 420.0 - 175.0 * t.powf(0.75);
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, env(7.0, 1.8), hz);
+                if s.frame < 4 {
+                    Self::set_tri(&mut self.sfx_apu, hz * 0.5);
+                }
             }
             Sfx::Bounce => {
-                // Ascending crystalline pentatonic chime per ricochet combo!
+                // Resonant cathedral Tarnished Bell chime with combo pitch climb & inharmonic overtone!
                 let notes = [69, 72, 74, 76, 79, 81, 84, 86, 88];
                 let n = notes[(s.param as usize).min(notes.len() - 1)];
                 let hz = Self::midi_hz(n);
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, (10.0 * (1.0 - t * 0.45)) as u8, hz);
-                Self::set_pulse(&mut self.sfx_apu, 0x4004, 1, 5, hz * 1.5);
+                let shimmer = if s.frame > 3 { vib * 3.5 } else { 0.0 };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, env(11.0, 1.55), hz + shimmer);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 0, env(7.0, 2.5), hz * 2.756);
+                if s.frame < 7 {
+                    Self::set_tri(&mut self.sfx_apu, hz * 0.5);
+                }
+                if s.frame < 2 {
+                    Self::set_noise(&mut self.sfx_apu, (6 - s.frame * 2) as u8, 0, false);
+                }
             }
             Sfx::Shatter => {
-                let hz = 1600.0 - t * 1150.0;
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, (11.0 * (1.0 - t * 0.5)) as u8, hz);
-                Self::set_pulse(&mut self.sfx_apu, 0x4004, 2, 8, hz * 0.75);
-                Self::set_noise(&mut self.sfx_apu, (13.0 * (1.0 - t * 0.7)) as u8, 2, false);
+                // Massive multi-layer Iron-Rime ice explosion: white-hot pop + cascading crystal shards + sub drop
+                let shard = match s.frame % 4 {
+                    0 => 2200.0 - t * 900.0,
+                    1 => 1480.0 - t * 650.0,
+                    2 => 1860.0 - t * 800.0,
+                    _ => 980.0 - t * 480.0,
+                };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, env(12.0, 1.4), shard);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 2, env(9.0, 1.8), 640.0 - t * 420.0);
+                if s.frame < 12 {
+                    Self::set_tri(&mut self.sfx_apu, 170.0 - (s.frame as f64) * 11.0);
+                }
+                Self::set_noise(&mut self.sfx_apu, env(13.0, 1.5), (1 + (t * 8.0) as u8).min(9), false);
             }
             Sfx::Skate => {
-                let hz = 720.0 + t * 240.0;
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, (6.0 * (1.0 - t)) as u8, hz);
-                Self::set_noise(&mut self.sfx_apu, (6.0 * (1.0 - t)) as u8, 1, false);
+                // Crisp ice-blade glide slice (airy shimmer + short metallic rasp)
+                let hz = 920.0 + 380.0 * t.powf(0.6);
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, env(5.5, 2.2), hz);
+                Self::set_noise(&mut self.sfx_apu, env(7.0, 1.9), 0, true);
             }
             Sfx::SpikesOut => {
-                let hz = 880.0 + t * 520.0;
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, 9, hz);
-                Self::set_tri(&mut self.sfx_apu, hz * 0.5);
+                // Razor-sharp crystalline blade SHING!
+                let hz = if s.frame < 3 {
+                    980.0 + f * 320.0
+                } else {
+                    1960.0 + vib * 18.0
+                };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, env(10.0, 1.7), hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 1, env(7.0, 2.3), hz * 1.498);
+                if s.frame < 5 {
+                    Self::set_tri(&mut self.sfx_apu, 260.0 + f * 48.0);
+                    Self::set_noise(&mut self.sfx_apu, (8 - s.frame) as u8, 1, true);
+                }
             }
             Sfx::VoiceMid => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 5, 440.0 + (s.frame as f64) * 18.0);
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, env(4.5, 1.8), 410.0 + f * 22.0);
             }
             Sfx::VoiceUp => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 6, 460.0 + t * 340.0);
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, env(5.5, 1.5), 440.0 + 390.0 * t.powf(0.7));
             }
             Sfx::Deflect => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, 10, if s.frame < 2 { 1760.0 } else { 2340.0 });
+                // Heavy metallic shield CLANG (inharmonic ring + sharp impact tick)
+                let hz = if s.frame < 2 { 1560.0 } else { 1980.0 + vib * 22.0 };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, env(11.0, 1.8), hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 1, env(8.0, 2.4), hz * 1.414);
+                if s.frame < 3 {
+                    Self::set_noise(&mut self.sfx_apu, (10 - s.frame * 3) as u8, 2, false);
+                }
             }
             Sfx::Kill => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, 11, 340.0 - t * 220.0);
-                Self::set_noise(&mut self.sfx_apu, (12.0 * (1.0 - t)) as u8, 8, false);
+                // Juicy physical smash + bass thump + crispy shatter tail!
+                let body = 320.0 - 255.0 * t.powf(0.5);
+                let pop = if s.frame < 2 { 1480.0 - f * 420.0 } else { body * 2.0 };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, env(12.0, 1.55), body);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 0, env(9.0, 2.1), pop);
+                if s.frame < 10 {
+                    Self::set_tri(&mut self.sfx_apu, 185.0 - f * 14.0);
+                }
+                Self::set_noise(&mut self.sfx_apu, env(12.5, 1.65), (2 + (t * 7.0) as u8).min(9), false);
             }
             Sfx::Dash => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, 8, 820.0 - t * 440.0);
-                Self::set_noise(&mut self.sfx_apu, (8.0 * (1.0 - t)) as u8, 2, false);
+                // Punchy kinetic launch whoosh + crisp ice snap
+                let hz = 960.0 - 690.0 * t.powf(0.6);
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 0, env(9.5, 1.65), hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 1, env(5.5, 2.3), hz * 1.5);
+                if s.frame < 6 {
+                    Self::set_tri(&mut self.sfx_apu, 200.0 - f * 24.0);
+                }
+                Self::set_noise(&mut self.sfx_apu, env(9.0, 1.55), (1 + (t * 5.0) as u8).min(5), false);
             }
             Sfx::ItemGet => {
-                let notes = [74, 78, 81, 86];
+                // Sparkling heroic D-major9 arpeggio with rich harmony & warm decaying peak
+                let notes = [74, 78, 81, 86, 90];
                 let idx = ((s.frame as usize) / 6).min(notes.len() - 1);
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 11, Self::midi_hz(notes[idx]));
-                Self::set_pulse(&mut self.sfx_apu, 0x4004, 2, 7, Self::midi_hz(notes[idx] - 12));
+                let tail = if s.frame >= 24 {
+                    (1.0 - (s.frame - 24) as f64 / 12.0).powf(1.4)
+                } else {
+                    1.0
+                };
+                let hz = Self::midi_hz(notes[idx]) + if s.frame >= 24 { vib * 3.0 } else { 0.0 };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, (11.0 * tail) as u8, hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 2, (7.0 * tail) as u8, Self::midi_hz(notes[idx] - 12));
                 Self::set_tri(&mut self.sfx_apu, Self::midi_hz(notes[idx] - 24));
             }
             Sfx::Pickup => {
-                let note = if s.frame < 4 { 79 } else { 86 };
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 8, Self::midi_hz(note));
+                // Crisp dual-note sparkling coin chime
+                let note = if s.frame < 3 { 83 } else { 90 };
+                let lv = if s.frame < 3 {
+                    9
+                } else {
+                    (9.5 * (1.0 - (s.frame - 3) as f64 / 9.0).powf(1.5)) as u8
+                };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, lv, Self::midi_hz(note));
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 0, (lv / 2).min(4), Self::midi_hz(note + 12));
             }
             Sfx::Hurt => {
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, 12, 180.0 - t * 90.0);
-                Self::set_noise(&mut self.sfx_apu, (12.0 * (1.0 - t * 0.6)) as u8, 10, false);
+                // Gritty low bruise hit: downward pitch bite + crunchy noise + bass knock
+                let hz = 240.0 - 155.0 * t.powf(0.55) + if s.frame % 2 == 0 { 26.0 } else { -18.0 };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, env(12.0, 1.35), hz.max(60.0));
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 1, env(7.0, 2.0), (hz * 0.72).max(50.0));
+                if s.frame < 7 {
+                    Self::set_tri(&mut self.sfx_apu, 140.0 - f * 12.0);
+                }
+                Self::set_noise(&mut self.sfx_apu, env(12.5, 1.45), (4 + (t * 6.0) as u8).min(11), false);
             }
             Sfx::Death => {
-                let notes = [74, 70, 67, 62, 57, 50];
+                // Dramatic melting-cube descend: initial sizzle + warbling hollow chord drop
+                let notes = [74, 70, 67, 62, 57, 50, 45];
                 let idx = ((s.frame as usize) / 7).min(notes.len() - 1);
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, (11.0 * (1.0 - t * 0.6)) as u8, Self::midi_hz(notes[idx]));
+                let hz = Self::midi_hz(notes[idx]) + vib * 6.0;
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 2, env(11.5, 1.25), hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 1, env(6.0, 1.6), hz * 0.99);
                 Self::set_tri(&mut self.sfx_apu, Self::midi_hz(notes[idx] - 12));
-                Self::set_noise(&mut self.sfx_apu, if s.frame < 10 { 8 } else { 0 }, 5, false);
+                if s.frame < 14 {
+                    Self::set_noise(&mut self.sfx_apu, (9.0 * (1.0 - s.frame as f64 / 14.0)) as u8, 3, true);
+                }
             }
             Sfx::BossWin => {
-                let notes = [74, 78, 81, 86, 88, 90, 93];
+                // Big gothic-triumph brass fanfare with shimmering peak decay
+                let notes = [74, 78, 81, 86, 88, 90, 93, 98];
                 let idx = ((s.frame as usize) / 7).min(notes.len() - 1);
-                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, 11, Self::midi_hz(notes[idx]));
-                Self::set_pulse(&mut self.sfx_apu, 0x4004, 2, 8, Self::midi_hz(notes[idx] - 5));
+                let tail = if s.frame >= 48 {
+                    (1.0 - (s.frame - 48) as f64 / 20.0).powf(1.3)
+                } else {
+                    1.0
+                };
+                let hz = Self::midi_hz(notes[idx]) + if s.frame >= 42 { vib * 3.5 } else { 0.0 };
+                Self::set_pulse(&mut self.sfx_apu, 0x4000, 1, (11.5 * tail) as u8, hz);
+                Self::set_pulse(&mut self.sfx_apu, 0x4004, 2, (8.0 * tail) as u8, Self::midi_hz(notes[idx] - 5));
                 Self::set_tri(&mut self.sfx_apu, Self::midi_hz(notes[idx] - 24));
             }
         }
