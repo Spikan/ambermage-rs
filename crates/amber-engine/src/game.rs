@@ -442,7 +442,6 @@ impl AmberGame {
 
         let a_edge = a_now && !self.world.prev_a;
         let slide_edge = slide_now && !self.world.prev_b;
-        let prism_edge = prism_now && !self.world.prev_c;
         let up_edge = up_now && !self.world.prev_up;
         let down_edge = down_now && !self.world.prev_down;
         let start_edge = start_now && !self.world.prev_start;
@@ -740,20 +739,18 @@ impl AmberGame {
 
         if left_now || right_now { self.world.seen_flags |= 1 << 4; }
 
-        // --- FROST SPIKES TOGGLE (C / Q / Right-Click / Triangle / L1) ---
-        if prism_edge && self.world.spikes_unlocked {
-            self.world.spikes_out = !self.world.spikes_out;
-            if !self.world.spikes_out {
-                self.world.clinging_wall = 0;
-            }
+        // --- FROST SPIKES (HOLD C / Q / Right-Click / Triangle / L1 to deploy!) ---
+        let was_spikes = self.world.spikes_out;
+        self.world.spikes_out = self.world.spikes_unlocked && prism_now;
+        if !self.world.spikes_out {
+            self.world.clinging_wall = 0;
+        }
+        if self.world.spikes_out && !was_spikes {
             self.world.shade_glint = 10;
-            self.spawn_burst(
-                self.world.px,
-                self.world.py - 12.0,
-                if self.world.spikes_out { 0xB8F8FF } else { 0x4E8AA6 },
-                if self.world.spikes_out { 10 } else { 5 },
-            );
-            self.audio.trigger(if self.world.spikes_out { Sfx::PrismPlace } else { Sfx::UiCancel });
+            self.spawn_burst(self.world.px, self.world.py - 12.0, 0xB8F8FF, 8);
+            self.audio.trigger(Sfx::PrismPlace);
+        } else if !self.world.spikes_out && was_spikes {
+            self.audio.trigger(Sfx::UiCancel);
         }
 
         // --- HOLD SLIDE TO AIM (bullet-time + bending ray!) -> RELEASE TO LAUNCH! ---
@@ -800,9 +797,15 @@ impl AmberGame {
             self.world.slide_cd = 10;
             self.world.vx = self.world.aim_dx * spd;
             self.world.vy = self.world.aim_dy * spd;
-            // Prevent digging into floor when aiming straight horizontally on ground
+            // Prevent digging into floor when aiming straight horizontally on ground;
+            // crisp ground slide when aiming horizontal/down, clean aerial launch when aiming upward!
             if self.world.on_ground && self.world.vy > 0.0 {
                 self.world.vy = 0.0;
+                self.world.vx = self.world.aim_dx.signum() * spd;
+            } else if self.world.on_ground && self.world.vy < -0.5 {
+                self.world.on_ground = false;
+                // Slightly boost shallow upward shots so they cleanly lift off the stone floor!
+                self.world.vy = self.world.vy.min(-2.2);
             }
             self.world.bounce_combo = self.world.bounce_combo.max(1);
             self.world.max_combo = self.world.max_combo.max(self.world.bounce_combo);
@@ -937,13 +940,13 @@ impl AmberGame {
                 self.world.bosses_defeated |= 1u8 << bid;
                 if bid == 0 && !self.world.spikes_unlocked {
                     self.world.spikes_unlocked = true;
-                    self.world.banner = Some(("FROST SPIKES UNLOCKED!".into(), "C / RIGHT-CLICK: GRAB WALLS & +2 DMG!".into(), 0x7CF3FF, 200));
+                    self.world.banner = Some(("FROST SPIKES UNLOCKED!".into(), "HOLD C / R-CLICK: GRAB WALLS & +2 DMG!".into(), 0x7CF3FF, 200));
                     self.audio.trigger(Sfx::BossWin);
                     self.start_dialogue(
                         Speaker::Cube,
                         vec![
                             "Oh? Icicle spikes? To grab walls and hurt stuff?",
-                            "Press C to toggle them? Pretty metal?",
+                            "Hold C to pop them out? Pretty metal?",
                         ],
                         false,
                     );
@@ -1146,7 +1149,13 @@ impl AmberGame {
         let mut vx = self.world.aim_dx * spd;
         let mut vy = self.world.aim_dy * spd;
         let mut on_ground = self.world.on_ground;
-        if on_ground && vy > 0.0 { vy = 0.0; }
+        if on_ground && vy > 0.0 {
+            vy = 0.0;
+            vx = self.world.aim_dx.signum() * spd;
+        } else if on_ground && vy < -0.5 {
+            on_ground = false;
+            vy = vy.min(-2.2);
+        }
         let mut bounced = false;
         let cur = self.world.cur_room;
         let bumpers = &self.world.rooms[cur].bumpers;

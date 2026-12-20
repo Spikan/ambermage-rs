@@ -392,7 +392,7 @@ pub fn build_world() -> Vec<WorldRoom> {
             y: 416.0,
             flag_bit: 3,
             lines: vec![
-                "Press C or Right-Click to pop Frost Spikes?",
+                "Hold C or Right-Click for Frost Spikes?",
                 "Stick to walls, then aim right up to the top?",
             ],
         }],

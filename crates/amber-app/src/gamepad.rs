@@ -12,6 +12,7 @@ pub struct GamepadActions {
     pub rapid_fire: bool,
     pub rewind: bool,
     pub weapon_prev: bool,
+    pub weapon_prev_held: bool,
     pub weapon_next: bool,
     pub slide_held: bool,
     pub quick_save: bool,
@@ -162,6 +163,7 @@ impl GamepadManager {
             out.quick_save = rb_edge;
         } else {
             out.weapon_prev = lb_edge;
+            out.weapon_prev_held = lb_now;
             out.weapon_next = rb_edge;
             out.slide_held = rb_now;
         }
@@ -171,6 +173,7 @@ impl GamepadManager {
         out.rapid_fire |= ds.rapid_fire;
         out.rewind |= ds.rewind;
         out.weapon_prev |= ds.weapon_prev;
+        out.weapon_prev_held |= ds.weapon_prev_held;
         out.weapon_next |= ds.weapon_next;
         out.slide_held |= ds.slide_held;
         out.quick_save |= ds.quick_save;

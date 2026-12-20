@@ -24,6 +24,8 @@ pub fn draw_the_cube(
     on_ground: bool,
     sliding: bool,
     spikes_out: bool,
+    spike_dx: f32,
+    spike_dy: f32,
     combo: u8,
     hurt_flash: bool,
     squash: f32,
@@ -68,26 +70,31 @@ pub fn draw_the_cube(
 
     let x0 = cx - hw;
     let y0 = by - h;
-    // --- Frost Spikes jutting sharply from all sides & corners when deployed! ---
+    // --- Directional Frost Spikes jutting sharply along the leading/clinging face! ---
     if spikes_out {
-        let sp = if sliding { 8 } else { 6 };
+        let len_side = if sliding { 10 } else { 7 };
+        let len_small = 4;
         let draw_spike = |fb: &mut [u32], bx: i32, by_s: i32, tx: i32, ty: i32| {
             draw_line(fb, bx, by_s, tx, ty, 2, 0x162C42);
             draw_line(fb, bx, by_s, tx, ty, 1, 0xB8F8FF);
             put_px(fb, tx, ty, 0xFFFFFF);
         };
-        // Side spikes (left & right)
-        draw_spike(fb, cx - hw, cy - 4, cx - hw - sp, cy - 4);
-        draw_spike(fb, cx - hw, cy + 5, cx - hw - sp, cy + 5);
-        draw_spike(fb, cx + hw, cy - 4, cx + hw + sp, cy - 4);
-        draw_spike(fb, cx + hw, cy + 5, cx + hw + sp, cy + 5);
+        let l_r = if spike_dx < -0.3 { len_side } else { len_small };
+        let r_r = if spike_dx > 0.3 { len_side } else { len_small };
+        let u_r = if spike_dy < -0.3 { len_side } else { len_small };
+        let d_r = if spike_dy > 0.3 { len_side } else { 0 };
+        // Left & right spikes
+        draw_spike(fb, cx - hw, cy - 4, cx - hw - l_r, cy - 4);
+        draw_spike(fb, cx - hw, cy + 5, cx - hw - l_r, cy + 5);
+        draw_spike(fb, cx + hw, cy - 4, cx + hw + r_r, cy - 4);
+        draw_spike(fb, cx + hw, cy + 5, cx + hw + r_r, cy + 5);
         // Top spikes
-        draw_spike(fb, cx - 5, by - h, cx - 5, by - h - sp);
-        draw_spike(fb, cx + 5, by - h, cx + 5, by - h - sp);
-        // Corner diagonal spikes when sliding for savage silhouette!
-        if sliding {
-            draw_spike(fb, cx - hw + 1, by - h + 1, cx - hw - sp + 2, by - h - sp + 2);
-            draw_spike(fb, cx + hw - 1, by - h + 1, cx + hw + sp - 2, by - h - sp + 2);
+        draw_spike(fb, cx - 5, by - h, cx - 5, by - h - u_r);
+        draw_spike(fb, cx + 5, by - h, cx + 5, by - h - u_r);
+        // Bottom spikes when slamming downward!
+        if d_r > 0 {
+            draw_spike(fb, cx - 5, by, cx - 5, by + d_r);
+            draw_spike(fb, cx + 5, by, cx + 5, by + d_r);
         }
     }
 
@@ -203,7 +210,7 @@ pub fn draw_rune_tablet(fb: &mut [u32], cx: i32, by: i32, near: bool, tick: u32)
 pub fn draw_cube_portrait(fb: &mut [u32], x: i32, y: i32, rising: bool) {
     fill_rect(fb, x, y, 28, 28, 0x101321);
     fill_rect(fb, x + 1, y + 1, 26, 26, 0x1A2238);
-    draw_the_cube(fb, x + 14, y + 25, true, false, false, false, if rising { 2 } else { 0 }, false, 0.0, if rising { 6 } else { 0 }, 0);
+    draw_the_cube(fb, x + 14, y + 25, true, false, false, false, 0.0, 0.0, if rising { 2 } else { 0 }, false, 0.0, if rising { 6 } else { 0 }, 0);
 }
 
 // Chromatic dark ink (never pure dead black — keeps moody shadows rich & warm!)

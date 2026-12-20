@@ -114,10 +114,13 @@ mod tests {
         assert!(g.world.spikes_unlocked, "Defeating Boss 1 must unlock Frost Spikes!");
         g.world.dialogue = None;
 
-        // Toggle Frost Spikes ON with C/prism button
+        // Hold Frost Spikes ON with C/prism button (releasing retracts!)
         let _ = g.step_frame(InputState::default(), false, true, false);
         assert!(g.world.spikes_out);
         let _ = g.step_frame(InputState::default(), false, false, false);
+        assert!(!g.world.spikes_out, "Releasing Spikes button must retract spikes!");
+        let _ = g.step_frame(InputState::default(), false, true, false);
+        assert!(g.world.spikes_out);
 
         // Aim straight right into wall with Spikes ON -> preview stops cleanly at wall (stick)!
         g.world.px = 420.0;
@@ -136,7 +139,7 @@ mod tests {
         g.world.vx = 6.5;
         g.world.vy = 0.0;
         for _ in 0..8 {
-            let _ = g.step_frame(InputState::default(), false, false, false);
+            let _ = g.step_frame(InputState::default(), false, true, false);
             if g.world.clinging_wall != 0 { break; }
         }
         assert_eq!(g.world.clinging_wall, 1, "Spiky Cube must stick to vertical wall!");
@@ -155,7 +158,7 @@ mod tests {
             alive: true, timer: 10, is_elite: false, shielded: true, telegraph: false,
             chill: 0, hurt_flash: 0, stagger: 0,
         }];
-        let _ = g.step_frame(InputState::default(), false, false, false);
+        let _ = g.step_frame(InputState::default(), false, true, false);
         assert_eq!(g.world.enemies[0].hp, 2, "Spiky Cube must deal 1+2=3 dmg through HardHat shield!");
     }
 

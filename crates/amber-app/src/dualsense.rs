@@ -332,6 +332,7 @@ mod imp {
                 out.quick_save = rb_edge;
             } else {
                 out.weapon_prev = lb_edge;
+                out.weapon_prev_held = st.lb;
                 out.weapon_next = rb_edge;
                 out.slide_held = st.rb;
             }

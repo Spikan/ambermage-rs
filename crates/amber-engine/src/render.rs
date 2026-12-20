@@ -296,8 +296,22 @@ impl AmberGame {
             }
         }
 
-        // 13. THE CUBE!
+        // 13. THE CUBE! (with directional spikes pointing along clinging wall or travel/aim vector!)
         if self.world.mode != Mode::Dead {
+            let (sp_dx, sp_dy) = if self.world.clinging_wall == -1 {
+                (-1.0, 0.0)
+            } else if self.world.clinging_wall == 1 {
+                (1.0, 0.0)
+            } else if self.world.clinging_wall == 2 {
+                (0.0, -1.0)
+            } else if self.world.aiming {
+                (self.world.aim_dx, self.world.aim_dy)
+            } else if self.world.vx.abs() > 0.5 || self.world.vy.abs() > 0.5 {
+                let len = self.world.vx.hypot(self.world.vy).max(0.01);
+                (self.world.vx / len, self.world.vy / len)
+            } else {
+                (if self.world.facing_right { 1.0 } else { -1.0 }, 0.0)
+            };
             draw_the_cube(
                 fb,
                 self.world.px as i32 + ox,
@@ -306,6 +320,8 @@ impl AmberGame {
                 self.world.on_ground,
                 self.world.slide_timer > 0 || self.world.aiming,
                 self.world.spikes_out,
+                sp_dx,
+                sp_dy,
                 self.world.bounce_combo,
                 self.world.hurt_timer > 0 && (self.world.tick & 2) == 0,
                 self.world.squash,
@@ -638,7 +654,7 @@ impl AmberGame {
         }
 
         // Heroic glossy cyan THE CUBE overlooking the gothic Citadel!
-        draw_the_cube(fb, 353, 224, false, true, false, false, 0, false, 0.0, if (self.world.tick / 35) % 4 == 0 { 8 } else { 0 }, self.world.tick);
+        draw_the_cube(fb, 353, 224, false, true, false, false, -1.0, 0.0, 0, false, 0.0, if (self.world.tick / 35) % 4 == 0 { 8 } else { 0 }, self.world.tick);
 
         radial_glow(fb, 104, 62, 74, 0x5CEBFF, 28);
         draw_text_shadow(fb, 38, 36, "THE", 0x9DEFFF, 4);
@@ -677,7 +693,7 @@ impl AmberGame {
             draw_text_shadow(fb, 76, 118, "MOVE / AIM       : ARROWS / WASD / D-PAD", 0xECFCFF, 1);
             draw_text_shadow(fb, 76, 134, "JUMP             : Z / SPACE / CROSS", 0xECFCFF, 1);
             draw_text_shadow(fb, 76, 150, "AIM / LAUNCH     : HOLD X/SHIFT -> RELEASE!", 0x9DEFFF, 1);
-            draw_text_shadow(fb, 76, 166, "FROST SPIKES     : C / R-CLICK / TRI / L1", 0xFFD23F, 1);
+            draw_text_shadow(fb, 76, 166, "FROST SPIKES     : HOLD C / R-CLICK / L1", 0xFFD23F, 1);
             draw_text_shadow(fb, 76, 182, "INTERACT / READ  : UP  |  ENTER: PAUSE", 0x57E37A, 1);
             draw_text_shadow(fb, 168, 198, "PRESS ANY KEY TO CLOSE", 0x9C94B8, 1);
         }

@@ -164,7 +164,7 @@ fn main() {
     println!("  Arrows/WASD/D-Pad    : Move / Aim");
     println!("  Z / Space / Cross    : Jump");
     println!("  X / Shift / Square   : Slide & Ricochet (Your body is the weapon!)");
-    println!("  C / Q / Right-Click  : Toggle Frost Spikes (grab walls/ceilings & +2 dmg!)");
+    println!("  C / Q / Right-Click  : Hold Frost Spikes (grab walls/ceilings & +2 dmg!)");
     println!("  UP                   : Read Tablet / Talk / Save / Buy");
     println!("  Enter: Pause Menu    | Tab / P: World Map | M: Music");
 
@@ -242,8 +242,8 @@ fn main() {
         let input = InputState { p1: kb_mask | pad.nes_mask, p2: 0 };
         let stereo = game.step_frame(
             input,
-            kb_dash || mouse_slide || pad.weapon_next,
-            kb_spell || kb_slash || mouse_prism || pad.weapon_prev || pad.rapid_fire,
+            kb_dash || mouse_slide || pad.slide_held,
+            kb_spell || kb_slash || mouse_prism || pad.weapon_prev_held || pad.rapid_fire,
             false,
         );
         if !muted { audio.push_stereo(&stereo); }
