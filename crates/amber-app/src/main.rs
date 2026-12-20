@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use amber_engine::{btn, AmberGame, InputState, SCREEN_H, SCREEN_W};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use gamepad::GamepadManager;
-use minifb::{Key, KeyRepeat, Scale, Window, WindowOptions};
+use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
 
 const MAX_AUDIO_BUFFER_SAMPLES: usize = 16_384;
 
@@ -192,6 +192,8 @@ fn main() {
     let mut next_frame = Instant::now();
     let mut muted = false;
 
+    let mut prev_mouse: Option<(f32, f32)> = None;
+    let mut mouse_aim_active = false;
     while win.is_open() && !win.is_key_down(Key::Escape) && !game.should_quit {
         if win.is_key_pressed(Key::M, KeyRepeat::No) {
             game.audio.music_enabled = !game.audio.music_enabled;
@@ -212,12 +214,36 @@ fn main() {
 
         let (kb_mask, kb_dash, kb_spell, kb_slash) = read_keyboard(&win);
         let pad = pads.poll();
-        game.set_analog_aim(pad.aim_x, pad.aim_y);
+        let (mut aim_x, mut aim_y) = (pad.aim_x, pad.aim_y);
+        let mouse_slide = win.get_mouse_down(MouseButton::Left);
+        let mouse_prism = win.get_mouse_down(MouseButton::Right);
+        let mpos = win.get_mouse_pos(MouseMode::Clamp);
+        if let Some((mx, my)) = mpos {
+            if let Some((pmx, pmy)) = prev_mouse {
+                if (mx - pmx).abs() > 1.0 || (my - pmy).abs() > 1.0 {
+                    mouse_aim_active = true;
+                }
+            }
+            prev_mouse = Some((mx, my));
+        }
+        // Pressing directional keys or using analog stick clears mouse override cleanly
+        if (aim_x * aim_x + aim_y * aim_y) >= 0.05 {
+            mouse_aim_active = false;
+        } else if (mouse_slide || (kb_dash && mouse_aim_active)) && mpos.is_some() {
+            let (mx, my) = mpos.unwrap();
+            let dx = mx - game.player_screen_x();
+            let dy = my - game.player_screen_y();
+            if dx * dx + dy * dy > 16.0 {
+                aim_x = dx;
+                aim_y = dy;
+            }
+        }
+        game.set_analog_aim(aim_x, aim_y);
         let input = InputState { p1: kb_mask | pad.nes_mask, p2: 0 };
         let stereo = game.step_frame(
             input,
-            kb_dash || pad.weapon_next,
-            kb_spell || kb_slash || pad.weapon_prev || pad.rapid_fire,
+            kb_dash || mouse_slide || pad.weapon_next,
+            kb_spell || kb_slash || mouse_prism || pad.weapon_prev || pad.rapid_fire,
             false,
         );
         if !muted { audio.push_stereo(&stereo); }

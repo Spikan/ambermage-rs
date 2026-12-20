@@ -54,6 +54,14 @@ impl AmberGame {
         g
     }
 
+    pub fn player_screen_x(&self) -> f32 {
+        self.world.px - self.world.cam_x
+    }
+
+    pub fn player_screen_y(&self) -> f32 {
+        self.world.py - 12.0 - self.world.cam_y
+    }
+
     pub fn set_analog_aim(&mut self, ax: f32, ay: f32) {
         let mag = (ax * ax + ay * ay).sqrt();
         if mag > 0.22 {

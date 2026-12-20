@@ -80,6 +80,16 @@ pub extern "C" fn restart(seed_lo: u32, seed_hi: u32) {
 }
 
 #[no_mangle]
+pub extern "C" fn player_screen_x() -> f32 {
+    STATE.with(|s| s.borrow().as_ref().map(|st| st.game.player_screen_x()).unwrap_or(240.0))
+}
+
+#[no_mangle]
+pub extern "C" fn player_screen_y() -> f32 {
+    STATE.with(|s| s.borrow().as_ref().map(|st| st.game.player_screen_y()).unwrap_or(135.0))
+}
+
+#[no_mangle]
 pub extern "C" fn set_aim(ax: f32, ay: f32) {
     STATE.with(|s| {
         if let Some(ref mut st) = *s.borrow_mut() {
