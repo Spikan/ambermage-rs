@@ -15,7 +15,7 @@ pub mod traits;
 pub mod types;
 pub mod world;
 
-pub use audio::{ChiptuneEngine, Sfx};
+pub use audio::{ChiptuneEngine, MidiEvent, Sfx};
 pub use font::{RENDER_SCALE, SCREEN_H, SCREEN_W, WORLD_H, WORLD_W};
 pub use game::CubeGame;
 pub use items::{ItemId, Stats};

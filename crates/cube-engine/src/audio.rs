@@ -34,6 +34,20 @@ pub enum Sfx {
 
 pub const SFX_COUNT: usize = 19;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MidiEvent {
+    Program { ch: u8, program: u8 },
+    NoteOn { ch: u8, key: u8, vel: u8, dur_frames: u16 },
+    NoteOff { ch: u8, key: u8 },
+}
+
+#[derive(Clone, Copy)]
+struct ActiveMidiNote {
+    ch: u8,
+    key: u8,
+    frames_left: u16,
+}
+
 #[derive(Clone, Copy)]
 struct SeqEvent {
     patch: YmPatch,
@@ -50,9 +64,13 @@ pub struct ChiptuneEngine {
     ym: Ym2612,
     wavs: WavMixer,
     sfx_wav_map: [Option<usize>; SFX_COUNT],
+    midi_out: Vec<MidiEvent>,
+    midi_active: Vec<ActiveMidiNote>,
+    midi_presets: [u8; 16],
     step_tick: u32,
     step_idx: usize,
     seq_queue: Vec<SeqEvent>,
+    pub external_sf2: bool,
     pub music_enabled: bool,
     pub stereo_warm: bool,
     pub sample_rate: u32,
@@ -65,13 +83,46 @@ impl ChiptuneEngine {
             ym: Ym2612::new(sr),
             wavs: WavMixer::new(),
             sfx_wav_map: [None; SFX_COUNT],
+            midi_out: Vec::with_capacity(32),
+            midi_active: Vec::with_capacity(24),
+            midi_presets: [255; 16],
             step_tick: 0,
             step_idx: 0,
             seq_queue: Vec::with_capacity(16),
+            external_sf2: false,
             music_enabled: true,
             stereo_warm: true,
             sample_rate: sr,
         }
+    }
+
+    /// Drain pending General MIDI events for an external SoundFont synth (`rustysynth`).
+    pub fn take_midi_events(&mut self) -> Vec<MidiEvent> {
+        std::mem::take(&mut self.midi_out)
+    }
+
+    fn emit_midi_program(&mut self, ch: u8, program: u8) {
+        if self.external_sf2 && self.midi_presets[ch as usize & 15] != program {
+            self.midi_presets[ch as usize & 15] = program;
+            self.midi_out.push(MidiEvent::Program { ch, program });
+        }
+    }
+
+    fn emit_midi_note(&mut self, ch: u8, key: u8, vel: u8, dur_frames: u16) {
+        if !self.external_sf2 {
+            return;
+        }
+        // Release any previous note on the exact same (ch, key) cleanly first
+        if let Some(pos) = self.midi_active.iter().position(|n| n.ch == ch && n.key == key) {
+            self.midi_out.push(MidiEvent::NoteOff { ch, key });
+            self.midi_active.swap_remove(pos);
+        }
+        self.midi_out.push(MidiEvent::NoteOn { ch, key, vel, dur_frames });
+        self.midi_active.push(ActiveMidiNote {
+            ch,
+            key,
+            frames_left: dur_frames.max(1),
+        });
     }
 
     /// Override any SFX slot with an uncompressed 16-bit PCM `.wav` file!
@@ -111,12 +162,79 @@ impl ChiptuneEngine {
     fn trigger_param(&mut self, kind: Sfx, param: u8) {
         if let Some(clip_id) = self.sfx_wav_map[kind as usize] {
             let vol = match kind {
-                Sfx::Skate | Sfx::UiMove | Sfx::VoiceMid | Sfx::VoiceUp => 0.45,
-                Sfx::Land | Sfx::Pickup => 0.55,
-                _ => 0.72,
+                Sfx::Skate | Sfx::UiMove | Sfx::VoiceMid | Sfx::VoiceUp => 0.42,
+                Sfx::Land | Sfx::Pickup => 0.52,
+                _ => 0.68,
             };
             self.wavs.play(clip_id, self.sample_rate, vol);
             return;
+        }
+        // When GeneralUser GS / SoundFont is active, play REAL sampled GM instruments for bells,
+        // chimes, jumps, fanfares, and UI ticks!
+        if self.external_sf2 {
+            match kind {
+                Sfx::Bounce => {
+                    // REAL sampled GM Tubular Bell (preset 14), clean single bell slot!
+                    let notes = [69u8, 71, 74, 76, 78, 81, 83, 86, 88];
+                    let k = notes[(param as usize).min(notes.len() - 1)];
+                    self.emit_midi_program(4, 14);
+                    self.emit_midi_note(4, k, 96, 48);
+                    return;
+                }
+                Sfx::Jump => {
+                    // Subtle wooden marimba hop (preset 12)
+                    self.emit_midi_program(5, 12);
+                    self.emit_midi_note(5, 67, 68, 6);
+                    return;
+                }
+                Sfx::Pickup => {
+                    // Crisp glockenspiel / music box coin sparkle (preset 9)
+                    self.emit_midi_program(5, 9);
+                    self.emit_midi_note(5, 86, 76, 10);
+                    return;
+                }
+                Sfx::UiMove => {
+                    self.emit_midi_program(5, 12);
+                    self.emit_midi_note(5, 76, 50, 3);
+                    return;
+                }
+                Sfx::UiConfirm => {
+                    self.emit_midi_program(5, 10);
+                    self.emit_midi_note(5, 74, 72, 12);
+                    self.emit_midi_note(5, 81, 70, 14);
+                    return;
+                }
+                Sfx::UiCancel => {
+                    self.emit_midi_program(5, 12);
+                    self.emit_midi_note(5, 62, 58, 8);
+                    return;
+                }
+                Sfx::ItemGet => {
+                    self.emit_midi_program(4, 14);
+                    for (i, &k) in [62u8, 66, 69, 74, 78].iter().enumerate() {
+                        self.emit_midi_note(4, k, 88, 30 + (i as u16) * 4);
+                    }
+                    return;
+                }
+                Sfx::BossWin => {
+                    self.emit_midi_program(4, 14);
+                    for &k in &[50u8, 57, 62, 66, 69, 74] {
+                        self.emit_midi_note(4, k, 92, 60);
+                    }
+                    return;
+                }
+                Sfx::VoiceMid => {
+                    self.emit_midi_program(5, 12);
+                    self.emit_midi_note(5, 62, 42, 2);
+                    return;
+                }
+                Sfx::VoiceUp => {
+                    self.emit_midi_program(5, 12);
+                    self.emit_midi_note(5, 67, 46, 3);
+                    return;
+                }
+                _ => {}
+            }
         }
         match kind {
             Sfx::Jump => {
@@ -288,12 +406,30 @@ impl ChiptuneEngine {
             }
         }
 
+        // Expire finished SoundFont MIDI notes cleanly so nothing ever hangs!
+        if self.external_sf2 {
+            let mut j = 0;
+            while j < self.midi_active.len() {
+                if self.midi_active[j].frames_left <= 1 {
+                    let n = self.midi_active.swap_remove(j);
+                    self.midi_out.push(MidiEvent::NoteOff { ch: n.ch, key: n.key });
+                } else {
+                    self.midi_active[j].frames_left -= 1;
+                    j += 1;
+                }
+            }
+        }
+
         if self.music_enabled && playing_music {
             self.tick_music(boss_mode, floor);
         }
 
         let frames = (self.sample_rate as usize) / 60;
-        let mut out = self.ym.render_stereo(frames.max(64), self.stereo_warm);
+        let mut out = if self.external_sf2 {
+            vec![0i16; frames.max(64) * 2]
+        } else {
+            self.ym.render_stereo(frames.max(64), self.stereo_warm)
+        };
         self.wavs.mix_into(&mut out);
         out
     }
@@ -409,6 +545,40 @@ impl ChiptuneEngine {
         if self.step_tick == 0 {
             let s = self.step_idx & 31;
             let step_sec = (frames_per_step as f32) / 60.0;
+
+            if self.external_sf2 {
+                let (lead_prog, arp_prog) = match (boss_mode, track_id) {
+                    (true, _) | (false, 3) => (61u8, 6u8), // Brass Section + Harpsichord
+                    (false, 2) => (61u8, 6u8),             // Clockwork Brass + Harpsichord
+                    _ => (19u8, 10u8),                     // Church Organ + Music Box!
+                };
+                self.emit_midi_program(0, 33); // Fingered Bass
+                self.emit_midi_program(1, lead_prog);
+                self.emit_midi_program(2, arp_prog);
+                self.emit_midi_program(3, 48); // String Ensemble 1 (lush SNES/Undertale pad!)
+                if bass[s] > 0 {
+                    self.emit_midi_note(0, bass[s] as u8, 92, (frames_per_step as u16) * 2);
+                }
+                if lead[s] > 0 {
+                    self.emit_midi_note(1, lead[s] as u8, 84, (frames_per_step as u16) * 2);
+                }
+                if arp[s] > 0 {
+                    self.emit_midi_note(2, arp[s] as u8, 56, frames_per_step as u16);
+                }
+                if s % 8 == 0 && bass[s] > 0 {
+                    self.emit_midi_note(3, (bass[s] + 12) as u8, 58, (frames_per_step as u16) * 8);
+                    self.emit_midi_note(3, (bass[s] + 19) as u8, 50, (frames_per_step as u16) * 8);
+                }
+                if has_drums {
+                    if s % 4 == 0 {
+                        self.emit_midi_note(9, 36, 94, 4); // Kick
+                    } else if s % 4 == 2 {
+                        self.emit_midi_note(9, 38, 82, 4); // Snare
+                    } else {
+                        self.emit_midi_note(9, 42, 48, 2); // Closed Hat
+                    }
+                }
+            } else {
             // Channel 0: Heavy Genesis Slap/Synth Bass (centered)
             if bass[s] > 0 {
                 self.ym.note_on(
@@ -481,6 +651,7 @@ impl ChiptuneEngine {
                 } else if s % 4 == 2 {
                     self.ym.note_on(4, PATCH_WOOD_SMASH, 190.0, 88.0, 14.0, 0.06, 0.16, 1, 0.48, 28.0, 0.30);
                 }
+            }
             }
         }
 

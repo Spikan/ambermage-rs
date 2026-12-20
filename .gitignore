@@ -4,5 +4,7 @@
 *.log
 web/*.wasm
 *_save.txt
+soundfonts/*.sf2
+*.zip
 .DS_Store
 Thumbs.db

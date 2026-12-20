@@ -4,6 +4,7 @@
 
 mod dualsense;
 mod gamepad;
+mod sf2;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -261,6 +262,11 @@ fn main() {
     if let Ok(saved) = std::fs::read_to_string(SAVE_FILE) {
         game.load_meta(&saved);
     }
+    // Load GeneralUser GS (or any `.sf2` inside `soundfonts/`) for real sampled instruments!
+    let mut sf2_synth = sf2::Sf2Synth::try_load("soundfonts/GeneralUser_GS.sf2", audio.sample_rate);
+    if sf2_synth.is_some() {
+        game.audio.external_sf2 = true;
+    }
     // Load any optional CC0/custom PCM `.wav` overrides from `sfx/`!
     let sfx_files: &[(&str, cube_engine::Sfx)] = &[
         ("sfx/jump.wav", cube_engine::Sfx::Jump),
@@ -402,11 +408,15 @@ fn main() {
         };
         let play_mouse_slide = !in_menu && mouse_slide;
         let play_mouse_spikes = !in_menu && mouse_spikes;
-        let stereo = game.step_frame(
+        let mut stereo = game.step_frame(
             input,
             kb_slide || play_mouse_slide || pad.slide_held,
             kb_spikes || play_mouse_spikes || pad.spikes_held,
         );
+        if let Some(ref mut sf) = sf2_synth {
+            let midi = game.audio.take_midi_events();
+            sf.render_and_mix(&midi, &mut stereo);
+        }
         if !muted {
             audio.push_stereo(&stereo);
         }
