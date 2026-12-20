@@ -6,6 +6,10 @@
 //! - Subtle edge vignette so torches, spells, and silhouettes pop with real depth.
 
 use crate::font::{fill_rect, fill_rect_alpha, put_px, SCREEN_H, SCREEN_W};
+use crate::gfx::{
+    draw_godray, draw_line, draw_moody_vignette, draw_ring, fill_circle, fill_ellipse_alpha,
+    radial_glow,
+};
 use crate::rooms::{Biome, RoomKind, RoomTile, TILE};
 use crate::world::WorldRoom;
 
@@ -114,71 +118,75 @@ pub fn draw_biome_backdrop(
     // 3. Biome-specific parallax architecture & animated props
     match b.id {
         0 => {
-            // Dusk Citadel: gothic arched stained-glass windows + diagonal moonbeams + amber banners
+            // Dusk Citadel: gothic arched lancet stained-glass windows + volumetric moonbeams + swaying banners
             for &wx in &[84, 240, 396] {
                 let x = wx + par;
-                // Tall pointed lancet window frame
-                fill_rect(fb, x - 18, 54 + sy_off, 36, 98, 0x130F21);
-                fill_rect_alpha(fb, x - 14, 60 + sy_off, 28, 86, 0x3C528A, 145);
-                fill_rect_alpha(fb, x - 10, 50 + sy_off, 20, 12, 0x5A76B5, 130);
+                radial_glow(fb, x, 92 + sy_off, 52, 0x5A76B5, 34);
+                // Pointed lancet arch frame
+                fill_rect(fb, x - 18, 56 + sy_off, 36, 94, 0x110C1E);
+                fill_circle(fb, x, 58 + sy_off, 16, 0x110C1E);
+                fill_rect_alpha(fb, x - 14, 62 + sy_off, 28, 84, 0x3C528A, 155);
+                fill_circle(fb, x, 62 + sy_off, 13, 0x4E68A6);
+                // Soft inner rose/gold stained glass glint
+                fill_circle(fb, x, 62 + sy_off, 6, 0x7A9AD6);
                 // Mullion crossbars
-                fill_rect(fb, x - 1, 50 + sy_off, 2, 98, 0x1B162B);
-                fill_rect(fb, x - 14, 92 + sy_off, 28, 2, 0x1B162B);
-                fill_rect(fb, x - 14, 122 + sy_off, 28, 2, 0x1B162B);
-                // Subtle diagonal moonlight shaft
-                for s in 0..10i32 {
-                    fill_rect_alpha(fb, x - 10 + s * 3, 148 + s * 9 + sy_off, 28, 10, 0x7CF3FF, 16);
-                }
+                fill_rect(fb, x - 1, 48 + sy_off, 2, 100, 0x161126);
+                fill_rect(fb, x - 14, 92 + sy_off, 28, 2, 0x161126);
+                fill_rect(fb, x - 14, 122 + sy_off, 28, 2, 0x161126);
+                // True soft diagonal volumetric moonbeam!
+                draw_godray(fb, x, 136 + sy_off, 24, 58, 128, 38, 0x7CF3FF, 28);
             }
             // Gently swaying heraldic amber banners between windows
             for &bx in &[162, 318] {
                 let x = bx + par_far;
-                let sway = ((tick / 14 + bx as u32) % 3) as i32 - 1;
+                let sway = ((tick as f32 * 0.05 + bx as f32 * 0.1).sin() * 2.0) as i32;
                 fill_rect(fb, x - 10, 44 + sy_off, 20, 3, 0xC98D49);
-                fill_rect(fb, x - 7, 47 + sy_off, 14, 48, 0x7A271B);
-                fill_rect(fb, x - 5, 49 + sy_off, 10, 42, 0xB84618);
-                fill_rect(fb, x - 2, 60 + sy_off, 4, 16, 0xFFD23F);
-                fill_rect(fb, x - 7 + sway, 95 + sy_off, 5, 8, 0x7A271B);
-                fill_rect(fb, x + 2 + sway, 95 + sy_off, 5, 8, 0x7A271B);
+                fill_rect(fb, x - 7, 47 + sy_off, 14, 48, 0x6E2019);
+                fill_rect(fb, x - 5, 49 + sy_off, 10, 42, 0xA83D18);
+                fill_ellipse_alpha(fb, x, 68 + sy_off, 3, 9, 0xFFD23F, 210);
+                fill_rect(fb, x - 7 + sway, 95 + sy_off, 5, 8, 0x6E2019);
+                fill_rect(fb, x + 2 + sway, 95 + sy_off, 5, 8, 0x6E2019);
+            }
+            // Drifting low cathedral mist
+            for m in 0..5i32 {
+                let mx = ((m * 110 + (tick as i32 / 3)) % (SCREEN_W as i32 + 120)) - 60;
+                fill_ellipse_alpha(fb, mx, 234 + sy_off, 64, 14, 0x2C284A, 48);
             }
         }
         1 => {
-            // Sunken Crypt: mossy stone aqueduct arches, hanging iron chains, caustic water shimmer & drips
+            // Sunken Crypt: mossy arched stone aqueducts, iron chains, caustic glow & dripping water
             for &ax in &[70, 190, 310, 430] {
                 let x = ax + par;
                 fill_rect_alpha(fb, x - 24, 52 + sy_off, 12, 160, 0x0A1E24, 175);
                 fill_rect_alpha(fb, x + 12, 52 + sy_off, 12, 160, 0x0A1E24, 175);
-                fill_rect_alpha(fb, x - 24, 48 + sy_off, 48, 16, 0x0F2B33, 185);
-                // Moss streak
+                fill_circle(fb, x, 58 + sy_off, 24, 0x0E2930);
+                fill_circle(fb, x, 66 + sy_off, 14, 0x081C24);
                 fill_rect_alpha(fb, x - 18, 60 + sy_off, 4, 24, 0x3D9970, 130);
-                // Hanging iron chain
                 let cx = x + 32;
                 for link in (40..136).step_by(8) {
                     fill_rect(fb, cx, link + sy_off, 2, 5, if (link / 8) % 2 == 0 { 0x4E7C85 } else { 0x264B52 });
                 }
             }
-            // Falling water droplets
             for d in 0..7u32 {
                 let dx = ((d * 73 + 35) % 440) as i32 + 20 + par_far;
                 let dy = 34 + (((tick * 2 + d * 41) % 202) as i32) + sy_off;
-                fill_rect(fb, dx, dy, 2, 5, 0x7CEEFF);
+                draw_line(fb, dx, dy, dx, dy + 4, 1, 0x7CEEFF);
             }
-            // Rippling caustic cyan shimmer along flooded floor line
-            for wx in (0..SCREEN_W as i32).step_by(8) {
-                let ph = ((tick as i32 / 3) + wx / 8) % 6;
-                if ph < 2 {
-                    fill_rect_alpha(fb, wx, 224 + sy_off, 8, 16, 0x4CE3E8, 38);
-                }
+            for wx in (0..SCREEN_W as i32).step_by(32) {
+                let ph = ((tick as f32 * 0.08 + wx as f32 * 0.05).sin() * 6.0) as i32;
+                radial_glow(fb, wx + 16, 232 + ph + sy_off, 28, 0x4CE3E8, 28);
             }
         }
         2 => {
-            // Clockwork Vault: rotating interlocking brass gears & vertical conduits
+            // Clockwork Vault: rotating shaded brass gears, volumetric amber dust shafts & conduits
             let a1 = tick as f32 * 0.015;
             let a2 = -(tick as f32) * 0.022;
-            draw_gear(fb, 112 + par_far, 118 + sy_off, 26, a1, 0x5E4728, 0xA88044);
-            draw_gear(fb, 152 + par_far, 154 + sy_off, 16, a2, 0x785B33, 0xD4A85A);
-            draw_gear(fb, 368 + par_far, 108 + sy_off, 30, -a1 * 0.9, 0x543E24, 0x9C753D);
-            draw_gear(fb, 326 + par_far, 148 + sy_off, 18, a2 * 1.1, 0x785B33, 0xD4A85A);
+            draw_godray(fb, 140 + par_far, 28 + sy_off, 26, 66, 210, 44, 0xFFB042, 22);
+            draw_godray(fb, 340 + par_far, 28 + sy_off, 26, 66, 210, -44, 0xFFD23F, 20);
+            draw_gear(fb, 112 + par_far, 118 + sy_off, 28, a1, 0x5E4728, 0xB88E4A);
+            draw_gear(fb, 154 + par_far, 156 + sy_off, 17, a2, 0x785B33, 0xE0B462);
+            draw_gear(fb, 368 + par_far, 108 + sy_off, 32, -a1 * 0.9, 0x543E24, 0xA88044);
+            draw_gear(fb, 324 + par_far, 150 + sy_off, 19, a2 * 1.1, 0x785B33, 0xE0B462);
             for &px in &[56, 240, 424] {
                 let x = px + par;
                 fill_rect_alpha(fb, x - 6, 32 + sy_off, 12, 208, 0x261B12, 180);
@@ -189,40 +197,34 @@ pub fn draw_biome_backdrop(
             }
         }
         3 => {
-            // Cinder Sanctum: jagged basalt pillars + glowing molten lava channel along back base
+            // Cinder Sanctum: jagged basalt pillars with pulsing magma veins & rising heat glow!
+            for lx in (0..SCREEN_W as i32).step_by(40) {
+                let pulse = 36 + (((tick as f32 * 0.09 + lx as f32 * 0.05).sin() * 14.0) as i32).max(0) as u32;
+                radial_glow(fb, lx + 20, 244 + sy_off, 48, 0xFF5A1F, pulse);
+            }
             for &px in &[64, 176, 304, 416] {
                 let x = px + par;
                 fill_rect_alpha(fb, x - 14, 32 + sy_off, 28, 208, 0x1E0D10, 195);
                 fill_rect_alpha(fb, x - 10, 32 + sy_off, 5, 208, 0x4F2120, 130);
-                // Glowing ember vein inside column
                 let pulse = if ((tick / 8 + px as u32) % 3) == 0 { 0xFF9F43 } else { 0xC94726 };
-                fill_rect_alpha(fb, x + 2, 72 + sy_off, 2, 110, pulse, 120);
-            }
-            // Animated molten glow rising from floor edge
-            for lx in (0..SCREEN_W as i32).step_by(12) {
-                let wave = (((tick as i32 / 5) + lx / 12) % 4) * 2;
-                fill_rect_alpha(fb, lx, 212 - wave + sy_off, 12, 28 + wave, 0xFF5A1F, 42);
-                if wave == 0 {
-                    fill_rect_alpha(fb, lx + 2, 232 + sy_off, 8, 8, 0xFFD23F, 68);
-                }
+                fill_rect_alpha(fb, x + 2, 72 + sy_off, 2, 110, pulse, 135);
             }
         }
         _ => {
-            // Solar Spire: soaring gold columns, radiant spinning astrolabe ring & warm god-rays
+            // Solar Spire: soaring gold columns, radiant circular astrolabe rings & cathedral god-rays!
             let cx = 240 + par_far;
             let cy = 120 + sy_off;
-            fill_rect_alpha(fb, cx - 54, cy - 54, 108, 108, 0xFFD23F, 22);
-            for k in 0..12 {
-                let ang = tick as f32 * 0.012 + (k as f32 / 12.0) * std::f32::consts::TAU;
-                let rx = cx + (ang.cos() * 44.0) as i32;
-                let ry = cy + (ang.sin() * 44.0) as i32;
-                fill_rect_alpha(fb, rx - 3, ry - 3, 6, 6, if k % 2 == 0 { 0xFFF7B8 } else { 0xE6C46A }, 150);
+            radial_glow(fb, cx, cy, 86, 0xFFD23F, 48);
+            draw_ring(fb, cx, cy, 46, 2, 0xE6C46A, 150);
+            draw_ring(fb, cx, cy, 58, 1, 0xFFF2A6, 95);
+            for k in 0..8 {
+                let ang = tick as f32 * 0.012 + (k as f32 / 8.0) * std::f32::consts::TAU;
+                let rx = cx + (ang.cos() * 46.0) as i32;
+                let ry = cy + (ang.sin() * 46.0) as i32;
+                fill_circle(fb, rx, ry, if k % 2 == 0 { 3 } else { 2 }, if k % 2 == 0 { 0xFFF7B8 } else { 0xE6C46A });
             }
-            // Diagonal warm cathedral god-rays
-            for &gx in &[110, 220, 340] {
-                for s in 0..14i32 {
-                    fill_rect_alpha(fb, gx - 24 + s * 4 + par_far, 30 + s * 14 + sy_off, 32, 16, 0xFFF2A6, 14);
-                }
+            for &gx in &[110, 240, 370] {
+                draw_godray(fb, gx + par_far, 18 + sy_off, 28, 72, 232, 34, 0xFFF2A6, 24);
             }
             for &px in &[54, 148, 332, 426] {
                 let x = px + par;
@@ -380,10 +382,7 @@ pub fn draw_room_tiles(
     }
 }
 
-/// Subtle edge vignette framing every room like a lit lantern diorama.
+/// True radial atmospheric vignette framing every room like a lit cathedral diorama.
 pub fn draw_vignette(fb: &mut [u32]) {
-    fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, 6, 0x05030A, 110);
-    fill_rect_alpha(fb, 0, SCREEN_H as i32 - 6, SCREEN_W as i32, 6, 0x05030A, 110);
-    fill_rect_alpha(fb, 0, 0, 6, SCREEN_H as i32, 0x05030A, 95);
-    fill_rect_alpha(fb, SCREEN_W as i32 - 6, 0, 6, SCREEN_H as i32, 0x05030A, 95);
+    draw_moody_vignette(fb, 0x05030B, 145);
 }

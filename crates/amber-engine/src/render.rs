@@ -1,23 +1,32 @@
-//! Clean rendering layer for Amber Mage Metroidvania:
-//! parallax rooms, auto-tiles, Merchant NPC, Staff Slash crescent arc, biome-colored bullets,
-//! stylized Biome Discovery Card, Title Screen (with EXIT), Pause Menu, Stats View, and World Map.
+//! Moody atmospheric rendering layer for Amber Mage:
+//! - True sweeping crescent Staff Slash arc + swinging staff crystal!
+//! - Radial additive lighting on torches, shrines, merchant lantern, projectiles & player
+//! - Circular shockwave rings, lightning glow lines, soft round motes, door emblems
+//! - Sleek minimalist corner HUD, Castlevania/Hollow Knight bottom Boss HP bar
+//! - Cinematic twilight Title Screen with circular cratered moon & floating menu.
 
 use crate::art::{draw_biome_backdrop, draw_room_tiles, draw_vignette};
 use crate::font::{
     draw_text, draw_text_shadow, fill_rect, fill_rect_alpha, put_px, stroke_rect, SCREEN_H,
     SCREEN_W,
 };
+use crate::gfx::{
+    draw_crescent_slash, draw_glow_line, draw_line, draw_ring, fill_circle, fill_circle_alpha,
+    fill_ellipse_alpha, radial_glow,
+};
 use crate::game::AmberGame;
 use crate::items::{draw_coin_icon, draw_item_icon};
 use crate::rooms::{floor_biome, EnemyKind, PedestalKind, RoomKind, TILE};
 use crate::sprites::{
-    draw_amber_mage, draw_gargoyle, draw_hardhat, draw_iron_sentinel, draw_merchant,
-    draw_pedestal, draw_pyro_archon, draw_slime, draw_solar_sovereign, draw_urn, draw_wisp,
+    draw_amber_mage, draw_door_emblem, draw_gargoyle, draw_hardhat, draw_iron_sentinel,
+    draw_merchant, draw_pedestal, draw_pyro_archon, draw_save_shrine, draw_slime,
+    draw_solar_sovereign, draw_urn, draw_wisp,
 };
 use crate::types::{Mode, SlashDir};
 use crate::world::{DoorSide, GateKind, WorldRoom};
 
 pub const TRANS_FRAMES: u8 = 12;
+const INK: u32 = 0x120A18;
 
 impl AmberGame {
     pub(crate) fn render_room_into_prev(&mut self) {
@@ -44,61 +53,80 @@ impl AmberGame {
     ) {
         let pulse = (self.world.tick / 12) % 2 == 0;
         let (frame_c, accent_c, glow_c) = match dest_kind {
-            RoomKind::Boss => (0x7A1828, 0xFF4757, if pulse { 0xFF2E4C } else { 0xFF9F43 }),
-            RoomKind::Treasure => (0x8F6519, 0xFFE26A, if pulse { 0xFFF7B8 } else { 0xFFB042 }),
-            _ => (0x4A4169, 0x7CF3FF, if pulse { 0xFFFFFF } else { 0x7CF3FF }),
+            RoomKind::Boss => (0x6B1828, 0xFF4757, if pulse { 0xFF2E4C } else { 0xFF9F43 }),
+            RoomKind::Treasure => (0x7D581B, 0xFFE26A, if pulse { 0xFFF7B8 } else { 0xFFB042 }),
+            _ => (0x3D355C, 0x7CF3FF, if pulse { 0xE6FCFF } else { 0x62C8E8 }),
         };
         let ox = sx_off - cam_x;
         let oy = sy_off - cam_y;
         match side {
             DoorSide::Left => {
                 let y = room.door_l_row as i32 * TILE + oy;
-                fill_rect(fb, ox, y - 4, 18, 72, 0x100B18);
+                fill_rect(fb, ox, y - 4, 18, 72, INK);
                 fill_rect(fb, ox, y - 2, 16, 68, frame_c);
                 if open {
-                    fill_rect(fb, ox, y + 2, 12, 60, 0x0A0812);
+                    radial_glow(fb, ox + 10, y + 32, 24, accent_c, 34);
+                    fill_rect(fb, ox, y + 2, 12, 60, 0x07040C);
                     fill_rect(fb, ox + 12, y + 2, 2, 60, accent_c);
                     draw_text_shadow(fb, ox + 18, y + 26, "<", glow_c, 1);
                 } else {
                     fill_rect(fb, ox + 4, y + 2, 8, 60, accent_c);
                 }
+                if matches!(dest_kind, RoomKind::Boss | RoomKind::Treasure) {
+                    draw_door_emblem(fb, ox + 18, y - 10, dest_kind, glow_c);
+                }
             }
             DoorSide::Right => {
                 let x = room.w as i32 * TILE - 18 + ox;
                 let y = room.door_r_row as i32 * TILE + oy;
-                fill_rect(fb, x, y - 4, 18, 72, 0x100B18);
+                fill_rect(fb, x, y - 4, 18, 72, INK);
                 fill_rect(fb, x + 2, y - 2, 16, 68, frame_c);
                 if open {
-                    fill_rect(fb, x + 6, y + 2, 12, 60, 0x0A0812);
+                    radial_glow(fb, x + 8, y + 32, 24, accent_c, 34);
+                    fill_rect(fb, x + 6, y + 2, 12, 60, 0x07040C);
                     fill_rect(fb, x + 4, y + 2, 2, 60, accent_c);
                     draw_text_shadow(fb, x - 6, y + 26, ">", glow_c, 1);
                 } else {
                     fill_rect(fb, x + 6, y + 2, 8, 60, accent_c);
                 }
+                if matches!(dest_kind, RoomKind::Boss | RoomKind::Treasure) {
+                    draw_door_emblem(fb, x - 2, y - 10, dest_kind, glow_c);
+                }
             }
             DoorSide::Up => {
                 let x = room.door_u_col as i32 * TILE + ox;
-                fill_rect(fb, x - 4, oy, 72, 28, 0x100B18);
+                fill_rect(fb, x - 4, oy, 72, 28, INK);
                 fill_rect(fb, x - 2, oy, 68, 26, frame_c);
                 if open {
-                    fill_rect(fb, x + 2, oy, 60, 22, 0x0A0812);
+                    radial_glow(fb, x + 32, oy + 14, 26, accent_c, 32);
+                    fill_rect(fb, x + 2, oy, 60, 22, 0x07040C);
                     fill_rect(fb, x - 2, oy + 22, 68, 2, accent_c);
                     draw_text_shadow(fb, x + 29, oy + 28, "^", glow_c, 1);
                 } else {
                     fill_rect(fb, x + 2, oy + 16, 60, 6, accent_c);
                 }
+                if matches!(dest_kind, RoomKind::Boss | RoomKind::Treasure) {
+                    draw_door_emblem(fb, x + 32, oy + 14, dest_kind, glow_c);
+                }
             }
             DoorSide::Down => {
                 let x = room.door_d_col as i32 * TILE + ox;
                 let y = (room.h as i32 - 2) * TILE + oy;
-                fill_rect(fb, x - 4, y - 2, 72, 34, 0x100B18);
-                fill_rect(fb, x - 2, y, 68, 32, frame_c);
+                // Recessed dark shaft opening with iron grate slats (no giant opaque brown slab!)
+                fill_rect(fb, x - 2, y + 2, 68, 30, INK);
+                fill_rect(fb, x + 2, y + 4, 60, 26, 0x07040C);
+                for sx in (x + 10..x + 60).step_by(12) {
+                    fill_rect(fb, sx, y + 5, 2, 24, 0x262038);
+                }
                 if open {
-                    fill_rect(fb, x + 2, y, 60, 6, glow_c);
-                    fill_rect(fb, x + 2, y + 6, 60, 24, 0x0A0812);
+                    radial_glow(fb, x + 32, y + 4, 24, accent_c, 28);
+                    fill_rect(fb, x + 2, y + 2, 60, 3, glow_c);
                     draw_text_shadow(fb, x + 29, y - 10, "v", glow_c, 1);
                 } else {
-                    fill_rect(fb, x + 2, y, 60, 6, accent_c);
+                    fill_rect(fb, x + 2, y + 2, 60, 3, accent_c);
+                }
+                if open && matches!(dest_kind, RoomKind::Boss | RoomKind::Treasure) {
+                    draw_door_emblem(fb, x + 32, y + 16, dest_kind, glow_c);
                 }
             }
         }
@@ -123,28 +151,34 @@ impl AmberGame {
         match side {
             DoorSide::Left => {
                 let y = room.door_l_row as i32 * TILE + oy;
-                fill_rect(fb, 2 + ox, y, 14, 64, 0x100B18);
+                radial_glow(fb, 9 + ox, y + 32, 28, col, 62);
+                fill_rect(fb, 2 + ox, y, 14, 64, INK);
                 fill_rect(fb, 4 + ox, y + 2, 10, 60, col);
                 draw_text_shadow(fb, 18 + ox, y + 26, kind.label(), bright, 1);
             }
             DoorSide::Right => {
                 let x = room.w as i32 * TILE - 16 + ox;
                 let y = room.door_r_row as i32 * TILE + oy;
-                fill_rect(fb, x, y, 14, 64, 0x100B18);
+                radial_glow(fb, x + 7, y + 32, 28, col, 62);
+                fill_rect(fb, x, y, 14, 64, INK);
                 fill_rect(fb, x + 2, y + 2, 10, 60, col);
                 draw_text_shadow(fb, x - 40, y + 26, kind.label(), bright, 1);
             }
             DoorSide::Up => {
                 let x = room.door_u_col as i32 * TILE + ox;
-                fill_rect(fb, x, 18 + oy, 64, 14, 0x100B18);
+                radial_glow(fb, x + 32, 25 + oy, 34, col, 60);
+                fill_rect(fb, x, 18 + oy, 64, 14, INK);
                 fill_rect(fb, x + 2, 20 + oy, 60, 10, col);
                 if kind == GateKind::ThreeSeals {
                     for s in 0..3u8 {
                         let lit = (self.world.seals & (1u8 << s)) != 0;
-                        fill_rect(fb, x + 10 + s as i32 * 18, 36 + oy, 8, 8, if lit { 0xFFD23F } else { 0x2D2440 });
-                        stroke_rect(fb, x + 10 + s as i32 * 18, 36 + oy, 8, 8, if lit { 0xFFFFFF } else { 0x7A7096 });
+                        fill_circle(fb, x + 14 + s as i32 * 18, 40 + oy, 5, INK);
+                        fill_circle(fb, x + 14 + s as i32 * 18, 40 + oy, 4, if lit { 0xFFD23F } else { 0x2D2440 });
+                        if lit {
+                            put_px(fb, x + 13 + s as i32 * 18, 39 + oy, 0xFFFFFF);
+                        }
                     }
-                    draw_text_shadow(fb, x + 2, 48 + oy, "3 SEALS", bright, 1);
+                    draw_text_shadow(fb, x + 11, 50 + oy, "3 SEALS", bright, 1);
                 } else {
                     draw_text_shadow(fb, x + 14, 36 + oy, kind.label(), bright, 1);
                 }
@@ -152,9 +186,10 @@ impl AmberGame {
             DoorSide::Down => {
                 let x = room.door_d_col as i32 * TILE + ox;
                 let y = (room.h as i32 - 2) * TILE + oy;
-                fill_rect(fb, x, y - 2, 64, 10, 0x100B18);
-                fill_rect(fb, x + 2, y, 60, 6, col);
-                draw_text_shadow(fb, x + 6, y - 14, kind.label(), bright, 1);
+                radial_glow(fb, x + 32, y + 3, 28, col, 48);
+                fill_rect(fb, x + 2, y, 60, 6, INK);
+                fill_rect(fb, x + 4, y + 1, 56, 4, col);
+                draw_text_shadow(fb, x + 17, y + 12, kind.label(), bright, 1);
             }
         }
     }
@@ -169,37 +204,44 @@ impl AmberGame {
         let room = &self.world.rooms[self.world.cur_room];
         let b_info = floor_biome(room.biome);
 
-        // 1. Horizontal + vertical parallax biome backdrop!
+        // 1. Horizontal + vertical parallax biome backdrop with volumetric god-rays!
         draw_biome_backdrop(fb, b_info, room.kind, self.world.tick, self.world.cam_x, self.world.cam_y, sx_off, sy_off);
 
-        // 2. Flickering wall torches
+        // 2. Atmospheric wall torches with true stepped radial pools & teardrop flame!
         for &(tx, ty) in &room.torches {
-            let flick = ((self.world.tick / 4 + tx as u32) % 3) as i32;
-            fill_rect_alpha(fb, tx - 24 + ox, ty - 26 + oy, 48, 48, b_info.mote_color, 18 + flick as u32 * 4);
-            fill_rect_alpha(fb, tx - 14 + ox, ty - 16 + oy, 28, 28, b_info.mote_color, 38 + flick as u32 * 8);
-            fill_rect(fb, tx - 2 + ox, ty + oy, 4, 10, 0x4A3022);
-            fill_rect(fb, tx - 3 + ox, ty - 6 - flick + oy, 6, 7 + flick, b_info.mote_color);
-            fill_rect(fb, tx - 1 + ox, ty - 3 + oy, 2, 4, 0xFFF7B8);
+            let flick = ((self.world.tick as f32 * 0.35 + tx as f32).sin() * 2.0) as i32;
+            let rad = 42 + flick * 2;
+            radial_glow(fb, tx + ox, ty - 4 + oy, rad, b_info.mote_color, 58 + (flick.max(0) as u32 * 8));
+            // Wrought-iron sconce bracket
+            fill_rect(fb, tx - 3 + ox, ty + 1 + oy, 6, 3, INK);
+            fill_rect(fb, tx - 2 + ox, ty + 3 + oy, 4, 8, 0x3D2A24);
+            // Teardrop layered flame
+            fill_ellipse_alpha(fb, tx + ox, ty - 3 + oy, 4, 5 + flick.max(0), b_info.mote_color, 250);
+            fill_circle(fb, tx + ox, ty - 2 + oy, 2, 0xFFF7B8);
+            put_px(fb, tx + ox, ty - 2 + oy, 0xFFFFFF);
         }
-        for m in 0..12u32 {
+
+        // Soft drifting atmospheric embers / spores
+        for m in 0..14u32 {
             let mx = ((m * 41 + room.biome * 19) % (SCREEN_W as u32 - 32)) as i32 + 16;
-            let my = SCREEN_H as i32 - 20 - (((self.world.tick + m * 23) % 230) as i32);
-            let drift = ((self.world.tick as f32 * 0.04 + m as f32).sin() * 4.0) as i32;
-            fill_rect_alpha(fb, mx + drift, my, 2, 2, b_info.mote_color, 95);
+            let my = SCREEN_H as i32 - 18 - (((self.world.tick + m * 23) % 234) as i32);
+            let drift = ((self.world.tick as f32 * 0.04 + m as f32).sin() * 5.0) as i32;
+            fill_circle_alpha(fb, mx + drift, my, 1, b_info.mote_color, 130);
+            put_px(fb, mx + drift, my, 0xFFF7E0);
         }
 
         // 3. Textured auto-tiled masonry
         let down_open = !self.room_boss_locked() && self.side_locked_gate(DoorSide::Down).is_none();
         draw_room_tiles(fb, room, b_info, cam_xi, cam_yi, sx_off, sy_off, down_open, self.world.tick);
 
-        // 4. Doors & gates
+        // 4. Doors (with restored Boss skull / Treasure crown landmarks!) & gates
         let boss_lock = self.room_boss_locked();
         if room.door_l { self.draw_world_door(fb, room, DoorSide::Left, self.door_dest_kind(-1, 0), !boss_lock && self.side_locked_gate(DoorSide::Left).is_none(), cam_xi, cam_yi, sx_off, sy_off); }
         if room.door_r { self.draw_world_door(fb, room, DoorSide::Right, self.door_dest_kind(1, 0), !boss_lock && self.side_locked_gate(DoorSide::Right).is_none(), cam_xi, cam_yi, sx_off, sy_off); }
         if room.door_u { self.draw_world_door(fb, room, DoorSide::Up, self.door_dest_kind(0, -1), !boss_lock && self.side_locked_gate(DoorSide::Up).is_none(), cam_xi, cam_yi, sx_off, sy_off); }
         if room.door_d { self.draw_world_door(fb, room, DoorSide::Down, self.door_dest_kind(0, 1), !boss_lock && self.side_locked_gate(DoorSide::Down).is_none(), cam_xi, cam_yi, sx_off, sy_off); }
         if boss_lock {
-            draw_text_shadow(fb, 206 + sx_off, 48 + sy_off, "BOSS SEALED", if (self.world.tick / 12) % 2 == 0 { 0xFF6B6B } else { 0xFFE26A }, 1);
+            draw_text_shadow(fb, 206 + sx_off, 44 + sy_off, "BOSS SEALED", if (self.world.tick / 12) % 2 == 0 { 0xFF6B6B } else { 0xFFE26A }, 1);
         }
         for g in &room.gates {
             if !self.is_gate_unlocked(g.kind, g.flag_id) {
@@ -207,31 +249,20 @@ impl AmberGame {
             }
         }
 
-        // 5. Save Shrine beacon
+        // 5. Ornate emerald Save Shrine
         if let Some((shx, shy)) = room.shrine {
-            let cx = shx as i32 + ox;
-            let by = shy as i32 + oy;
-            let bob = ((self.world.tick as f32 * 0.1).sin() * 3.0) as i32;
-            fill_rect_alpha(fb, cx - 18, by - 46, 36, 46, 0x57E37A, 40);
-            fill_rect(fb, cx - 10, by - 10, 20, 10, 0x263B3A);
-            fill_rect(fb, cx - 12, by - 12, 24, 3, 0x57E37A);
-            fill_rect(fb, cx - 5, by - 32 + bob, 10, 14, 0xB8FFCA);
-            fill_rect(fb, cx - 3, by - 30 + bob, 6, 10, 0xFFFFFF);
+            draw_save_shrine(fb, shx as i32 + ox, shy as i32 + oy, self.world.tick);
             if (self.world.px - shx).abs() < 42.0 && (self.world.py - shy).abs() < 46.0 {
-                draw_text_shadow(fb, cx - 45, by - 50, "UP: SAVE & REST", 0xB8FFCA, 1);
+                draw_text_shadow(fb, shx as i32 - 45 + ox, shy as i32 - 54 + oy, "UP: SAVE & REST", 0xB8FFCA, 1);
             }
         }
 
-        // 6. Travelling Merchant NPC & warm rug!
+        // 6. Travelling Merchant pilgrim stall & glowing brass lantern
         if let Some((mx, my)) = room.merchant {
-            let cx = mx as i32 + ox;
-            let by = my as i32 + oy;
-            fill_rect(fb, cx - 14, by - 3, 108, 4, 0x9C2847);
-            fill_rect(fb, cx - 12, by - 2, 104, 1, 0xFFD23F);
-            draw_merchant(fb, cx, by - 2, self.world.tick);
+            draw_merchant(fb, mx as i32 + ox, my as i32 + oy, self.world.tick);
         }
 
-        // 7. Urns & Pedestals
+        // 7. Amphora Urns & Glowing Pedestals
         for u in &room.urns {
             if !u.broken { draw_urn(fb, u.x as i32 + ox, u.y as i32 + oy); }
         }
@@ -257,42 +288,53 @@ impl AmberGame {
             }
         }
 
-        // 8. Afterimages & Pickups
+        // 8. Soft dash afterimages & glowing pickups
         for &(ax, ay, _fr, life) in &self.world.afterimages {
-            fill_rect_alpha(fb, ax as i32 - 7 + ox, ay as i32 - 22 + oy, 14, 22, 0xFFB042, life as u32 * 18);
+            fill_ellipse_alpha(fb, ax as i32 + ox, ay as i32 - 14 + oy, 8, 13, 0xFF9E3B, life as u32 * 16);
         }
         for pk in &self.world.pickups {
             let x = pk.x as i32 + ox;
             let y = pk.y as i32 - 5 + oy;
             match pk.kind {
-                crate::types::PickupKind::Coin => draw_coin_icon(fb, x, y, self.world.tick),
+                crate::types::PickupKind::Coin => {
+                    radial_glow(fb, x, y, 8, 0xFFD23F, 44);
+                    draw_coin_icon(fb, x, y, self.world.tick);
+                }
                 crate::types::PickupKind::Heart => {
-                    fill_rect(fb, x - 4, y - 4, 8, 8, 0x170E1A);
-                    fill_rect(fb, x - 3, y - 3, 6, 6, 0xFF5A8A);
-                    put_px(fb, x - 2, y - 2, 0xFFFFFF);
+                    radial_glow(fb, x, y, 9, 0xFF5A8A, 50);
+                    fill_circle(fb, x, y, 4, INK);
+                    fill_circle(fb, x, y, 3, 0xFF5A8A);
+                    put_px(fb, x - 1, y - 1, 0xFFFFFF);
                 }
             }
         }
 
-        // 9. Enemies (already inhabiting the room — ZERO wireframe spawn boxes!)
+        // 9. Enemies (clean atmospheric silhouettes — NO wireframe elite boxes!)
         for e in &self.world.enemies {
             if !e.alive { continue; }
             let ex = e.x as i32 + ox;
             let ey = e.y as i32 + oy;
             if e.is_elite {
-                stroke_rect(fb, ex - 11, ey - 20, 22, 21, if (self.world.tick / 4) % 2 == 0 { 0xFFD23F } else { 0xFF4757 });
+                radial_glow(fb, ex, ey - 10, 20, if (self.world.tick / 8) % 2 == 0 { 0xFFD23F } else { 0xFF4757 }, 52);
+                fill_rect(fb, ex - 3, ey - 26, 6, 3, 0xFFD23F);
+                put_px(fb, ex - 3, ey - 27, 0xFFF7B8);
+                put_px(fb, ex, ey - 28, 0xFFF7B8);
+                put_px(fb, ex + 2, ey - 27, 0xFFF7B8);
             }
             let ch = e.chill > 0 || self.world.chrono_slow > 0;
             match e.kind {
                 EnemyKind::HardHat => draw_hardhat(fb, ex, ey, e.shielded, ch, e.telegraph, self.world.tick),
                 EnemyKind::Gargoyle => {
                     if e.telegraph {
-                        let dx = self.world.px - e.x;
-                        let dy = (self.world.py - 11.0) - (e.y - 12.0);
-                        for step in 1..10 {
-                            let t = step as f32 / 10.0;
-                            fill_rect(fb, (e.x + dx * t) as i32 + ox, (e.y - 12.0 + dy * t) as i32 + oy, 2, 2, 0xFFE26A);
-                        }
+                        draw_glow_line(
+                            fb,
+                            ex,
+                            ey - 13,
+                            self.world.px as i32 + ox,
+                            self.world.py as i32 - 12 + oy,
+                            0xFFE27A,
+                            0xFF4757,
+                        );
                     }
                     draw_gargoyle(fb, ex, ey, self.world.px >= e.x, ch, e.telegraph);
                 }
@@ -300,32 +342,28 @@ impl AmberGame {
                 EnemyKind::HopSlime => draw_slime(fb, ex, ey, e.vy, ch, e.telegraph),
                 EnemyKind::IronSentinel => {
                     draw_iron_sentinel(fb, ex, ey, ch, e.hurt_flash > 0, e.telegraph, self.world.tick);
-                    self.draw_boss_bar(fb, e.hp, e.max_hp, 0xFFE26A, 0xFF5A5A);
                 }
                 EnemyKind::PyroArchon => {
                     draw_pyro_archon(fb, ex, ey, ch, e.hurt_flash > 0, e.telegraph, self.world.tick);
-                    self.draw_boss_bar(fb, e.hp, e.max_hp, 0xFF4757, 0xFF7B29);
                 }
                 EnemyKind::SolarSovereign => {
                     draw_solar_sovereign(fb, ex, ey, ch, e.hurt_flash > 0, e.telegraph, self.world.tick);
-                    self.draw_boss_bar(fb, e.hp, e.max_hp, 0xFFF2A6, 0xFFD23F);
                 }
             }
             if !matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign) && e.hp < e.max_hp {
                 let bw = 16;
                 let fw = ((e.hp.max(0) * bw) / e.max_hp.max(1)).min(bw);
-                fill_rect(fb, ex - 8, ey - 24, bw, 3, 0x101321);
-                fill_rect(fb, ex - 8, ey - 24, fw, 3, 0xFF5A5A);
+                fill_rect(fb, ex - 8, ey - 24, bw, 3, INK);
+                fill_rect(fb, ex - 7, ey - 23, (fw - 2).max(1), 1, 0xFF5A5A);
             }
         }
 
-        // 10. Lightning arcs, damage pops & biome-colored projectiles!
+        // 10. Glowing lightning arcs, damage pops & round luminous projectiles with trails!
         for a in &self.world.arcs {
-            for s in 0..10 {
-                let t = s as f32 / 10.0;
-                let jit = if s % 2 == 0 { 2.0 } else { -2.0 };
-                fill_rect(fb, (a.x0 + (a.x1 - a.x0) * t) as i32 + ox, (a.y0 + (a.y1 - a.y0) * t + jit) as i32 + oy, 2, 2, 0x6EF7FF);
-            }
+            let mx = ((a.x0 + a.x1) * 0.5) as i32 + ((self.world.tick as i32 * 3) % 7) - 3;
+            let my = ((a.y0 + a.y1) * 0.5) as i32 + ((self.world.tick as i32 * 5) % 7) - 3;
+            draw_glow_line(fb, a.x0 as i32 + ox, a.y0 as i32 + oy, mx + ox, my + oy, 0xFFFFFF, 0x4CE3FF);
+            draw_glow_line(fb, mx + ox, my + oy, a.x1 as i32 + ox, a.y1 as i32 + oy, 0xFFFFFF, 0x4CE3FF);
         }
         for d in &self.world.dmg_pops {
             draw_text_shadow(fb, d.x as i32 - d.text.len() as i32 * 3 + ox, d.y as i32 + oy, &d.text, d.color, 1);
@@ -333,15 +371,26 @@ impl AmberGame {
         for pr in &self.world.projectiles {
             let x = pr.x as i32 + ox;
             let y = pr.y as i32 + oy;
-            let sz = pr.size;
-            fill_rect(fb, x - sz / 2 - 1, y - sz / 2 - 1, sz + 2, sz + 2, 0x170E1A);
-            fill_rect(fb, x - sz / 2, y - sz / 2, sz, sz, pr.color);
+            let r = (pr.size / 2).max(2);
+            // Motion trail spark behind bullet
+            let tx = x - (pr.vx * 1.9) as i32;
+            let ty = y - (pr.vy * 1.9) as i32;
+            draw_line(fb, tx, ty, x, y, 1, pr.color);
+            radial_glow(fb, x, y, r + 6, pr.color, if pr.friendly { 54 } else { 66 });
+            fill_circle(fb, x, y, r + 1, INK);
+            fill_circle(fb, x, y, r, pr.color);
             put_px(fb, x - 1, y - 1, 0xFFFFFF);
         }
 
-        // 11. Amber Mage + Staff Slash crescent arc!
+        // 11. Bigger Amber Mage + TRUE curved crescent Staff Slash arc!
         if self.world.mode != Mode::Dead {
             let charge_lv = if self.world.charge_ticks >= 44 { 2 } else if self.world.charge_ticks >= 16 { 1 } else { 0 };
+            let slash_info = self.world.slash.as_ref().map(|sl| {
+                // slash timer counts 8 -> 1; normalize progress 0.0 -> 1.0
+                let prog = (1.0 - (sl.timer as f32 / 8.0)).clamp(0.0, 1.0);
+                (sl.dir, prog)
+            });
+
             draw_amber_mage(
                 fb,
                 self.world.px as i32 + ox,
@@ -353,56 +402,91 @@ impl AmberGame {
                 self.world.cast_anim > 0 || self.world.slash.is_some(),
                 self.world.hurt_timer > 0 && (self.world.tick & 2) == 0,
                 charge_lv,
+                slash_info,
                 self.world.tick,
             );
-            if let Some(ref sl) = self.world.slash {
-                let (bx, by, bw, bh) = match sl.dir {
-                    SlashDir::Right => (self.world.px as i32 + 6, self.world.py as i32 - 26, 28, 22),
-                    SlashDir::Left => (self.world.px as i32 - 34, self.world.py as i32 - 26, 28, 22),
-                    SlashDir::Up => (self.world.px as i32 - 14, self.world.py as i32 - 48, 28, 24),
-                    SlashDir::Down => (self.world.px as i32 - 14, self.world.py as i32 - 2, 28, 24),
+
+            if let Some((sdir, prog)) = slash_info {
+                let (cx, cy, base_ang, sweep) = match sdir {
+                    SlashDir::Right => (self.world.px as i32 + 6 + ox, self.world.py as i32 - 14 + oy, 0.0, 2.55),
+                    SlashDir::Left => (self.world.px as i32 - 6 + ox, self.world.py as i32 - 14 + oy, std::f32::consts::PI, 2.55),
+                    SlashDir::Up => (self.world.px as i32 + ox, self.world.py as i32 - 18 + oy, -std::f32::consts::FRAC_PI_2, 2.6),
+                    SlashDir::Down => (self.world.px as i32 + ox, self.world.py as i32 - 6 + oy, std::f32::consts::FRAC_PI_2, 2.6),
                 };
-                let c_outer = if self.world.stats.frost_level > 0 { 0x6CE4FF } else if self.world.stats.chain_level > 0 { 0xFFD23F } else { 0xFF9F43 };
-                let alpha = (sl.timer as u32 * 30).min(210);
-                fill_rect_alpha(fb, bx + ox, by + oy, bw, bh, c_outer, alpha / 2);
-                stroke_rect(fb, bx + 2 + ox, by + 2 + oy, bw - 4, bh - 4, 0xFFF7E0);
+                let (outer_c, mid_c) = if self.world.stats.frost_level > 0 {
+                    (0x38AFFF, 0x9DEFFF)
+                } else if self.world.stats.chain_level > 0 {
+                    (0xE6A840, 0xFFF2A6)
+                } else {
+                    (0xE86318, 0xFFC86B)
+                };
+                draw_crescent_slash(fb, cx, cy, 31.0, 6.2, base_ang, sweep, prog, outer_c, mid_c, 0xFFFFFF);
+                // Crisp tip flash sparkle on the leading edge
+                if prog < 0.75 {
+                    let head_a = base_ang + sweep * 0.42 - prog * 0.25;
+                    let sx = cx + (head_a.cos() * 31.0) as i32;
+                    let sy = cy + (head_a.sin() * 31.0) as i32;
+                    radial_glow(fb, sx, sy, 14, mid_c, 74);
+                }
             }
+
             let n = self.world.stats.shield_orbs;
             let base_ang = self.world.tick as f32 * 0.09;
             for i in 0..n {
                 let ang = base_ang + (i as f32 / n as f32) * std::f32::consts::TAU;
-                let orx = (self.world.px + ang.cos() * 26.0) as i32 + ox;
-                let ory = (self.world.py - 12.0 + ang.sin() * 26.0) as i32 + oy;
-                fill_rect(fb, orx - 4, ory - 4, 8, 8, 0x170E1A);
-                fill_rect(fb, orx - 3, ory - 3, 6, 6, 0x57E37A);
+                let orx = (self.world.px + ang.cos() * 27.0) as i32 + ox;
+                let ory = (self.world.py - 14.0 + ang.sin() * 27.0) as i32 + oy;
+                radial_glow(fb, orx, ory, 10, 0x57E37A, 55);
+                fill_circle(fb, orx, ory, 4, INK);
+                fill_circle(fb, orx, ory, 3, 0x57E37A);
                 put_px(fb, orx - 1, ory - 1, 0xE8FFE8);
             }
         }
 
+        // Round dust puffs & ember sparks + true circular shockwave rings!
         for pt in &self.world.particles {
-            fill_rect(fb, pt.x as i32 + ox, pt.y as i32 + oy, pt.size, pt.size, pt.color);
+            let x = pt.x as i32 + ox;
+            let y = pt.y as i32 + oy;
+            if pt.size >= 3 {
+                fill_circle_alpha(fb, x, y, pt.size / 2, pt.color, 220);
+            } else {
+                fill_rect(fb, x, y, pt.size, pt.size, pt.color);
+            }
         }
         for &(swx, swy, life, col) in &self.world.shockwaves {
-            let r = (22 - life as i32).max(4) + 2;
-            stroke_rect(fb, swx as i32 - r + ox, swy as i32 - r + oy, r * 2, r * 2, col);
+            let r = (24 - life as i32).max(4) + 2;
+            draw_ring(fb, swx as i32 + ox, swy as i32 + oy, r, 2, col, (life as u32 * 18).min(210));
         }
         if self.world.muzzle_flash > 0 && self.world.mode != Mode::Dead {
             let dir = if self.world.facing_right { 1 } else { -1 };
-            let mx = self.world.px as i32 + dir * 13 + ox;
-            let my = self.world.py as i32 - 14 + oy;
-            let sz = 4 + self.world.muzzle_flash as i32 * 2;
-            fill_rect_alpha(fb, mx - sz / 2, my - sz / 2, sz, sz, 0xFFF2A6, 175);
-            fill_rect(fb, mx - 2, my - 2, 4, 4, 0xFFFFFF);
+            let mx = self.world.px as i32 + dir * 14 + ox;
+            let my = self.world.py as i32 - 15 + oy;
+            radial_glow(fb, mx, my, 12 + self.world.muzzle_flash as i32 * 3, 0xFFD23F, 120);
+            fill_circle(fb, mx, my, 3, 0xFFFFFF);
         }
+
         draw_vignette(fb);
     }
 
-    fn draw_boss_bar(&self, fb: &mut [u32], hp: i32, max_hp: i32, rim: u32, fill: u32) {
-        let max_h = 90;
-        let fill_h = ((hp.max(0) * max_h) / max_hp.max(1)).min(max_h);
-        fill_rect(fb, SCREEN_W as i32 - 22, 64, 10, max_h + 4, 0x101321);
-        stroke_rect(fb, SCREEN_W as i32 - 22, 64, 10, max_h + 4, rim);
-        fill_rect(fb, SCREEN_W as i32 - 20, 66 + (max_h - fill_h), 6, fill_h, if hp <= max_hp / 2 { 0xFF2E4C } else { fill });
+    /// Ornate Castlevania / Hollow Knight bottom Boss HP bar with brass end-caps!
+    fn draw_boss_bar_bottom(fb: &mut [u32], name: &str, hp: i32, max_hp: i32, rim: u32, fill: u32) {
+        let bw = 260;
+        let x0 = (SCREEN_W as i32 - bw) / 2;
+        let y0 = SCREEN_H as i32 - 26;
+        let fill_w = ((hp.max(0) * bw) / max_hp.max(1)).min(bw);
+        draw_text_shadow(fb, (SCREEN_W as i32 - name.len() as i32 * 6) / 2, y0 - 11, name, 0xFFF2C2, 1);
+        fill_rect_alpha(fb, x0 - 4, y0 - 3, bw + 8, 12, 0x07040C, 215);
+        stroke_rect(fb, x0 - 2, y0 - 1, bw + 4, 8, rim);
+        if fill_w > 0 {
+            let bar_col = if hp <= max_hp / 2 { 0xFF3E4D } else { fill };
+            fill_rect(fb, x0, y0, fill_w, 6, bar_col);
+            fill_rect(fb, x0, y0, fill_w, 2, 0xFFF2C2);
+        }
+        // Ornate diamond end-caps
+        fill_circle(fb, x0 - 5, y0 + 3, 3, rim);
+        fill_circle(fb, x0 + bw + 5, y0 + 3, 3, rim);
+        put_px(fb, x0 - 5, y0 + 2, 0xFFFFFF);
+        put_px(fb, x0 + bw + 5, y0 + 2, 0xFFFFFF);
     }
 
     pub fn render(&mut self) {
@@ -459,44 +543,66 @@ impl AmberGame {
             return;
         }
 
+        // --- Minimalist floating Corner HUD (Hollow Knight / Dead Cells!) ---
         let fb = &mut self.fb;
-        fill_rect_alpha(fb, 6, 4, 386, 22, 0x0B0814, 190);
-        stroke_rect(fb, 6, 4, 386, 22, 0xFFB042);
-        let mut pip_x = 12;
+        // HP amber gems (top-left, no chunky enclosing rectangle!)
+        let mut hx = 14;
         for i in 0..self.world.stats.max_hp.min(12) {
-            let col = if i < self.world.hp { 0xFFB042 } else { 0x261B33 };
-            fill_rect(fb, pip_x, 9, 5, 11, col);
-            if i < self.world.hp { put_px(fb, pip_x + 1, 10, 0xFFF2A6); }
-            pip_x += 7;
-        }
-        for _ in 0..self.world.soul_hp.min(4) {
-            fill_rect(fb, pip_x, 9, 5, 11, 0x38D1FF);
-            put_px(fb, pip_x + 1, 10, 0xFFFFFF);
-            pip_x += 7;
-        }
-        let ix = pip_x.max(108) + 4;
-        draw_coin_icon(fb, ix + 2, 14, self.world.tick);
-        draw_text_shadow(fb, ix + 10, 11, &format!("{}", self.world.gold), 0xFFD23F, 1);
-        draw_text_shadow(fb, ix + 34, 11, &format!("S:{}/3", self.world.seals_count()), 0xFFF2A6, 1);
-        let sp_x = ix + 72;
-        draw_text_shadow(fb, sp_x, 11, "SP", 0xFFF2A6, 1);
-        for k in 0..3u8 {
-            let px = sp_x + 15 + k as i32 * 8;
-            let filled = k < self.world.spell_charges;
-            fill_rect(fb, px, 10, 6, 9, if filled { 0xFFD23F } else { 0x2A203A });
-            if !filled && k == self.world.spell_charges && self.world.nova_soul > 0 {
-                let ph = ((self.world.nova_soul as i32 * 7) / 10).max(1);
-                fill_rect(fb, px + 1, 18 - ph, 4, ph, 0xA8842C);
+            let filled = i < self.world.hp;
+            fill_circle(fb, hx, 12, 5, INK);
+            fill_circle(fb, hx, 12, 4, if filled { 0xE86318 } else { 0x241B30 });
+            if filled {
+                fill_circle(fb, hx - 1, 11, 2, 0xFFB042);
+                put_px(fb, hx - 1, 10, 0xFFF7E0);
             }
-            stroke_rect(fb, px, 10, 6, 9, if filled { 0xFFE26A } else { 0x4A4169 });
+            hx += 11;
         }
-        draw_text_shadow(fb, sp_x + 42, 11, "START:MENU", 0x7CF3FF, 1);
+        // Cyan Soul Shield gems
+        for _ in 0..self.world.soul_hp.min(4) {
+            fill_circle(fb, hx, 12, 5, INK);
+            fill_circle(fb, hx, 12, 4, 0x2CB6F2);
+            put_px(fb, hx - 1, 10, 0xE8FCFF);
+            hx += 11;
+        }
 
-        // Mini-map top-right
+        // Second tiny diegetic row: 3 liquid-filled Nova orbs + coin count + seal diamonds!
+        let mut nx = 14;
+        for k in 0..3u8 {
+            let filled = k < self.world.spell_charges;
+            fill_circle(fb, nx, 26, 5, INK);
+            fill_circle(fb, nx, 26, 4, 0x1E172A);
+            if filled {
+                radial_glow(fb, nx, 26, 8, 0xFFD23F, 48);
+                fill_circle(fb, nx, 26, 3, 0xFFD23F);
+                put_px(fb, nx - 1, 24, 0xFFFFFF);
+            } else if k == self.world.spell_charges && self.world.nova_soul > 0 {
+                let r = ((self.world.nova_soul as i32 * 3) / 10).max(1);
+                fill_circle(fb, nx, 26, r, 0xA8842C);
+            }
+            nx += 11;
+        }
+        draw_coin_icon(fb, nx + 6, 26, self.world.tick);
+        draw_text_shadow(fb, nx + 14, 23, &format!("{}", self.world.gold), 0xFFD23F, 1);
+
+        let sx0 = nx + 42;
+        for s in 0..3u8 {
+            let lit = (self.world.seals & (1u8 << s)) != 0;
+            let gx = sx0 + s as i32 * 10;
+            fill_circle(fb, gx, 26, 4, INK);
+            fill_circle(fb, gx, 26, 3, if lit { 0xFFD23F } else { 0x261F36 });
+            if lit { put_px(fb, gx - 1, 25, 0xFFFFFF); }
+        }
+
+        // Relic icons tucked cleanly below left corner
+        for (idx, &it) in self.world.items.iter().take(12).enumerate() {
+            draw_item_icon(fb, 10 + idx as i32 * 12, 36, it);
+        }
+
+        // Sleek minimal Mini-map top-right
         let mm_x = SCREEN_W as i32 - 64;
-        let mm_y = 6;
-        fill_rect_alpha(fb, mm_x - 4, mm_y - 2, 62, 42, 0x0B0814, 190);
-        stroke_rect(fb, mm_x - 4, mm_y - 2, 62, 42, 0x6A618F);
+        let mm_y = 8;
+        fill_rect_alpha(fb, mm_x - 4, mm_y - 3, 60, 40, 0x07040E, 165);
+        stroke_rect(fb, mm_x - 4, mm_y - 3, 60, 40, 0x4A4169);
         for (ri, r) in self.world.rooms.iter().enumerate() {
             if !r.visited { continue; }
             let rx = mm_x + (r.gx + 3) * 7;
@@ -510,25 +616,35 @@ impl AmberGame {
             } else if r.pedestals.iter().any(|p| !p.taken) {
                 0xFFE26A
             } else {
-                0x7CF3FF
+                0x6CE4FF
             };
             fill_rect(fb, rx, ry, 5, 4, col);
+        }
+
+        // Ornate bottom Boss HP bar during live boss battles!
+        if self.world.boss_intro == 0 && self.world.mode == Mode::Playing {
+            let room = &self.world.rooms[self.world.cur_room];
+            if let Some(boss) = self.world.enemies.iter().find(|e| e.alive && matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign)) {
+                let (rim, fill) = match boss.kind {
+                    EnemyKind::IronSentinel => (0xFFE26A, 0xC93845),
+                    EnemyKind::PyroArchon => (0xFFD23F, 0xE86318),
+                    _ => (0xFFF2A6, 0xFFB042),
+                };
+                Self::draw_boss_bar_bottom(fb, room.boss_name, boss.hp, boss.max_hp, rim, fill);
+            }
         }
 
         if self.world.room_toast > 0 {
             let r = &self.world.rooms[self.world.cur_room];
             let lbl = r.name;
-            fill_rect_alpha(fb, 140, 30, 200, 14, 0x090612, 165);
-            draw_text_shadow(fb, 240 - lbl.len() as i32 * 3, 33, lbl, floor_biome(r.biome).mote_color, 1);
-        }
-        for (idx, &it) in self.world.items.iter().take(18).enumerate() {
-            draw_item_icon(fb, 8 + idx as i32 * 12, 32, it);
+            draw_text_shadow(fb, 240 - lbl.len() as i32 * 3, 18, lbl, floor_biome(r.biome).mote_color, 1);
         }
         if let Some((ref t1, ref t2, col, _)) = self.world.banner {
-            fill_rect_alpha(fb, 108, 50, 264, 32, 0x0B0814, 214);
-            stroke_rect(fb, 108, 50, 264, 32, col);
-            draw_text_shadow(fb, 240 - t1.len() as i32 * 3, 56, t1, col, 1);
-            draw_text_shadow(fb, 240 - t2.len() as i32 * 3, 68, t2, 0xECFCFF, 1);
+            fill_rect_alpha(fb, 108, 52, 264, 30, 0x090512, 200);
+            fill_rect(fb, 124, 52, 232, 1, col);
+            fill_rect(fb, 124, 81, 232, 1, col);
+            draw_text_shadow(fb, 240 - t1.len() as i32 * 3, 57, t1, col, 1);
+            draw_text_shadow(fb, 240 - t2.len() as i32 * 3, 69, t2, 0xECFCFF, 1);
         }
         if let Some((biome_id, frames_left)) = self.world.biome_card {
             let elapsed = 180u16.saturating_sub(frames_left);
@@ -540,15 +656,15 @@ impl AmberGame {
                 220
             };
             let b = floor_biome(biome_id);
-            let cy = 86;
-            fill_rect_alpha(fb, 24, cy - 26, SCREEN_W as i32 - 48, 56, 0x07050E, (alpha * 7) / 10);
+            let cy = 88;
+            fill_rect_alpha(fb, 24, cy - 26, SCREEN_W as i32 - 48, 56, 0x06040C, (alpha * 6) / 10);
             let line_w = ((alpha * 256) / 220) as i32;
             let lx = 240 - line_w / 2;
-            fill_rect_alpha(fb, lx, cy - 18, line_w, 2, b.mote_color, alpha);
-            fill_rect_alpha(fb, lx, cy + 22, line_w, 2, b.mote_color, alpha);
+            fill_rect_alpha(fb, lx, cy - 18, line_w, 1, b.mote_color, alpha);
+            fill_rect_alpha(fb, lx, cy + 22, line_w, 1, b.mote_color, alpha);
             if line_w > 40 {
-                fill_rect_alpha(fb, 238, cy - 20, 4, 5, 0xFFF7B8, alpha);
-                fill_rect_alpha(fb, 238, cy + 20, 4, 5, 0xFFF7B8, alpha);
+                fill_circle_alpha(fb, 240, cy - 18, 2, 0xFFF7B8, alpha);
+                fill_circle_alpha(fb, 240, cy + 22, 2, 0xFFF7B8, alpha);
             }
             if alpha > 75 {
                 draw_text_shadow(fb, 240 - b.name.len() as i32 * 6, cy - 10, b.name, 0xFFF7E0, 2);
@@ -557,18 +673,20 @@ impl AmberGame {
         }
         if self.world.boss_intro > 0 {
             let r = &self.world.rooms[self.world.cur_room];
-            fill_rect_alpha(fb, 0, 74, SCREEN_W as i32, 116, 0x09040C, 224);
-            fill_rect(fb, 0, 74, SCREEN_W as i32, 3, 0xFFD23F);
-            fill_rect(fb, 0, 187, SCREEN_W as i32, 3, 0xFFD23F);
-            draw_amber_mage(fb, 110, 164, true, true, false, false, true, false, 2, self.world.tick);
-            draw_text_shadow(fb, 226, 120, "VS", 0xFFD23F, 3);
+            fill_rect_alpha(fb, 0, 72, SCREEN_W as i32, 122, 0x08040E, 224);
+            fill_rect(fb, 0, 72, SCREEN_W as i32, 2, 0xFFD23F);
+            fill_rect(fb, 0, 192, SCREEN_W as i32, 2, 0xFFD23F);
+            radial_glow(fb, 112, 146, 54, 0xFFB042, 48);
+            radial_glow(fb, 368, 142, 62, 0xFF4757, 52);
+            draw_amber_mage(fb, 112, 168, true, true, false, false, true, false, 2, None, self.world.tick);
+            draw_text_shadow(fb, 222, 122, "VS", 0xFFD23F, 3);
             match r.spawns.first().map(|s| s.kind) {
                 Some(EnemyKind::SolarSovereign) => draw_solar_sovereign(fb, 368, 134, false, false, true, self.world.tick),
                 Some(EnemyKind::PyroArchon) => draw_pyro_archon(fb, 368, 134, false, false, true, self.world.tick),
-                _ => draw_iron_sentinel(fb, 368, 168, false, false, true, self.world.tick),
+                _ => draw_iron_sentinel(fb, 368, 170, false, false, true, self.world.tick),
             }
-            draw_text_shadow(fb, 66, 86, "AMBER MAGE", 0xFFB042, 1);
-            draw_text_shadow(fb, 300, 86, r.boss_name, 0xFFF2A6, 1);
+            draw_text_shadow(fb, 78, 86, "AMBER MAGE", 0xFFB042, 1);
+            draw_text_shadow(fb, 368 - (r.boss_name.len() as i32 * 3), 86, r.boss_name, 0xFFF2A6, 1);
         }
         if self.show_debug {
             let cx = self.world.cam_x.round() as i32;
@@ -585,20 +703,22 @@ impl AmberGame {
         }
         match self.world.mode {
             Mode::Dead => {
-                fill_rect_alpha(fb, 100, 86, 280, 92, 0x0B0814, 224);
-                stroke_rect(fb, 100, 86, 280, 92, 0xFF5A5A);
-                draw_text_shadow(fb, 148, 100, "FALL OF MAGE", 0xFF7B7B, 2);
-                draw_text_shadow(fb, 128, 126, &format!("SEALS {}/3  |  DEATHS {}  |  RELICS {}", self.world.seals_count(), self.world.deaths, self.world.items.len()), 0xFFE26A, 1);
-                draw_text_shadow(fb, 120, 148, "ENTER/A: RESPAWN AT LAST SHRINE", 0x7CF3FF, 1);
+                fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x08030B, 175);
+                fill_rect(fb, 118, 94, 244, 1, 0xFF5A5A);
+                fill_rect(fb, 118, 168, 244, 1, 0xFF5A5A);
+                draw_text_shadow(fb, 148, 106, "FALL OF MAGE", 0xFF7B7B, 2);
+                draw_text_shadow(fb, 128, 132, &format!("SEALS {}/3  |  DEATHS {}  |  RELICS {}", self.world.seals_count(), self.world.deaths, self.world.items.len()), 0xFFE26A, 1);
+                draw_text_shadow(fb, 120, 152, "ENTER/A: RESPAWN AT LAST SHRINE", 0x7CF3FF, 1);
             }
             Mode::Won => {
-                fill_rect_alpha(fb, 84, 70, 312, 118, 0x0B0814, 232);
-                stroke_rect(fb, 84, 70, 312, 118, 0xFFD23F);
-                draw_text_shadow(fb, 168, 84, "VICTORY!", 0xFFD23F, 3);
+                fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x08040E, 195);
+                fill_rect(fb, 94, 72, 292, 2, 0xFFD23F);
+                fill_rect(fb, 94, 184, 292, 2, 0xFFD23F);
+                draw_text_shadow(fb, 168, 86, "VICTORY!", 0xFFD23F, 3);
                 let secs = self.world.run_ticks / 60;
-                draw_text_shadow(fb, 126, 116, &format!("COMPLETION {}%  ·  TIME {}:{:02}", self.meta.completion_pct(self.world.rooms.len()), secs / 60, secs % 60), 0xFFF2A6, 1);
-                draw_text_shadow(fb, 128, 132, &format!("RELICS {}  |  DEATHS {}  |  WINS {}", self.world.items.len(), self.world.deaths, self.meta.wins), 0x9EFFE2, 1);
-                draw_text_shadow(fb, 108, 158, "ENTER/A: ROAM WORLD   |   UP: NEW GAME", 0x7CF3FF, 1);
+                draw_text_shadow(fb, 126, 120, &format!("COMPLETION {}%  ·  TIME {}:{:02}", self.meta.completion_pct(self.world.rooms.len()), secs / 60, secs % 60), 0xFFF2A6, 1);
+                draw_text_shadow(fb, 128, 136, &format!("RELICS {}  |  DEATHS {}  |  WINS {}", self.world.items.len(), self.world.deaths, self.meta.wins), 0x9EFFE2, 1);
+                draw_text_shadow(fb, 108, 162, "ENTER/A: ROAM WORLD   |   UP: NEW GAME", 0x7CF3FF, 1);
             }
             _ => {}
         }
@@ -646,7 +766,7 @@ impl AmberGame {
                 let done = r.boss_id.map(|bid| (self.world.bosses_defeated & (1u8 << bid)) != 0).unwrap_or(false);
                 draw_text(fb, rx + 9, ry + 5, if done { "V" } else { "B" }, if done { 0xFFD23F } else { 0xFFFFFF }, 1);
             } else if r.pedestals.iter().any(|p| !p.taken && p.price == 0) {
-                fill_rect(fb, rx + 9, ry + 5, 6, 6, 0xFFE26A);
+                fill_circle(fb, rx + 12, ry + 8, 3, 0xFFE26A);
             }
         }
         let cur = &self.world.rooms[self.world.cur_room];
@@ -658,99 +778,140 @@ impl AmberGame {
         draw_text_shadow(fb, 294, 240, "B/START: MENU  TAB/SEL: CLOSE", 0x9C94B8, 1);
     }
 
+    /// Moody atmospheric Title Screen: cratered glowing moon, layered gothic spires,
+    /// flickering braziers, mist, perched Amber Mage hero & clean floating typography!
     fn render_title_screen(&self, fb: &mut [u32]) {
+        // 1. Deep twilight indigo-to-ember horizon gradient
         for y in 0..SCREEN_H {
             let t = y as u32;
-            let (r, g, b) = if t < 150 {
-                (11 + t / 6, 8 + t / 12, 27 + t / 9)
+            let (r, g, b) = if t < 165 {
+                (9 + t / 7, 7 + t / 14, 24 + t / 9)
             } else {
-                let h = t - 150;
-                (36 + h / 2, 20 + h / 5, 43 - (h / 4).min(24))
+                let h = t - 165;
+                (34 + h / 2, 18 + h / 5, 38 - (h / 5).min(20))
             };
             fb[y * SCREEN_W..(y + 1) * SCREEN_W].fill((r.min(255) << 16) | (g.min(255) << 8) | b.min(255));
         }
-        for s in 0..46u32 {
-            let sx = ((s * 97 + 23) % (SCREEN_W as u32 - 8)) as i32 + 4;
-            let sy = ((s * 53 + 11) % 128) as i32 + 4;
-            let blink = ((self.world.tick / 14 + s * 3) % 5) == 0;
-            put_px(fb, sx, sy, if blink { 0xFFF7B8 } else if s % 3 == 0 { 0x9DEFFF } else { 0x6F6594 });
-        }
-        fill_rect_alpha(fb, 192, 44, 96, 96, 0xFFB042, 28);
-        fill_rect_alpha(fb, 206, 58, 68, 68, 0xFFE26A, 48);
-        fill_rect(fb, 216, 68, 48, 48, 0xFFF2C2);
 
-        let (castle, castle_hi) = (0x161024, 0x2B2042);
-        fill_rect(fb, 0, 148, 128, 90, castle);
-        fill_rect(fb, 352, 148, 128, 90, castle);
-        for &(tx, th) in &[(24, 96), (72, 118), (382, 118), (432, 96)] {
-            fill_rect(fb, tx, 232 - th, 28, th, castle);
-            fill_rect(fb, tx + 2, 232 - th, 4, th, castle_hi);
-            for r in 0..16i32 { fill_rect(fb, tx + 13 - r / 2, 232 - th - 16 + r, r + 2, 1, castle); }
-            let wcol = if (self.world.tick / 20 + tx as u32) % 3 == 0 { 0xFFD23F } else { 0xE86318 };
-            fill_rect(fb, tx + 11, 232 - th + 18, 6, 10, wcol);
-            fill_rect(fb, tx + 11, 232 - th + 42, 6, 10, wcol);
+        // Twinkling starfield
+        for s in 0..54u32 {
+            let sx = ((s * 97 + 23) % (SCREEN_W as u32 - 8)) as i32 + 4;
+            let sy = ((s * 53 + 11) % 142) as i32 + 4;
+            let blink = ((self.world.tick / 16 + s * 3) % 6) == 0;
+            put_px(fb, sx, sy, if blink { 0xFFF7B8 } else if s % 3 == 0 { 0x9DEFFF } else { 0x5E5485 });
         }
-        fill_rect(fb, 0, 224, SCREEN_W as i32, 46, 0x1B142B);
-        fill_rect(fb, 0, 224, SCREEN_W as i32, 4, 0x675C8E);
-        for &fx in &[156, 324] {
-            let fl = ((self.world.tick / 4 + fx as u32) % 3) as i32;
-            fill_rect_alpha(fb, fx - 16, 194, 32, 32, 0xFF8838, 42 + fl as u32 * 8);
-            fill_rect(fb, fx - 5, 214, 10, 10, 0x4A3A4F);
-            fill_rect(fb, fx - 4, 206 - fl, 8, 9 + fl, 0xFF6B2B);
-            fill_rect(fb, fx - 2, 209, 4, 5, 0xFFF7B8);
+
+        // 2. True circular glowing moon with subtle craters & stepped radial halo!
+        let (mx, my) = (324, 86);
+        radial_glow(fb, mx, my, 82, 0xFFB042, 42);
+        radial_glow(fb, mx, my, 52, 0xFFE27A, 58);
+        fill_circle(fb, mx, my, 30, 0xFFF2C2);
+        fill_circle(fb, mx - 8, my - 6, 6, 0xEDD99F);
+        fill_circle(fb, mx + 10, my + 7, 5, 0xE6CF91);
+        fill_circle(fb, mx + 4, my - 12, 3, 0xEAD69B);
+
+        // 3. Far silhouetted mountain ridges & distant gothic citadel spires (kept clear of left menu text!)
+        for x in 0..SCREEN_W as i32 {
+            let ridge = 188 + ((x as f32 * 0.018).sin() * 14.0) as i32 + ((x as f32 * 0.045).cos() * 6.0) as i32;
+            fill_rect(fb, x, ridge, 1, SCREEN_H as i32 - ridge, 0x1A132B);
         }
-        for m in 0..16u32 {
+        // Iconic right-side gothic cathedral spires framing the moon & Mage!
+        for &(tx, th, w) in &[(262, 76, 20), (376, 134, 24), (424, 98, 28)] {
+            fill_rect(fb, tx, 228 - th, w, th, 0x120D20);
+            fill_rect(fb, tx + 2, 228 - th, 3, th, 0x281D42);
+            draw_line(fb, tx + w / 2, 228 - th - 26, tx - 2, 228 - th, 2, 0x120D20);
+            draw_line(fb, tx + w / 2, 228 - th - 26, tx + w + 2, 228 - th, 2, 0x120D20);
+            fill_ellipse_alpha(fb, tx + w / 2, 228 - th - 6, w / 2, 14, 0x120D20, 256);
+            let wcol = if (self.world.tick / 24 + tx as u32) % 3 == 0 { 0xFFD23F } else { 0xD9531A };
+            fill_rect(fb, tx + w / 2 - 2, 228 - th + 16, 4, 12, wcol);
+            radial_glow(fb, tx + w / 2, 228 - th + 22, 16, 0xFF9F43, 40);
+            if th > 88 {
+                fill_rect(fb, tx + w / 2 - 2, 228 - th + 42, 4, 10, wcol);
+            }
+        }
+
+        // Smooth horizontal twilight ground mist rising gently behind the parapet
+        for row in 0..32i32 {
+            let t = row as f32 / 32.0;
+            let a = (t * t * 62.0) as u32;
+            fill_rect_alpha(fb, 0, 192 + row, SCREEN_W as i32, 1, 0x4C376E, a);
+        }
+
+        // 4. Foreground weathered stone parapet ledge
+        fill_rect(fb, 0, 224, SCREEN_W as i32, 46, 0x110B1A);
+        fill_rect(fb, 0, 224, SCREEN_W as i32, 3, 0x5C4D7D);
+        fill_rect(fb, 0, 227, SCREEN_W as i32, 1, 0x2B2142);
+
+        // Two glowing stone braziers framing our hero with radial warmth!
+        for &fx in &[294, 412] {
+            let fl = ((self.world.tick as f32 * 0.3 + fx as f32).sin() * 2.0) as i32;
+            radial_glow(fb, fx, 206, 42 + fl * 2, 0xFF8838, 66);
+            fill_rect(fb, fx - 6, 214, 12, 10, 0x2D233D);
+            fill_ellipse_alpha(fb, fx, 209, 5, 6 + fl.max(0), 0xFF7B29, 250);
+            fill_circle(fb, fx, 210, 3, 0xFFF7B8);
+        }
+
+        // Rising embers
+        for m in 0..18u32 {
             let ex = ((m * 31 + 14) % (SCREEN_W as u32 - 20)) as i32 + 10;
             let ey = 230 - (((self.world.tick + m * 19) % 210) as i32);
-            fill_rect_alpha(fb, ex, ey, 2, 2, if m % 2 == 0 { 0xFFD23F } else { 0xFF7B29 }, 135);
+            put_px(fb, ex, ey, if m % 2 == 0 { 0xFFD23F } else { 0xFF7B29 });
         }
-        draw_amber_mage(fb, 240, 224, true, true, false, false, (self.world.tick / 45) % 2 == 0, false, 2, self.world.tick);
-        draw_text_shadow(fb, 114, 22, "AMBER MAGE", 0xFFB042, 4);
-        fill_rect(fb, 132, 56, 216, 2, 0xFFD23F);
-        draw_text_shadow(fb, 166, 63, "CITADEL OF THE SEALS", 0xFFF2C2, 1);
+
+        // Heroic bigger Amber Mage standing off-center overlooking the Citadel!
+        draw_amber_mage(fb, 353, 224, false, true, false, false, false, false, 1, None, self.world.tick);
+
+        // 5. Left-aligned cinematic title lockup & clean borderless floating menu!
+        radial_glow(fb, 104, 62, 74, 0xFFB042, 24);
+        draw_text_shadow(fb, 38, 36, "AMBER", 0xFFB042, 4);
+        draw_text_shadow(fb, 38, 68, "MAGE", 0xFFF2C2, 4);
+        fill_rect(fb, 38, 102, 168, 2, 0xFFB042);
+        fill_circle(fb, 208, 103, 2, 0xFFF7B8);
+        draw_text_shadow(fb, 38, 110, "CITADEL OF THE SEALS", 0xB8C6DB, 1);
 
         let labels: &[&str] = if self.meta.has_save {
             &["CONTINUE", "NEW GAME", "CONTROLS", "EXIT"]
         } else {
             &["NEW GAME", "CONTROLS", "EXIT"]
         };
-        let box_h = labels.len() as i32 * 16 + 18;
-        fill_rect_alpha(fb, 164, 108, 152, box_h, 0x0B0814, 208);
-        stroke_rect(fb, 164, 108, 152, box_h, 0xFFB042);
         for (i, &lbl) in labels.iter().enumerate() {
             let sel = i as u8 == self.world.title_cursor;
-            let y = 118 + i as i32 * 16;
+            let y = 144 + i as i32 * 18;
             if sel {
-                fill_rect_alpha(fb, 170, y - 2, 140, 13, 0xFFB042, 65);
-                draw_text_shadow(fb, 180, y, ">", 0xFFF2A6, 1);
+                fill_rect_alpha(fb, 36, y - 3, 136, 13, 0xFFB042, 52);
+                fill_circle(fb, 46, y + 3, 2, 0xFFF7B8);
+                radial_glow(fb, 46, y + 3, 10, 0xFFD23F, 65);
             }
-            draw_text_shadow(fb, 194, y, lbl, if sel { 0xFFF7B8 } else { 0xB8C6DB }, 1);
+            draw_text_shadow(fb, 56, y, lbl, if sel { 0xFFF7B8 } else { 0x9C94B8 }, 1);
         }
+
         if self.meta.has_save {
             let st = format!("SAVE {}%  ·  SEALS {}/3  ·  RELICS {}", self.meta.completion_pct(self.world.rooms.len()), self.meta.seals_count(), self.meta.items_count());
-            draw_text_shadow(fb, 240 - st.len() as i32 * 3, 242, &st, 0xFFD23F, 1);
+            draw_text_shadow(fb, 38, 244, &st, 0xFFD23F, 1);
         } else {
-            draw_text_shadow(fb, 136, 242, "UP/DOWN: SELECT   ENTER/Z: CONFIRM", 0xC8D4E8, 1);
+            draw_text_shadow(fb, 38, 244, "UP/DOWN: SELECT   ENTER/Z: START", 0x9C94B8, 1);
         }
+
         if self.world.show_controls {
-            fill_rect_alpha(fb, 52, 74, 376, 148, 0x090612, 240);
-            stroke_rect(fb, 52, 74, 376, 148, 0x7CF3FF);
-            draw_text_shadow(fb, 198, 86, "CONTROLS", 0x7CF3FF, 2);
-            draw_text_shadow(fb, 70, 114, "MOVE / AIM    : ARROWS / WASD / D-PAD", 0xECFCFF, 1);
-            draw_text_shadow(fb, 70, 128, "JUMP          : Z / SPACE / CROSS", 0xECFCFF, 1);
-            draw_text_shadow(fb, 70, 142, "CAST (CHARGE) : X / J / SQUARE", 0xECFCFF, 1);
-            draw_text_shadow(fb, 70, 156, "STAFF SLASH   : C / L / TRIANGLE (DOWN=POGO!)", 0xFFD23F, 1);
-            draw_text_shadow(fb, 70, 170, "DASH / NOVA   : SHIFT / R1  |  Q / E / L1", 0xFFB042, 1);
-            draw_text_shadow(fb, 70, 184, "MENU / MAP    : ENTER/START | TAB/P/SELECT", 0x57E37A, 1);
-            draw_text_shadow(fb, 70, 198, "SAVE / BUY    : UP AT SHRINE, SHOP, RELIC", 0xFFE26A, 1);
-            draw_text_shadow(fb, 168, 210, "PRESS ANY KEY TO CLOSE", 0x9C94B8, 1);
+            fill_rect_alpha(fb, 46, 68, 388, 152, 0x07040E, 242);
+            fill_rect(fb, 66, 68, 348, 1, 0x7CF3FF);
+            fill_rect(fb, 66, 219, 348, 1, 0x7CF3FF);
+            draw_text_shadow(fb, 198, 82, "CONTROLS", 0x7CF3FF, 2);
+            draw_text_shadow(fb, 68, 110, "MOVE / AIM    : ARROWS / WASD / D-PAD", 0xECFCFF, 1);
+            draw_text_shadow(fb, 68, 124, "JUMP          : Z / SPACE / CROSS", 0xECFCFF, 1);
+            draw_text_shadow(fb, 68, 138, "CAST (CHARGE) : X / J / SQUARE", 0xECFCFF, 1);
+            draw_text_shadow(fb, 68, 152, "STAFF SLASH   : C / L / TRIANGLE (DOWN=POGO!)", 0xFFD23F, 1);
+            draw_text_shadow(fb, 68, 166, "DASH / NOVA   : SHIFT / R1  |  Q / E / L1", 0xFFB042, 1);
+            draw_text_shadow(fb, 68, 180, "MENU / MAP    : ENTER/START | TAB/P/SELECT", 0x57E37A, 1);
+            draw_text_shadow(fb, 68, 194, "SAVE / BUY    : UP AT SHRINE, SHOP, RELIC", 0xFFE26A, 1);
+            draw_text_shadow(fb, 168, 208, "PRESS ANY KEY TO CLOSE", 0x9C94B8, 1);
         }
     }
 
     fn render_pause_menu(&self, fb: &mut [u32]) {
-        fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x07050E, 196);
-        fill_rect_alpha(fb, 128, 44, 224, 178, 0x0B0814, 238);
-        stroke_rect(fb, 128, 44, 224, 178, 0xFFB042);
+        fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06040D, 204);
+        fill_rect(fb, 148, 46, 184, 1, 0xFFB042);
+        fill_rect(fb, 148, 220, 184, 1, 0xFFB042);
         draw_text_shadow(fb, 196, 56, "PAUSED", 0xFFB042, 2);
         let room = &self.world.rooms[self.world.cur_room];
         draw_text_shadow(fb, 240 - room.name.len() as i32 * 3, 76, room.name, 0x7CF3FF, 1);
@@ -759,19 +920,20 @@ impl AmberGame {
         let items = ["RESUME", "WORLD MAP", "RELICS & STATS", music_lbl, "RESPAWN AT SHRINE", "TITLE SCREEN"];
         for (i, &lbl) in items.iter().enumerate() {
             let sel = i as u8 == self.world.pause_cursor;
-            let y = 96 + i as i32 * 18;
+            let y = 98 + i as i32 * 18;
             if sel {
-                fill_rect_alpha(fb, 140, y - 3, 200, 14, 0xFFB042, 68);
-                draw_text_shadow(fb, 148, y, ">", 0xFFF2A6, 1);
+                fill_rect_alpha(fb, 150, y - 3, 180, 13, 0xFFB042, 56);
+                fill_circle(fb, 158, y + 3, 2, 0xFFF7B8);
             }
-            draw_text_shadow(fb, 162, y, lbl, if sel { 0xFFF7B8 } else { 0xC8D4E8 }, 1);
+            draw_text_shadow(fb, 168, y, lbl, if sel { 0xFFF7B8 } else { 0xB8C6DB }, 1);
         }
         draw_text_shadow(fb, 140, 206, "B: BACK  SEL/TAB: MAP  Z: OK", 0x9C94B8, 1);
     }
 
     fn render_stats_view(&self, fb: &mut [u32]) {
-        fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x07050E, 228);
-        stroke_rect(fb, 28, 18, 424, 234, 0x7CF3FF);
+        fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06040D, 228);
+        fill_rect(fb, 36, 20, 408, 1, 0x7CF3FF);
+        fill_rect(fb, 36, 250, 408, 1, 0x7CF3FF);
         draw_text_shadow(fb, 42, 28, "RELICS & STATS", 0x7CF3FF, 2);
         let s = &self.world.stats;
         let secs = self.world.run_ticks / 60;
@@ -794,6 +956,6 @@ impl AmberGame {
                 draw_text_shadow(fb, 198, y, it.desc(), 0xC8D4E8, 1);
             }
         }
-        draw_text_shadow(fb, 148, 236, "B/ENTER: BACK   SELECT/TAB: MAP", 0x9C94B8, 1);
+        draw_text_shadow(fb, 148, 234, "B/ENTER: BACK   SELECT/TAB: MAP", 0x9C94B8, 1);
     }
 }

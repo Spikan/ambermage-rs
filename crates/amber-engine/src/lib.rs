@@ -3,6 +3,7 @@ pub mod art;
 pub mod audio;
 pub mod font;
 pub mod game;
+pub mod gfx;
 pub mod items;
 pub mod render;
 pub mod rooms;

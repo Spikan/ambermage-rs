@@ -336,7 +336,7 @@ impl AmberGame {
                     EnemyKind::Gargoyle => (6.0, false),
                     EnemyKind::FlutterWisp => (5.0, false),
                     EnemyKind::HopSlime => (5.0, false),
-                    EnemyKind::IronSentinel => (56.0, true),
+                    EnemyKind::IronSentinel => (44.0, true),
                     EnemyKind::PyroArchon => (78.0, true),
                     EnemyKind::SolarSovereign => (128.0, true),
                 };
@@ -1375,21 +1375,28 @@ impl AmberGame {
                     }
                 }
                 EnemyKind::IronSentinel => {
-                    e.timer = e.timer.wrapping_add(if enrage { 2 } else { 1 });
+                    // Fixed double-enrage bug: timer always ticks +1; enrage only trims period 136 -> 112 (~1.21x tempo)
+                    e.timer = e.timer.wrapping_add(1);
                     let dir = if px < e.x { -1.0 } else { 1.0 };
-                    let period = if enrage { 112 } else { 128 };
+                    let period = if enrage { 112 } else { 136 };
                     let cyc = e.timer % period;
-                    e.telegraph = (18..36).contains(&cyc) || (64..86).contains(&cyc);
-                    if Self::step_grounded_enemy(e, tiles_ref, rw, rh, 0.28, spd) { e.vx *= 0.85; }
-                    e.x = (e.x + e.vx * spd).clamp(40.0, room_px_w - 40.0);
-                    if cyc == 36 { e.vy = -6.2; e.vx = dir * if enrage { 2.8 } else { 2.2 }; }
-                    else if cyc == 86 {
-                        let ang = ((py - 12.0) - (e.y - 22.0)).atan2(px - e.x);
-                        let bs = (b_spd_base * 1.15).min(3.2);
-                        let spread: &[f32] = if enrage { &[-0.42, -0.21, 0.0, 0.21, 0.42] } else { &[-0.26, 0.0, 0.26] };
+                    // Generous 32-frame crouch/squash + blazing visor + '!' telegraph!
+                    let jump_at = if enrage { 42 } else { 46 };
+                    let fire_at = if enrage { 88 } else { 102 };
+                    e.telegraph = (jump_at - 32..jump_at).contains(&cyc) || (fire_at - 32..fire_at).contains(&cyc);
+                    let m_spd = if enrage { eff_slow * 1.16 } else { eff_slow };
+                    if Self::step_grounded_enemy(e, tiles_ref, rw, rh, 0.28, m_spd) { e.vx *= 0.84; }
+                    e.x = (e.x + e.vx * m_spd).clamp(40.0, room_px_w - 40.0);
+                    if cyc == jump_at {
+                        e.vy = -5.8;
+                        e.vx = dir * if enrage { 2.3 } else { 1.85 };
+                    } else if cyc == fire_at {
+                        let ang = ((py - 12.0) - (e.y - 24.0)).atan2(px - e.x);
+                        let bs = (b_spd_base * 1.02).min(2.9);
+                        let spread: &[f32] = if enrage { &[-0.36, -0.12, 0.12, 0.36] } else { &[-0.28, 0.0, 0.28] };
                         for &off in spread {
                             shots.push(Projectile {
-                                x: e.x, y: e.y - 22.0, vx: (ang + off).cos() * bs, vy: (ang + off).sin() * bs,
+                                x: e.x, y: e.y - 24.0, vx: (ang + off).cos() * bs, vy: (ang + off).sin() * bs,
                                 damage: 1, size: 6, color: bcol, friendly: false,
                                 bounces: 0, pierce: 0, frost: false, spark: false, charged: false, life: 190, hit_ids: Vec::new(),
                             });
@@ -1588,7 +1595,8 @@ impl AmberGame {
             let is_boss = matches!(e.kind, EnemyKind::IronSentinel | EnemyKind::PyroArchon | EnemyKind::SolarSovereign);
             let eff_dmg = if is_boss {
                 let cap = 4 + biome as i32;
-                let armor_div = 1.0 + (self.world.boss_dps_bucket / (12.0 + biome as f32 * 4.0)).min(2.4);
+                let max_div = if biome <= 1 { 0.7 } else { 2.0 };
+                let armor_div = 1.0 + (self.world.boss_dps_bucket / (16.0 + biome as f32 * 4.0)).min(max_div);
                 let d = ((dmg.min(cap) as f32) / armor_div).round().max(1.0) as i32;
                 self.world.boss_dps_bucket += d as f32;
                 d
