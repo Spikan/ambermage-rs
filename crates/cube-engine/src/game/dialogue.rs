@@ -246,8 +246,7 @@ impl CubeGame {
             0x57E37A,
             135,
         );
-        self.audio.trigger(Sfx::Shatter);
-        self.audio.trigger(Sfx::ItemGet);
+        self.audio.trigger(Sfx::Deflect);
         self.sync_save();
     }
 

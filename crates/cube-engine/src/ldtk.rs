@@ -39,116 +39,167 @@ fn parse_enemy_kind(s: &str) -> EnemyKind {
     }
 }
 
-/// Export all 25 Act I rooms into a valid LDtk 1.5.3 project JSON file (`levels/act1.ldtk`).
+fn make_iid(seed: usize) -> String {
+    format!("00000000-0000-4000-8000-{:012x}", seed + 1)
+}
+
+fn entity_def_json(
+    ident: &str,
+    uid: u32,
+    w: u32,
+    h: u32,
+    color: &str,
+    field_defs: &str,
+) -> String {
+    format!(
+        "      {{ \"identifier\": \"{ident}\", \"uid\": {uid}, \"tags\": [], \"exportToToc\": false, \"allowOutOfBounds\": false, \"doc\": null, \"width\": {w}, \"height\": {h}, \"resizableX\": false, \"resizableY\": false, \"minWidth\": null, \"maxWidth\": null, \"minHeight\": null, \"maxHeight\": null, \"keepAspectRatio\": false, \"tileOpacity\": 1, \"fillOpacity\": 1, \"lineOpacity\": 1, \"hollow\": false, \"color\": \"{color}\", \"renderMode\": \"Rectangle\", \"showName\": true, \"tilesetId\": null, \"tileRenderMode\": \"FitInside\", \"tileRect\": null, \"uiTileRect\": null, \"nineSliceBorders\": [], \"maxCount\": 0, \"limitScope\": \"PerLevel\", \"limitBehavior\": \"MoveLastOne\", \"pivotX\": 0.5, \"pivotY\": 1, \"fieldDefs\": [{field_defs}] }}"
+    )
+}
+
+/// Export all 25 Act I rooms into a schema-complete LDtk 1.5.3 project JSON file (`levels/act1.ldtk`).
 pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
-    let mut out = String::with_capacity(64 * 1024);
+    let mut out = String::with_capacity(128 * 1024);
     out.push_str("{\n");
-    out.push_str("  \"__header__\": { \"fileType\": \"LDtk Project JSON\", \"app\": \"LDtk\", \"appVersion\": \"1.5.3\" },\n");
+    out.push_str("  \"__header__\": { \"fileType\": \"LDtk Project JSON\", \"app\": \"LDtk\", \"doc\": \"https://ldtk.io/json\", \"schema\": \"https://ldtk.io/files/JSON_SCHEMA.json\", \"appAuthor\": \"Sebastien 'deepnight' Benard\", \"appVersion\": \"1.5.3\", \"url\": \"https://ldtk.io\" },\n");
+    out.push_str("  \"iid\": \"11111111-1111-4111-8111-111111111111\",\n");
     out.push_str("  \"jsonVersion\": \"1.5.3\",\n");
+    out.push_str("  \"appBuildId\": 473703,\n");
+    out.push_str("  \"nextUid\": 500,\n");
+    out.push_str("  \"identifierStyle\": \"Capitalize\",\n");
+    out.push_str("  \"toc\": [],\n");
     out.push_str("  \"worldLayout\": \"Free\",\n");
     out.push_str("  \"worldGridWidth\": 480,\n");
     out.push_str("  \"worldGridHeight\": 272,\n");
+    out.push_str("  \"defaultLevelWidth\": 480,\n");
+    out.push_str("  \"defaultLevelHeight\": 272,\n");
+    out.push_str("  \"defaultPivotX\": 0,\n");
+    out.push_str("  \"defaultPivotY\": 0,\n");
     out.push_str("  \"defaultGridSize\": 16,\n");
+    out.push_str("  \"defaultEntityWidth\": 16,\n");
+    out.push_str("  \"defaultEntityHeight\": 16,\n");
     out.push_str("  \"bgColor\": \"#120E1D\",\n");
     out.push_str("  \"defaultLevelBgColor\": \"#1A152B\",\n");
+    out.push_str("  \"minifyJson\": false,\n");
+    out.push_str("  \"externalLevels\": false,\n");
+    out.push_str("  \"exportTiled\": false,\n");
+    out.push_str("  \"simplifiedExport\": false,\n");
+    out.push_str("  \"imageExportMode\": \"None\",\n");
+    out.push_str("  \"exportLevelBg\": true,\n");
+    out.push_str("  \"pngCompressionLevel\": 3,\n");
+    out.push_str("  \"backupOnSave\": false,\n");
+    out.push_str("  \"backupLimit\": 10,\n");
+    out.push_str("  \"backupRelPath\": null,\n");
+    out.push_str("  \"levelNamePattern\": \"Room_%idx\",\n");
+    out.push_str("  \"tutorialDesc\": null,\n");
+    out.push_str("  \"customCommands\": [],\n");
+    out.push_str("  \"flags\": [],\n");
     out.push_str("  \"defs\": {\n");
     out.push_str("    \"layers\": [\n");
     out.push_str("      {\n");
-    out.push_str("        \"__type\": \"IntGrid\", \"identifier\": \"Tiles\", \"type\": \"IntGrid\", \"uid\": 1, \"gridSize\": 16,\n");
-    out.push_str("        \"intGridValues\": [\n");
-    out.push_str("          { \"value\": 1, \"identifier\": \"Solid\", \"color\": \"#4A4668\" },\n");
-    out.push_str("          { \"value\": 2, \"identifier\": \"Platform\", \"color\": \"#8A6D4F\" },\n");
-    out.push_str("          { \"value\": 3, \"identifier\": \"Spike\", \"color\": \"#D94B5C\" }\n");
-    out.push_str("        ]\n");
+    out.push_str("        \"__type\": \"Entities\", \"identifier\": \"Entities\", \"type\": \"Entities\", \"uid\": 2, \"doc\": null, \"uiColor\": null, \"gridSize\": 16, \"guideGridWid\": 0, \"guideGridHei\": 0, \"displayOpacity\": 1, \"inactiveOpacity\": 0.6, \"hideInList\": false, \"hideFieldsWhenInactive\": true, \"canSelectWhenInactive\": true, \"renderInWorldView\": true, \"pxOffsetX\": 0, \"pxOffsetY\": 0, \"parallaxFactorX\": 0, \"parallaxFactorY\": 0, \"parallaxScaling\": true, \"requiredTags\": [], \"excludedTags\": [], \"autoTilesKilledByOtherLayerUid\": null, \"uiFilterTags\": [], \"useAsyncRender\": false, \"intGridValues\": [], \"intGridValuesGroups\": [], \"autoRuleGroups\": [], \"autoSourceLayerDefUid\": null, \"tilesetDefUid\": null, \"tilePivotX\": 0, \"tilePivotY\": 0, \"biomeFieldUid\": null\n");
     out.push_str("      },\n");
-    out.push_str("      { \"__type\": \"Entities\", \"identifier\": \"Entities\", \"type\": \"Entities\", \"uid\": 2, \"gridSize\": 16 }\n");
+    out.push_str("      {\n");
+    out.push_str("        \"__type\": \"IntGrid\", \"identifier\": \"Tiles\", \"type\": \"IntGrid\", \"uid\": 1, \"doc\": null, \"uiColor\": null, \"gridSize\": 16, \"guideGridWid\": 0, \"guideGridHei\": 0, \"displayOpacity\": 1, \"inactiveOpacity\": 1, \"hideInList\": false, \"hideFieldsWhenInactive\": false, \"canSelectWhenInactive\": true, \"renderInWorldView\": true, \"pxOffsetX\": 0, \"pxOffsetY\": 0, \"parallaxFactorX\": 0, \"parallaxFactorY\": 0, \"parallaxScaling\": true, \"requiredTags\": [], \"excludedTags\": [], \"autoTilesKilledByOtherLayerUid\": null, \"uiFilterTags\": [], \"useAsyncRender\": false,\n");
+    out.push_str("        \"intGridValues\": [\n");
+    out.push_str("          { \"value\": 1, \"identifier\": \"Solid\", \"color\": \"#4A4668\", \"tile\": null, \"groupUid\": 0 },\n");
+    out.push_str("          { \"value\": 2, \"identifier\": \"Platform\", \"color\": \"#8A6D4F\", \"tile\": null, \"groupUid\": 0 },\n");
+    out.push_str("          { \"value\": 3, \"identifier\": \"Spike\", \"color\": \"#D94B5C\", \"tile\": null, \"groupUid\": 0 }\n");
+    out.push_str("        ],\n");
+    out.push_str("        \"intGridValuesGroups\": [], \"autoRuleGroups\": [], \"autoSourceLayerDefUid\": null, \"tilesetDefUid\": null, \"tilePivotX\": 0, \"tilePivotY\": 0, \"biomeFieldUid\": null\n");
+    out.push_str("      }\n");
     out.push_str("    ],\n");
+    let str_field = "{ \"identifier\": \"kind\", \"doc\": null, \"__type\": \"String\", \"uid\": 30, \"type\": \"F_String\", \"isArray\": false, \"canBeNull\": false, \"arrayMinLength\": null, \"arrayMaxLength\": null, \"editorDisplayMode\": \"ValueOnly\", \"editorDisplayScale\": 1, \"editorDisplayPos\": \"Above\", \"editorLinkStyle\": \"StraightArrow\", \"editorDisplayColor\": null, \"editorAlwaysShow\": false, \"editorShowInWorld\": true, \"editorCutLongValues\": true, \"editorTextSuffix\": null, \"editorTextPrefix\": null, \"useForSmartColor\": false, \"exportToToc\": false, \"searchable\": false, \"min\": null, \"max\": null, \"regex\": null, \"acceptFileTypes\": null, \"defaultOverride\": null, \"textLanguageMode\": null, \"symmetricalRef\": false, \"autoChainRef\": true, \"allowOutOfLevelRef\": true, \"allowedRefs\": \"OnlySame\", \"allowedRefsEntityUid\": null, \"allowedRefTags\": [], \"tilesetUid\": null }";
+    let flag_field = "{ \"identifier\": \"flag_id\", \"doc\": null, \"__type\": \"Int\", \"uid\": 31, \"type\": \"F_Int\", \"isArray\": false, \"canBeNull\": false, \"arrayMinLength\": null, \"arrayMaxLength\": null, \"editorDisplayMode\": \"ValueOnly\", \"editorDisplayScale\": 1, \"editorDisplayPos\": \"Above\", \"editorLinkStyle\": \"StraightArrow\", \"editorDisplayColor\": null, \"editorAlwaysShow\": false, \"editorShowInWorld\": true, \"editorCutLongValues\": true, \"editorTextSuffix\": null, \"editorTextPrefix\": null, \"useForSmartColor\": false, \"exportToToc\": false, \"searchable\": false, \"min\": 0, \"max\": 7, \"regex\": null, \"acceptFileTypes\": null, \"defaultOverride\": null, \"textLanguageMode\": null, \"symmetricalRef\": false, \"autoChainRef\": true, \"allowOutOfLevelRef\": true, \"allowedRefs\": \"OnlySame\", \"allowedRefsEntityUid\": null, \"allowedRefTags\": [], \"tilesetUid\": null }";
+    let bar_field = "{ \"identifier\": \"id\", \"doc\": null, \"__type\": \"Int\", \"uid\": 32, \"type\": \"F_Int\", \"isArray\": false, \"canBeNull\": false, \"arrayMinLength\": null, \"arrayMaxLength\": null, \"editorDisplayMode\": \"ValueOnly\", \"editorDisplayScale\": 1, \"editorDisplayPos\": \"Above\", \"editorLinkStyle\": \"StraightArrow\", \"editorDisplayColor\": null, \"editorAlwaysShow\": false, \"editorShowInWorld\": true, \"editorCutLongValues\": true, \"editorTextSuffix\": null, \"editorTextPrefix\": null, \"useForSmartColor\": false, \"exportToToc\": false, \"searchable\": false, \"min\": 0, \"max\": 31, \"regex\": null, \"acceptFileTypes\": null, \"defaultOverride\": null, \"textLanguageMode\": null, \"symmetricalRef\": false, \"autoChainRef\": true, \"allowOutOfLevelRef\": true, \"allowedRefs\": \"OnlySame\", \"allowedRefsEntityUid\": null, \"allowedRefTags\": [], \"tilesetUid\": null }";
     out.push_str("    \"entities\": [\n");
-    out.push_str("      { \"identifier\": \"Enemy\", \"uid\": 10, \"width\": 16, \"height\": 24, \"color\": \"#E05263\" },\n");
-    out.push_str("      { \"identifier\": \"Bell\", \"uid\": 11, \"width\": 24, \"height\": 24, \"color\": \"#FFD23F\" },\n");
-    out.push_str("      { \"identifier\": \"Urn\", \"uid\": 12, \"width\": 16, \"height\": 16, \"color\": \"#C99A49\" },\n");
-    out.push_str("      { \"identifier\": \"Lever\", \"uid\": 13, \"width\": 16, \"height\": 24, \"color\": \"#7CF3FF\" },\n");
-    out.push_str("      { \"identifier\": \"Barrier\", \"uid\": 14, \"width\": 20, \"height\": 96, \"color\": \"#5CEBFF\" },\n");
-    out.push_str("      { \"identifier\": \"Shrine\", \"uid\": 15, \"width\": 24, \"height\": 32, \"color\": \"#57E37A\" },\n");
-    out.push_str("      { \"identifier\": \"Ashton\", \"uid\": 16, \"width\": 16, \"height\": 28, \"color\": \"#FF8C9E\" },\n");
-    out.push_str("      { \"identifier\": \"Merchant\", \"uid\": 17, \"width\": 24, \"height\": 32, \"color\": \"#FFE27A\" },\n");
-    out.push_str("      { \"identifier\": \"Torch\", \"uid\": 18, \"width\": 8, \"height\": 16, \"color\": \"#FF9F43\" }\n");
-    out.push_str("    ]\n");
+    let edefs = [
+        entity_def_json("Enemy", 10, 16, 24, "#E05263", str_field),
+        entity_def_json("Bell", 11, 24, 24, "#FFD23F", ""),
+        entity_def_json("Urn", 12, 16, 16, "#C99A49", ""),
+        entity_def_json("Lever", 13, 16, 24, "#7CF3FF", flag_field),
+        entity_def_json("Barrier", 14, 20, 96, "#5CEBFF", bar_field),
+        entity_def_json("Shrine", 15, 24, 32, "#57E37A", ""),
+        entity_def_json("Ashton", 16, 16, 28, "#FF8C9E", ""),
+        entity_def_json("Merchant", 17, 24, 32, "#FFE27A", ""),
+        entity_def_json("Torch", 18, 8, 16, "#FF9F43", ""),
+    ];
+    out.push_str(&edefs.join(",\n"));
+    out.push_str("\n    ],\n");
+    out.push_str("    \"tilesets\": [],\n");
+    out.push_str("    \"enums\": [],\n");
+    out.push_str("    \"externalEnums\": [],\n");
+    out.push_str("    \"levelFields\": []\n");
     out.push_str("  },\n");
     out.push_str("  \"levels\": [\n");
 
+    let mut iid_seq = 1000usize;
     for (idx, r) in rooms.iter().enumerate() {
         let ident = sanitize_ident(r.id, r.name);
         let wx = (r.gx + 3) * 512;
         let wy = (r.gy + 2) * 304;
         let px_w = r.w * 16;
         let px_h = r.h * 16;
+        let lv_iid = make_iid(iid_seq);
+        iid_seq += 1;
+        let ent_layer_iid = make_iid(iid_seq);
+        iid_seq += 1;
+        let tile_layer_iid = make_iid(iid_seq);
+        iid_seq += 1;
 
         out.push_str("    {\n");
         out.push_str(&format!(
-            "      \"identifier\": \"{ident}\", \"uid\": {}, \"worldX\": {wx}, \"worldY\": {wy}, \"pxWid\": {px_w}, \"pxHei\": {px_h},\n",
+            "      \"identifier\": \"{ident}\", \"iid\": \"{lv_iid}\", \"uid\": {}, \"worldX\": {wx}, \"worldY\": {wy}, \"worldDepth\": 0, \"pxWid\": {px_w}, \"pxHei\": {px_h}, \"__bgColor\": \"#1A152B\", \"bgColor\": null, \"useAutoIdentifier\": false, \"bgRelPath\": null, \"bgPos\": null, \"bgPivotX\": 0.5, \"bgPivotY\": 0.5, \"__smartColor\": \"#5C4D7D\", \"__bgPos\": null, \"externalRelPath\": null, \"fieldInstances\": [], \"__neighbours\": [],\n",
             100 + r.id
         ));
         out.push_str("      \"layerInstances\": [\n");
 
         // 1. Entities layer
         out.push_str(&format!(
-            "        {{ \"__identifier\": \"Entities\", \"__type\": \"Entities\", \"__cWid\": {}, \"__cHei\": {}, \"__gridSize\": 16, \"entityInstances\": [\n",
-            r.w, r.h
+            "        {{ \"__identifier\": \"Entities\", \"__type\": \"Entities\", \"__cWid\": {}, \"__cHei\": {}, \"__gridSize\": 16, \"__opacity\": 1, \"__pxTotalOffsetX\": 0, \"__pxTotalOffsetY\": 0, \"__tilesetDefUid\": null, \"__tilesetRelPath\": null, \"iid\": \"{ent_layer_iid}\", \"levelId\": {}, \"layerDefUid\": 2, \"pxOffsetX\": 0, \"pxOffsetY\": 0, \"visible\": true, \"optionalRules\": [], \"intGridCsv\": [], \"autoLayerTiles\": [], \"seed\": 0, \"overrideTilesetUid\": null, \"gridTiles\": [], \"entityInstances\": [\n",
+            r.w, r.h, 100 + r.id
         ));
         let mut ents: Vec<String> = Vec::new();
-        for e in &r.spawns {
+        let mut push_ent = |eid: &str, def_uid: u32, x: i32, y: i32, w: i32, h: i32, fields: String| {
+            let eiid = make_iid(iid_seq);
+            iid_seq += 1;
+            let gx = (x / 16).max(0);
+            let gy = (y / 16).max(0);
             ents.push(format!(
-                "          {{ \"__identifier\": \"Enemy\", \"px\": [{}, {}], \"width\": 16, \"height\": 24, \"fieldInstances\": [{{ \"__identifier\": \"kind\", \"__value\": \"{}\" }}] }}",
-                e.x.round() as i32, e.y.round() as i32, enemy_kind_str(e.kind)
+                "          {{ \"__identifier\": \"{eid}\", \"__grid\": [{gx}, {gy}], \"__pivot\": [0.5, 1], \"__tags\": [], \"__tile\": null, \"__smartColor\": \"#FFFFFF\", \"iid\": \"{eiid}\", \"width\": {w}, \"height\": {h}, \"defUid\": {def_uid}, \"px\": [{x}, {y}], \"fieldInstances\": [{fields}], \"__worldX\": {}, \"__worldY\": {} }}",
+                wx + x, wy + y
             ));
+        };
+        for e in &r.spawns {
+            let k = enemy_kind_str(e.kind);
+            let f = format!("{{ \"__identifier\": \"kind\", \"__type\": \"String\", \"__value\": \"{k}\", \"__tile\": null, \"defUid\": 30, \"realEditorValues\": [{{ \"id\": \"V_String\", \"params\": [\"{k}\"] }}] }}");
+            push_ent("Enemy", 10, e.x.round() as i32, e.y.round() as i32, 16, 24, f);
         }
         for b in &r.bumpers {
-            ents.push(format!(
-                "          {{ \"__identifier\": \"Bell\", \"px\": [{}, {}], \"width\": {}, \"height\": {}, \"fieldInstances\": [] }}",
-                b.x.round() as i32, b.y.round() as i32, (b.r * 2.0).round() as i32, (b.r * 2.0).round() as i32
-            ));
+            let d = (b.r * 2.0).round() as i32;
+            push_ent("Bell", 11, b.x.round() as i32, b.y.round() as i32, d, d, String::new());
         }
         for u in &r.urns {
-            ents.push(format!(
-                "          {{ \"__identifier\": \"Urn\", \"px\": [{}, {}], \"width\": 16, \"height\": 16, \"fieldInstances\": [] }}",
-                u.x.round() as i32, u.y.round() as i32
-            ));
+            push_ent("Urn", 12, u.x.round() as i32, u.y.round() as i32, 16, 16, String::new());
         }
         for lv in &r.levers {
-            ents.push(format!(
-                "          {{ \"__identifier\": \"Lever\", \"px\": [{}, {}], \"width\": 16, \"height\": 24, \"fieldInstances\": [{{ \"__identifier\": \"flag_id\", \"__value\": {} }}] }}",
-                lv.x.round() as i32, lv.y.round() as i32, lv.flag_id
-            ));
+            let f = format!("{{ \"__identifier\": \"flag_id\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 31, \"realEditorValues\": [{{ \"id\": \"V_Int\", \"params\": [{}] }}] }}", lv.flag_id, lv.flag_id);
+            push_ent("Lever", 13, lv.x.round() as i32, lv.y.round() as i32, 16, 24, f);
         }
         for bar in &r.barriers {
-            ents.push(format!(
-                "          {{ \"__identifier\": \"Barrier\", \"px\": [{}, {}], \"width\": {}, \"height\": {}, \"fieldInstances\": [{{ \"__identifier\": \"id\", \"__value\": {} }}] }}",
-                bar.x.round() as i32, bar.y.round() as i32, bar.w.round() as i32, bar.h.round() as i32, bar.id
-            ));
+            let f = format!("{{ \"__identifier\": \"id\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 32, \"realEditorValues\": [{{ \"id\": \"V_Int\", \"params\": [{}] }}] }}", bar.id, bar.id);
+            push_ent("Barrier", 14, bar.x.round() as i32, bar.y.round() as i32, bar.w.round() as i32, bar.h.round() as i32, f);
         }
         if let Some((x, y)) = r.shrine {
-            ents.push(format!(
-                "          {{ \"__identifier\": \"Shrine\", \"px\": [{}, {}], \"width\": 24, \"height\": 32, \"fieldInstances\": [] }}",
-                x.round() as i32, y.round() as i32
-            ));
+            push_ent("Shrine", 15, x.round() as i32, y.round() as i32, 24, 32, String::new());
         }
         if let Some((x, y)) = r.ashton {
-            ents.push(format!(
-                "          {{ \"__identifier\": \"Ashton\", \"px\": [{}, {}], \"width\": 16, \"height\": 28, \"fieldInstances\": [] }}",
-                x.round() as i32, y.round() as i32
-            ));
+            push_ent("Ashton", 16, x.round() as i32, y.round() as i32, 16, 28, String::new());
         }
         if let Some((x, y)) = r.merchant {
-            ents.push(format!(
-                "          {{ \"__identifier\": \"Merchant\", \"px\": [{}, {}], \"width\": 24, \"height\": 32, \"fieldInstances\": [] }}",
-                x.round() as i32, y.round() as i32
-            ));
+            push_ent("Merchant", 17, x.round() as i32, y.round() as i32, 24, 32, String::new());
         }
         for &(tx, ty) in &r.torches {
-            ents.push(format!(
-                "          {{ \"__identifier\": \"Torch\", \"px\": [{tx}, {ty}], \"width\": 8, \"height\": 16, \"fieldInstances\": [] }}"
-            ));
+            push_ent("Torch", 18, tx, ty, 8, 16, String::new());
         }
         out.push_str(&ents.join(",\n"));
         if !ents.is_empty() {
@@ -158,8 +209,8 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
 
         // 2. IntGrid Tiles layer
         out.push_str(&format!(
-            "        {{ \"__identifier\": \"Tiles\", \"__type\": \"IntGrid\", \"__cWid\": {}, \"__cHei\": {}, \"__gridSize\": 16, \"intGridCsv\": [",
-            r.w, r.h
+            "        {{ \"__identifier\": \"Tiles\", \"__type\": \"IntGrid\", \"__cWid\": {}, \"__cHei\": {}, \"__gridSize\": 16, \"__opacity\": 1, \"__pxTotalOffsetX\": 0, \"__pxTotalOffsetY\": 0, \"__tilesetDefUid\": null, \"__tilesetRelPath\": null, \"iid\": \"{tile_layer_iid}\", \"levelId\": {}, \"layerDefUid\": 1, \"pxOffsetX\": 0, \"pxOffsetY\": 0, \"visible\": true, \"optionalRules\": [], \"autoLayerTiles\": [], \"seed\": 0, \"overrideTilesetUid\": null, \"gridTiles\": [], \"entityInstances\": [], \"intGridCsv\": [",
+            r.w, r.h, 100 + r.id
         ));
         for (ti, &t) in r.tiles.iter().enumerate() {
             if ti > 0 {
@@ -178,7 +229,10 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
         out.push_str(if idx + 1 < rooms.len() { "    },\n" } else { "    }\n" });
     }
 
-    out.push_str("  ]\n}\n");
+    out.push_str("  ],\n");
+    out.push_str("  \"worlds\": [],\n");
+    out.push_str("  \"dummyWorldIid\": \"22222222-2222-4222-8222-222222222222\"\n");
+    out.push_str("}\n");
     out
 }
 

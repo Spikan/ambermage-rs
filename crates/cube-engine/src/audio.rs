@@ -378,17 +378,18 @@ impl ChiptuneEngine {
                 self.ym.play_bell(PATCH_BRONZE_BELL, hz, 0.42, 0.38, 0);
             }
             Sfx::ItemGet => {
-                let notes = [62, 66, 69, 74, 78];
+                // Warm, clean 3-note wooden chime (D5 -> F#5 -> A5, zero bronze-bell stacking!)
+                let notes = [74, 78, 81];
                 for (i, &n) in notes.iter().enumerate() {
                     self.seq_queue.push(SeqEvent {
-                        patch: PATCH_BRONZE_BELL,
+                        patch: PATCH_SOFT_WOOD,
                         start_hz: Self::midi_hz(n),
                         end_hz: Self::midi_hz(n),
                         sweep: 0.0,
-                        gate_dur: 0.38,
-                        vol: 0.28,
-                        pan: if i % 2 == 0 { -1 } else { 1 },
-                        delay_frames: (i as u16) * 5,
+                        gate_dur: if i == 2 { 0.16 } else { 0.08 },
+                        vol: 0.21,
+                        pan: 0,
+                        delay_frames: (i as u16) * 4,
                     });
                 }
             }
