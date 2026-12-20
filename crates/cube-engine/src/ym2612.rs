@@ -574,15 +574,15 @@ pub const PATCH_DARK_PLUCK: YmPatch = YmPatch {
     ],
 };
 
-/// Heavy warm bronze YM2612 tubular/cathedral bell (`ALG 4`, `FB 3`, deep hum + bronze ring!).
+/// Heavy warm bronze YM2612 tubular/cathedral bell (`ALG 4`, `FB 3`, crisp ~0.8s ring).
 pub const PATCH_BRONZE_BELL: YmPatch = YmPatch {
     alg: 4,
     fb: 3,
     ops: [
-        OpPatch { mul: 3, dt: 1,  tl: 24, ar: 31, d1r: 13, sl: 6, d2r: 9, rr: 6 },
-        OpPatch { mul: 1, dt: 0,  tl: 6,  ar: 31, d1r: 5,  sl: 3, d2r: 4, rr: 4 },
-        OpPatch { mul: 2, dt: -2, tl: 26, ar: 31, d1r: 15, sl: 7, d2r: 10, rr: 6 },
-        OpPatch { mul: 0, dt: 0,  tl: 14, ar: 31, d1r: 4,  sl: 2, d2r: 3, rr: 4 },
+        OpPatch { mul: 3, dt: 1,  tl: 24, ar: 28, d1r: 15, sl: 7, d2r: 11, rr: 9 },
+        OpPatch { mul: 1, dt: 0,  tl: 6,  ar: 28, d1r: 9,  sl: 4, d2r: 8,  rr: 8 },
+        OpPatch { mul: 2, dt: -2, tl: 26, ar: 28, d1r: 17, sl: 8, d2r: 12, rr: 9 },
+        OpPatch { mul: 0, dt: 0,  tl: 14, ar: 28, d1r: 8,  sl: 4, d2r: 7,  rr: 8 },
     ],
 };
 

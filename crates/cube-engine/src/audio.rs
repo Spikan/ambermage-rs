@@ -130,27 +130,8 @@ impl ChiptuneEngine {
                 self.ym.play_sfx(PATCH_WOOD_SMASH, 132.0, 56.0, 10.0, 0.16, 0.50, 0, 0.38, 14.0, 0.18);
             }
             Sfx::Pickup => {
-                // Warm two-note chime
-                self.seq_queue.push(SeqEvent {
-                    patch: PATCH_SOFT_WOOD,
-                    start_hz: Self::midi_hz(74),
-                    end_hz: Self::midi_hz(74),
-                    sweep: 0.0,
-                    gate_dur: 0.07,
-                    vol: 0.28,
-                    pan: 0,
-                    delay_frames: 0,
-                });
-                self.seq_queue.push(SeqEvent {
-                    patch: PATCH_BRONZE_BELL,
-                    start_hz: Self::midi_hz(81),
-                    end_hz: Self::midi_hz(81),
-                    sweep: 0.0,
-                    gate_dur: 0.22,
-                    vol: 0.24,
-                    pan: 1,
-                    delay_frames: 3,
-                });
+                // Short, crisp coin sparkle (NO long cathedral bell!)
+                self.ym.play_sfx(PATCH_SOFT_WOOD, Self::midi_hz(81), Self::midi_hz(88), 22.0, 0.055, 0.20, 0, 0.0, 40.0, 0.2);
             }
             Sfx::UiMove => {
                 self.ym.play_sfx(PATCH_SOFT_WOOD, 440.0, 440.0, 0.0, 0.025, 0.18, 0, 0.0, 40.0, 0.2);
