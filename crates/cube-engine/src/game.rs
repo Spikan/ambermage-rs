@@ -1802,7 +1802,7 @@ impl CubeGame {
         self.world.squash = -0.34;
         self.world.hitstop = 2;
         self.world.shake = 3;
-        self.audio.trigger_bounce(1);
+        self.audio.trigger(Sfx::Land);
         self.spawn_burst(
             self.world.px - dir * HALF_W,
             self.world.py - 12.0,
@@ -2025,9 +2025,10 @@ impl CubeGame {
                 if t == RoomTile::Solid || hit_plat {
                     self.world.py = bot as f32 * 16.0;
                     if self.world.slide_timer > 0 && self.world.vy > 4.2 {
-                        self.world.vy = -self.world.vy * 0.85;
+                        self.world.vy = -self.world.vy * 0.65;
+                        self.world.slide_timer = self.world.slide_timer.min(8);
                         self.world.squash = -0.35;
-                        self.audio.trigger_bounce(1);
+                        self.audio.trigger(Sfx::Land);
                     } else {
                         self.world.vy = 0.0;
                         self.world.on_ground = true;
@@ -2038,7 +2039,7 @@ impl CubeGame {
                     if self.world.slide_timer > 0 {
                         self.world.py = bot as f32 * 16.0;
                         self.world.vy = -6.2;
-                        self.audio.trigger_bounce(1);
+                        self.audio.trigger(Sfx::Deflect);
                         self.spawn_burst(self.world.px, self.world.py - 2.0, 0x9DEFFF, 6);
                     } else {
                         self.hurt_player_dmg(1);
@@ -2054,8 +2055,9 @@ impl CubeGame {
                     if self.world.spikes_out {
                         self.stick_to_wall(2);
                     } else if self.world.slide_timer > 0 && self.world.vy < -3.5 {
-                        self.world.vy = -self.world.vy * 0.85;
-                        self.audio.trigger_bounce(1);
+                        self.world.vy = -self.world.vy * 0.72;
+                        self.world.slide_timer = self.world.slide_timer.min(10);
+                        self.audio.trigger(Sfx::Land);
                     } else {
                         self.world.vy = 0.0;
                     }
@@ -2118,13 +2120,28 @@ impl CubeGame {
             }
         }
         if let Some((bx, by, nx, ny)) = hit {
-            let raw_ang = ny.atan2(nx);
-            let snap_ang =
-                (raw_ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
             let launch = 6.8;
+            let raw_ang = ny.atan2(nx);
+            let mut snap_ang =
+                (raw_ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
+            // Never slam the player straight down into the floor under a bell (prevents infinite ping-pong!)
+            if ny > 0.35 && nx.abs() < 0.55 {
+                let side = if self.world.vx.abs() > 0.2 {
+                    self.world.vx.signum()
+                } else if self.world.facing_right {
+                    1.0
+                } else {
+                    -1.0
+                };
+                snap_ang = if side >= 0.0 {
+                    -std::f32::consts::FRAC_PI_4
+                } else {
+                    -3.0 * std::f32::consts::FRAC_PI_4
+                };
+            }
             self.world.vx = snap_ang.cos() * launch;
             self.world.vy = snap_ang.sin() * launch;
-            self.world.slide_timer = SLIDE_FRAMES;
+            self.world.slide_timer = 16;
             self.world.is_heavy_launch = true;
             self.world.air_launches_left = 1;
             self.world.shade_glint = 12;
@@ -2609,7 +2626,7 @@ impl CubeGame {
             }
         } else {
             self.spawn_burst(ex, ey, 0xFFFFFF, 7);
-            self.audio.trigger_bounce(1);
+            self.audio.trigger(Sfx::Hurt);
         }
     }
 
@@ -2659,7 +2676,7 @@ impl CubeGame {
                         self.world.soul_hp = (self.world.soul_hp + 1).min(6);
                     }
                     self.world.shade_glint = 12;
-                    self.audio.trigger_bounce(2);
+                    self.audio.trigger(Sfx::Deflect);
                     self.spawn_burst(pr.x, pr.y, 0x9DEFFF, 6);
                     keep.push(pr);
                 } else {
