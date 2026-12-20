@@ -1,22 +1,16 @@
-//! Handcrafted 25-room non-linear Act 1: **THE ASHEN BELFRY** for `THE CUBE`.
+//! Act I world metadata for **THE ASHEN BELFRY**.
+//! All room tiles & entity placements (enemies, bells, urns, levers, barriers, shrines, Ashton,
+//! merchant, torches) are loaded directly from **`levels/act1.ldtk`** — the single source of truth!
 //!
-//! Paced after *Hollow Knight* (Forgotten Crossroads) and *Castlevania: Aria/Symphony*:
-//! - Silent snowy arrival (`Frost Causeway` → `Ruined Gatehouse` → `Silent Narthex`)
-//! - Soaring central vertical crossroads (`Upper` & `Lower Belfry Shaft`)
-//! - Peaceful `Cryo Sanctuary` (Save Font) & `Candle Nook` (Merchant Pilgrim)
-//! - Upper Bell-Walk loop (`Broken Clerestory` → `Bell-Rope Crossing` → `Weeping Chapel`
-//!   + `Belfry Overlook` Shortcut Lever #0 back into `Upper Belfry Shaft`)
-//! - Sunken Undercroft expedition (`Ash Cistern` → `Iron Guardroom` → `Cinder Stair`
-//!   → `Furnace Antechamber` → `Sealed Vault` → `Soot Aqueduct` → `Bridge of Chains`)
-//! - Pre-Boss Shortcut Loop (`Penitent Lift` Lever #1 opening straight up into `Cryo Sanctuary`!)
-//! - `The First Kiln` (Boss: `THE KILN WARDEN` → unlocks directional triangular `FROST SPIKES`!)
-//! - Post-boss sheer wall-cling ascent (`Cooling Flue` → `Rime Reliquary` → `High Spire Overlook`!).
+//! Desktop builds also support live **F5** hot-reload from `levels/act1.ldtk` on disk.
 
 use crate::items::ItemId;
-use crate::rooms::{
-    EnemyKind, EnemySpawn, Pedestal, PedestalKind, RoomKind, RoomTile, Urn, ROOM_H, ROOM_W,
-};
+use crate::ldtk::apply_ldtk_overrides;
+use crate::rooms::{EnemySpawn, Pedestal, PedestalKind, RoomKind, RoomTile, Urn, ROOM_H, ROOM_W};
 use crate::types::{Bumper, GateLever, RimeBarrier, RuneTablet};
+
+/// Embedded single source of truth for Act I tiles & entities (shared by desktop, web & tests!).
+pub const ACT1_LDTK: &str = include_str!("../../../levels/act1.ldtk");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DoorSide {
@@ -68,72 +62,6 @@ pub struct WorldRoom {
     pub torches: Vec<(i32, i32)>,
     pub boss_id: Option<u8>,
     pub boss_name: &'static str,
-}
-
-fn fill_sz(
-    tiles: &mut [RoomTile],
-    rw: usize,
-    rh: usize,
-    x0: usize,
-    y0: usize,
-    x1: usize,
-    y1: usize,
-    t: RoomTile,
-) {
-    for y in y0..=y1.min(rh - 1) {
-        for x in x0..=x1.min(rw - 1) {
-            tiles[y * rw + x] = t;
-        }
-    }
-}
-
-/// Add a clean 4-step single-jump staircase (`rows 12, 9, 6, 4`, `<= 48px` spacing) up to `door_u`.
-fn add_standard_climb(tiles: &mut [RoomTile], rw: usize, rh: usize, ucol: usize) {
-    fill_sz(tiles, rw, rh, 6, 12, 12, 12, RoomTile::Platform);
-    fill_sz(tiles, rw, rh, 17, 12, 23, 12, RoomTile::Platform);
-    fill_sz(tiles, rw, rh, 11, 9, 18, 9, RoomTile::Platform);
-    fill_sz(tiles, rw, rh, 6, 6, 12, 6, RoomTile::Platform);
-    fill_sz(tiles, rw, rh, 17, 6, 23, 6, RoomTile::Platform);
-    fill_sz(tiles, rw, rh, ucol.saturating_sub(1), 4, (ucol + 4).min(rw - 3), 4, RoomTile::Platform);
-}
-
-fn carve_perimeter_and_doors(r: &mut WorldRoom) {
-    let (rw, rh) = (r.w, r.h);
-    for x in 0..rw {
-        r.tiles[x] = RoomTile::Solid;
-        r.tiles[rw + x] = RoomTile::Solid;
-        r.tiles[(rh - 2) * rw + x] = RoomTile::Solid;
-        r.tiles[(rh - 1) * rw + x] = RoomTile::Solid;
-    }
-    for y in 0..rh {
-        r.tiles[y * rw] = RoomTile::Solid;
-        r.tiles[y * rw + (rw - 1)] = RoomTile::Solid;
-    }
-    if r.door_l {
-        for y in r.door_l_row..=(r.door_l_row + 3).min(rh - 3) {
-            r.tiles[y * rw] = RoomTile::Air;
-            r.tiles[y * rw + 1] = RoomTile::Air;
-        }
-    }
-    if r.door_r {
-        for y in r.door_r_row..=(r.door_r_row + 3).min(rh - 3) {
-            r.tiles[y * rw + (rw - 1)] = RoomTile::Air;
-            r.tiles[y * rw + (rw - 2)] = RoomTile::Air;
-        }
-    }
-    if r.door_u {
-        for x in r.door_u_col..=(r.door_u_col + 3).min(rw - 2) {
-            for y in 0..=3 {
-                r.tiles[y * rw + x] = RoomTile::Air;
-            }
-        }
-    }
-    if r.door_d {
-        for x in r.door_d_col..=(r.door_d_col + 3).min(rw - 2) {
-            r.tiles[(rh - 2) * rw + x] = RoomTile::Platform;
-            r.tiles[(rh - 1) * rw + x] = RoomTile::Air;
-        }
-    }
 }
 
 fn blank_room(
@@ -228,9 +156,9 @@ pub fn build_world() -> Vec<WorldRoom> {
         (2, DoorSide::Right, 3),
         (3, DoorSide::Right, 11), // Gated by flag_id: 0 (unlocked from 11)
         (3, DoorSide::Down, 7),
-        (3, DoorSide::Up, 24),    // Sheer upper frost-spike flue!
+        (3, DoorSide::Up, 24), // Sheer upper frost-spike flue!
         (4, DoorSide::Right, 7),
-        (4, DoorSide::Down, 23),  // Gated by flag_id: 1 (unlocked from 23 before Boss!)
+        (4, DoorSide::Down, 23), // Gated by flag_id: 1 (unlocked from 23 before Boss!)
         (7, DoorSide::Right, 5),
         (5, DoorSide::Right, 8),
         (8, DoorSide::Right, 6),
@@ -273,555 +201,153 @@ pub fn build_world() -> Vec<WorldRoom> {
         }
     }
 
-    for r in &mut rooms {
-        carve_perimeter_and_doors(r);
-    }
+    // Room-specific metadata: gates, pedestals, stele dialogue & boss info.
+    rooms[1].tablets.push(RuneTablet {
+        x: 152.0,
+        y: 240.0,
+        flag_bit: 0,
+        inscription: "Beneath this belfry burn the Three Kilns. Pilgrims, turn back from the ash.",
+        cube_lines: vec![
+            "Hot ash blowing up here and melting all the good snow. Definitely Ashton.",
+            "The Cube doesn't even want to be a puddle today.",
+            "Time to skate downstairs and shut the heater off, uh, yeah?",
+        ],
+    });
 
-    // =========================================================================
-    // ROOM-BY-ROOM ARCHITECTURE, PROPS, ENEMIES & THIRD-PERSON CUBE DIALOGUE
-    // =========================================================================
+    rooms[3].cleared = true;
+    rooms[3].gates.push(RoomGate { side: DoorSide::Right, flag_id: 0 });
+    rooms[3].tablets.push(RuneTablet {
+        x: 112.0,
+        y: 512.0,
+        flag_bit: 1,
+        inscription: "Only those clad in rime-thorns may scale the High Spire Flue.",
+        cube_lines: vec![
+            "Super smooth walls going straight up. Classic Ashton move.",
+            "He probably greased them so The Cube slides right back down.",
+            "The Cube is gonna need some frost spikes first.",
+        ],
+    });
 
-    // 0: FROST CAUSEWAY (-3,-1) — Silent snowy bridge. Zero enemies. Breath of cold air.
-    {
-        let r = &mut rooms[0];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 11, 12, 16, 12, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 19, 10, 24, 10, RoomTile::Platform);
-        r.torches = vec![(112, 156), (368, 156)];
-    }
+    rooms[4].gates.push(RoomGate { side: DoorSide::Down, flag_id: 1 });
+    rooms[4].tablets.push(RuneTablet {
+        x: 316.0,
+        y: 240.0,
+        flag_bit: 2,
+        inscription: "Drink of the Cryo Font, that thy frost endure the ash.",
+        cube_lines: vec![
+            "Freezing stone basin. Great for The Cube's corners.",
+            "Floor grate's locked from underneath, though. Ashton definitely hid the lever.",
+        ],
+    });
 
-    // 1: RUINED GATEHOUSE (-2,-1) — Crumbling outer arch + first Gothic Stele & Ash Coffers!
-    {
-        let r = &mut rooms[1];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 8, 11, 13, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 17, 11, 22, 11, RoomTile::Platform);
-        r.tablets.push(RuneTablet {
-            x: 152.0,
-            y: 240.0,
-            flag_bit: 0,
-            inscription: "Beneath this belfry burn the Three Kilns. Pilgrims, turn back from the ash.",
-            cube_lines: vec![
-                "Hot ash blowing up here and melting all the good snow. Definitely Ashton.",
-                "The Cube doesn't even want to be a puddle today.",
-                "Time to skate downstairs and shut the heater off, uh, yeah?",
-            ],
-        });
-        r.urns = vec![
-            Urn { x: 292.0, y: 240.0, broken: false },
-            Urn { x: 316.0, y: 240.0, broken: false },
-            Urn { x: 340.0, y: 240.0, broken: false },
-        ];
-        r.torches = vec![(86, 148), (240, 140), (394, 148)];
-    }
+    rooms[6].pedestals = vec![
+        Pedestal { x: 266.0, y: 240.0, kind: PedestalKind::SoulOrb, price: 10, taken: false, shop_bit: None },
+        Pedestal { x: 312.0, y: 240.0, kind: PedestalKind::Relic(ItemId::GildedFrost), price: 18, taken: false, shop_bit: Some(0) },
+        Pedestal { x: 358.0, y: 240.0, kind: PedestalKind::Relic(ItemId::BellClapper), price: 24, taken: false, shop_bit: Some(1) },
+        Pedestal { x: 404.0, y: 240.0, kind: PedestalKind::Relic(ItemId::GlacierCore), price: 32, taken: false, shop_bit: Some(2) },
+    ];
 
-    // 2: SILENT NARTHEX (-1,-1) — Quiet cathedral vestibule teaching Tarnished Bell air-bounce!
-    {
-        let r = &mut rooms[2];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 6, 11, 11, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 18, 11, 23, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 11, 7, 18, 7, RoomTile::Platform);
-        r.bumpers.push(Bumper { x: 240.0, y: 156.0, r: 12.0, hit_flash: 0 });
-        r.urns = vec![
-            Urn { x: 214.0, y: 112.0, broken: false },
-            Urn { x: 266.0, y: 112.0, broken: false },
-        ];
-        r.torches = vec![(92, 146), (240, 128), (388, 146)];
-    }
+    rooms[10].pedestals.push(Pedestal {
+        x: 240.0,
+        y: 176.0,
+        kind: PedestalKind::Relic(ItemId::RimeHeart),
+        price: 0,
+        taken: false,
+        shop_bit: None,
+    });
+    rooms[10].tablets.push(RuneTablet {
+        x: 146.0,
+        y: 240.0,
+        flag_bit: 3,
+        inscription: "Saint Vera sealed her heart in rime so the bells might rest.",
+        cube_lines: vec![
+            "There's a glowing cold heart up on that ledge.",
+            "Ashton must've left it out by accident during setup.",
+        ],
+    });
 
-    // 3: UPPER BELFRY SHAFT (0,-1) — 30×34 soaring vertical crossroads!
-    // Lower gallery is open (`L <-> 2`, `D <-> 7`, gated `R <-> 11`);
-    // Upper flue (`rows 0..=18`) has SHEER smooth stone walls requiring `FROST SPIKES` to reach `24`!
-    {
-        let r = &mut rooms[3];
-        r.cleared = true;
-        // Sheer upper chimney walls framing `door_u` (`cols 13..=16`) — smooth stone for wall-cling!
-        fill_sz(&mut r.tiles, ROOM_W, 34, 9, 2, 10, 18, RoomTile::Solid);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 19, 2, 20, 18, RoomTile::Solid);
-        // Broken lower platforms stopping at row 24 (`y = 384`) — 354px below top exit!
-        fill_sz(&mut r.tiles, ROOM_W, 34, 5, 29, 10, 29, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 19, 29, 24, 29, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 11, 26, 18, 26, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 7, 24, 11, 24, RoomTile::Platform);
-        r.gates.push(RoomGate { side: DoorSide::Right, flag_id: 0 });
-        r.tablets.push(RuneTablet {
-            x: 112.0,
-            y: 512.0,
-            flag_bit: 1,
-            inscription: "Only those clad in rime-thorns may scale the High Spire Flue.",
-            cube_lines: vec![
-                "Super smooth walls going straight up. Classic Ashton move.",
-                "He probably greased them so The Cube slides right back down.",
-                "The Cube is gonna need some frost spikes first.",
-            ],
-        });
-        r.torches = vec![(84, 430), (396, 430), (192, 280), (288, 280), (192, 120), (288, 120)];
-    }
+    rooms[11].gates.push(RoomGate { side: DoorSide::Left, flag_id: 0 });
 
-    // 4: CRYO SANCTUARY (-1,0) — Peaceful Save Font refuge + gated pre-boss floor hatch (`flag_id: 1`)!
-    {
-        let r = &mut rooms[4];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 8, 11, 13, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 17, 11, 22, 11, RoomTile::Platform);
-        r.gates.push(RoomGate { side: DoorSide::Down, flag_id: 1 });
-        r.shrine = Some((132.0, 240.0));
-        r.ashton = Some((388.0, 240.0));
-        r.tablets.push(RuneTablet {
-            x: 316.0,
-            y: 240.0,
-            flag_bit: 2,
-            inscription: "Drink of the Cryo Font, that thy frost endure the ash.",
-            cube_lines: vec![
-                "Freezing stone basin. Great for The Cube's corners.",
-                "Floor grate's locked from underneath, though. Ashton definitely hid the lever.",
-            ],
-        });
-        r.torches = vec![(82, 144), (240, 134), (398, 144)];
-    }
+    rooms[13].tablets.push(RuneTablet {
+        x: 92.0,
+        y: 240.0,
+        flag_bit: 4,
+        inscription: "The Iron Acolytes yield to no frontal blow. Strike from shadow or sky.",
+        cube_lines: vec![
+            "Enemy shield guy inbound. Blocking from the front is pretty cheap.",
+            "Just hop over and slide straight into his back.",
+        ],
+    });
 
-    // 7: LOWER BELFRY SHAFT (0,0) — 30×34 central hub connecting `U:3`, `L:4` (row 15 balcony), `R:5`, `D:12`!
-    {
-        let r = &mut rooms[7];
-        // Solid stone Sanctuary Balcony on left (`cols 0..=9, row 19`) for `door_l_row = 15`!
-        fill_sz(&mut r.tiles, ROOM_W, 34, 0, 19, 9, 20, RoomTile::Solid);
-        // Full <=3-tile platform ladder from bottom (`row 32`) all the way up to `door_u` (`row 4`)!
-        fill_sz(&mut r.tiles, ROOM_W, 34, 6, 29, 12, 29, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 18, 29, 24, 29, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 11, 26, 19, 26, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 5, 23, 12, 23, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 18, 23, 24, 23, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 11, 20, 19, 20, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 11, 16, 19, 16, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 5, 13, 12, 13, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 18, 13, 24, 13, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 11, 10, 19, 10, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 6, 7, 13, 7, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 17, 7, 23, 7, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 12, 4, 17, 4, RoomTile::Platform);
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::AshHusk, x: 320.0, y: 512.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::CenserWisp, x: 248.0, y: 236.0, is_elite: false },
-        ];
-        r.bumpers = vec![
-            Bumper { x: 240.0, y: 384.0, r: 11.0, hit_flash: 0 },
-            Bumper { x: 240.0, y: 138.0, r: 11.0, hit_flash: 0 },
-        ];
-        r.torches = vec![(86, 444), (394, 444), (86, 248), (394, 248), (240, 96)];
-    }
+    rooms[15].pedestals.push(Pedestal {
+        x: 256.0,
+        y: 144.0,
+        kind: PedestalKind::Relic(ItemId::QuicksilverGlaze),
+        price: 0,
+        taken: false,
+        shop_bit: None,
+    });
 
-    // 5: NAVE GALLERY (1,0) — Gentle first combat hall with 2 slow Ash Husks (`1 dmg` Quick-Tap Tackle!).
-    {
-        let r = &mut rooms[5];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 7, 11, 13, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 17, 11, 23, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 12, 8, 17, 8, RoomTile::Platform);
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::AshHusk, x: 210.0, y: 240.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::AshHusk, x: 348.0, y: 240.0, is_elite: false },
-        ];
-        r.urns = vec![
-            Urn { x: 228.0, y: 128.0, broken: false },
-            Urn { x: 252.0, y: 128.0, broken: false },
-        ];
-        r.torches = vec![(92, 146), (240, 132), (388, 146)];
-    }
+    rooms[19].pedestals.push(Pedestal {
+        x: 384.0,
+        y: 96.0,
+        kind: PedestalKind::Relic(ItemId::MirrorShades),
+        price: 0,
+        taken: false,
+        shop_bit: None,
+    });
 
-    // 8: BROKEN CLERESTORY (2,0) — Junction east to `6: Candle Nook` and up to `9: Bell-Rope Crossing`!
-    {
-        let r = &mut rooms[8];
-        add_standard_climb(&mut r.tiles, ROOM_W, ROOM_H, r.door_u_col);
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::AshHusk, x: 268.0, y: 240.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::CenserWisp, x: 240.0, y: 122.0, is_elite: false },
-        ];
-        r.bumpers.push(Bumper { x: 152.0, y: 152.0, r: 11.0, hit_flash: 0 });
-        r.torches = vec![(84, 148), (396, 148)];
-    }
+    rooms[23].gates.push(RoomGate { side: DoorSide::Up, flag_id: 1 });
 
-    // 6: CANDLE NOOK (3,0) — Cozy candle-lit Merchant Pilgrim alcove!
-    {
-        let r = &mut rooms[6];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 8, 10, 15, 10, RoomTile::Platform);
-        r.merchant = Some((218.0, 240.0));
-        r.pedestals = vec![
-            Pedestal {
-                x: 266.0,
-                y: 240.0,
-                kind: PedestalKind::SoulOrb,
-                price: 10,
-                taken: false,
-                shop_bit: None,
-            },
-            Pedestal {
-                x: 312.0,
-                y: 240.0,
-                kind: PedestalKind::Relic(ItemId::GildedFrost),
-                price: 18,
-                taken: false,
-                shop_bit: Some(0),
-            },
-            Pedestal {
-                x: 358.0,
-                y: 240.0,
-                kind: PedestalKind::Relic(ItemId::BellClapper),
-                price: 24,
-                taken: false,
-                shop_bit: Some(1),
-            },
-            Pedestal {
-                x: 404.0,
-                y: 240.0,
-                kind: PedestalKind::Relic(ItemId::GlacierCore),
-                price: 32,
-                taken: false,
-                shop_bit: Some(2),
-            },
-        ];
-        r.urns = vec![
-            Urn { x: 118.0, y: 240.0, broken: false },
-            Urn { x: 142.0, y: 240.0, broken: false },
-        ];
-        r.torches = vec![(88, 146), (236, 132), (396, 146)];
-    }
+    rooms[18].tablets.push(RuneTablet {
+        x: 168.0,
+        y: 240.0,
+        flag_bit: 5,
+        inscription: "Beyond stands the First Warden, chained forever to stoke the ember.",
+        cube_lines: vec![
+            "Getting real toasty next door. Shades are fogging up.",
+            "If Ashton rented a whole furnace knight for a bit, respect, uh, yeah?",
+        ],
+    });
 
-    // 9: BELL-ROPE CROSSING (2,-1) — Wide 48×17 suspended belfry catwalk with 3 Tarnished Bells!
-    {
-        let r = &mut rooms[9];
-        let rw = 48;
-        fill_sz(&mut r.tiles, rw, ROOM_H, 14, 14, 18, 14, RoomTile::Spike);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 29, 14, 33, 14, RoomTile::Spike);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 7, 11, 13, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 19, 11, 28, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 34, 11, 40, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 15, 7, 21, 7, RoomTile::Platform);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 27, 7, 33, 7, RoomTile::Platform);
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::CenserWisp, x: 262.0, y: 142.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::CenserWisp, x: 502.0, y: 142.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::AshHusk, x: 376.0, y: 176.0, is_elite: false },
-        ];
-        r.bumpers = vec![
-            Bumper { x: 256.0, y: 164.0, r: 12.0, hit_flash: 0 },
-            Bumper { x: 384.0, y: 118.0, r: 12.0, hit_flash: 0 },
-            Bumper { x: 504.0, y: 164.0, r: 12.0, hit_flash: 0 },
-        ];
-        r.torches = vec![(96, 142), (256, 128), (384, 128), (512, 128), (672, 142)];
-    }
+    rooms[20].cleared = false;
+    rooms[20].boss_id = Some(0);
+    rooms[20].boss_name = "THE KILN WARDEN";
+    rooms[20].gates.push(RoomGate { side: DoorSide::Up, flag_id: 2 });
 
-    // 10: WEEPING CHAPEL (3,-1) — Quiet side shrine rewarding exploration with a free VitalChalice!
-    {
-        let r = &mut rooms[10];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 10, 11, 19, 11, RoomTile::Platform);
-        r.pedestals.push(Pedestal {
-            x: 240.0,
-            y: 176.0,
-            kind: PedestalKind::Relic(ItemId::RimeHeart),
-            price: 0,
-            taken: false,
-            shop_bit: None,
-        });
-        r.tablets.push(RuneTablet {
-            x: 146.0,
-            y: 240.0,
-            flag_bit: 3,
-            inscription: "Saint Vera sealed her heart in rime so the bells might rest.",
-            cube_lines: vec![
-                "There's a glowing cold heart up on that ledge.",
-                "Ashton must've left it out by accident during setup.",
-            ],
-        });
-        r.urns = vec![
-            Urn { x: 332.0, y: 240.0, broken: false },
-            Urn { x: 356.0, y: 240.0, broken: false },
-        ];
-        r.torches = vec![(88, 144), (240, 120), (392, 144)];
-    }
+    rooms[21].gates.push(RoomGate { side: DoorSide::Down, flag_id: 2 });
 
-    // 11: BELFRY OVERLOOK (1,-1) — First Shield Acolyte duel + Shortcut Lever #0 back to Upper Belfry!
-    {
-        let r = &mut rooms[11];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 10, 10, 19, 10, RoomTile::Platform);
-        r.gates.push(RoomGate { side: DoorSide::Left, flag_id: 0 });
-        r.levers.push(GateLever { x: 96.0, y: 240.0, flag_id: 0 });
-        r.ashton = Some((366.0, 240.0));
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::ShieldAcolyte, x: 256.0, y: 240.0, is_elite: false },
-        ];
-        r.bumpers.push(Bumper { x: 256.0, y: 118.0, r: 11.0, hit_flash: 0 });
-        r.torches = vec![(92, 146), (240, 134), (388, 146)];
-    }
+    rooms[22].pedestals.push(Pedestal {
+        x: 156.0,
+        y: 176.0,
+        kind: PedestalKind::Relic(ItemId::IroncladRime),
+        price: 0,
+        taken: false,
+        shop_bit: None,
+    });
 
-    // 12: ASH CISTERN (0,1) — Entry into the Sunken Undercroft (`U <-> 7`, `R <-> 13`).
-    {
-        let r = &mut rooms[12];
-        add_standard_climb(&mut r.tiles, ROOM_W, ROOM_H, r.door_u_col);
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::AshHusk, x: 168.0, y: 240.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::AshHusk, x: 332.0, y: 240.0, is_elite: false },
-        ];
-        r.urns = vec![
-            Urn { x: 96.0, y: 240.0, broken: false },
-            Urn { x: 120.0, y: 240.0, broken: false },
-        ];
-        r.torches = vec![(86, 148), (240, 136), (394, 148)];
-    }
+    rooms[24].pedestals.push(Pedestal {
+        x: 240.0,
+        y: 176.0,
+        kind: PedestalKind::Relic(ItemId::SpireKeystone),
+        price: 0,
+        taken: false,
+        shop_bit: None,
+    });
+    rooms[24].tablets.push(RuneTablet {
+        x: 142.0,
+        y: 240.0,
+        flag_bit: 6,
+        inscription: "Ahead rises the Clockwork Keep, where the Second Kiln slumbers.",
+        cube_lines: vec![
+            "Huge castle out there in the clouds. Ashton's budget is unreal.",
+            "At least the wind is freezing up here. Round one goes to The Cube.",
+        ],
+    });
 
-    // 13: IRON GUARDROOM (1,1) — Teaches flanking Shield Acolytes with overhead platforms & Bell!
-    {
-        let r = &mut rooms[13];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 8, 10, 13, 10, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 17, 10, 22, 10, RoomTile::Platform);
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::ShieldAcolyte, x: 204.0, y: 240.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::ShieldAcolyte, x: 336.0, y: 240.0, is_elite: false },
-        ];
-        r.bumpers.push(Bumper { x: 268.0, y: 112.0, r: 12.0, hit_flash: 0 });
-        r.tablets.push(RuneTablet {
-            x: 92.0,
-            y: 240.0,
-            flag_bit: 4,
-            inscription: "The Iron Acolytes yield to no frontal blow. Strike from shadow or sky.",
-            cube_lines: vec![
-                "Enemy shield guy inbound. Blocking from the front is pretty cheap.",
-                "Just hop over and slide straight into his back.",
-            ],
-        });
-        r.torches = vec![(84, 146), (240, 134), (396, 146)];
-    }
-
-    // 16: CINDER STAIR (2,1) — First heavy `KilnBrute` encounter descending toward the furnaces!
-    {
-        let r = &mut rooms[16];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 6, 11, 11, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 18, 11, 23, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 11, 7, 18, 7, RoomTile::Platform);
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::KilnBrute, x: 284.0, y: 240.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::AshHusk, x: 186.0, y: 176.0, is_elite: false },
-        ];
-        r.urns = vec![
-            Urn { x: 224.0, y: 112.0, broken: false },
-            Urn { x: 256.0, y: 112.0, broken: false },
-        ];
-        r.torches = vec![(88, 146), (240, 132), (392, 146)];
-    }
-
-    // 17: FURNACE ANTECHAMBER (2,2) — Glowing ember hall (`U <-> 16`, `L <-> 15`).
-    {
-        let r = &mut rooms[17];
-        add_standard_climb(&mut r.tiles, ROOM_W, ROOM_H, r.door_u_col);
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::KilnBrute, x: 212.0, y: 240.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::CenserWisp, x: 312.0, y: 138.0, is_elite: false },
-        ];
-        r.bumpers.push(Bumper { x: 146.0, y: 142.0, r: 11.0, hit_flash: 0 });
-        r.torches = vec![(86, 146), (240, 132), (394, 146)];
-    }
-
-    // 15: SEALED VAULT (1,2) — Open lower thoroughfare (`17 -> 15 -> 14`) + upper Rime-sealed Relic Vault!
-    // Teases `FROST SPIKES` on first pass without any arcade text signs!
-    {
-        let r = &mut rooms[15];
-        // Solid stone vault box on upper deck (`cols 10..=21, row 9` floor, `cols 20..=21, rows 2..=8` back wall)
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 10, 9, 21, 9, RoomTile::Solid);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 20, 2, 21, 8, RoomTile::Solid);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 4, 11, 9, 11, RoomTile::Platform);
-        r.barriers.push(RimeBarrier {
-            id: 0,
-            x: 172.0,
-            y: 144.0,
-            w: 18.0,
-            h: 112.0,
-            broken: false,
-            shake: 0,
-        });
-        r.pedestals.push(Pedestal {
-            x: 256.0,
-            y: 144.0,
-            kind: PedestalKind::Relic(ItemId::QuicksilverGlaze),
-            price: 0,
-            taken: false,
-            shop_bit: None,
-        });
-        r.urns = vec![
-            Urn { x: 292.0, y: 144.0, broken: false },
-            Urn { x: 380.0, y: 240.0, broken: false },
-        ];
-        r.torches = vec![(84, 152), (256, 86), (396, 152)];
-    }
-
-    // 14: SOOT AQUEDUCT (0,2) — Wide 48×17 underground aqueduct gallery (`R <-> 15`, `L <-> 19`).
-    {
-        let r = &mut rooms[14];
-        let rw = 48;
-        fill_sz(&mut r.tiles, rw, ROOM_H, 16, 14, 19, 14, RoomTile::Spike);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 29, 14, 32, 14, RoomTile::Spike);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 8, 11, 15, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 21, 10, 27, 10, RoomTile::Platform);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 33, 11, 40, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, rw, ROOM_H, 16, 7, 31, 7, RoomTile::Platform);
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::AshHusk, x: 186.0, y: 176.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::ShieldAcolyte, x: 384.0, y: 160.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::CenserWisp, x: 520.0, y: 132.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::AshHusk, x: 590.0, y: 240.0, is_elite: false },
-        ];
-        r.bumpers = vec![
-            Bumper { x: 280.0, y: 146.0, r: 12.0, hit_flash: 0 },
-            Bumper { x: 492.0, y: 146.0, r: 12.0, hit_flash: 0 },
-        ];
-        r.torches = vec![(96, 146), (272, 132), (400, 132), (528, 132), (672, 146)];
-    }
-
-    // 19: BRIDGE OF CHAINS (-1,2) — Quiet atmospheric junction + hidden Mirror Shades alcove!
-    {
-        let r = &mut rooms[19];
-        add_standard_climb(&mut r.tiles, ROOM_W, ROOM_H, r.door_u_col);
-        r.pedestals.push(Pedestal {
-            x: 384.0,
-            y: 96.0,
-            kind: PedestalKind::Relic(ItemId::MirrorShades),
-            price: 0,
-            taken: false,
-            shop_bit: None,
-        });
-        r.urns = vec![
-            Urn { x: 96.0, y: 240.0, broken: false },
-            Urn { x: 384.0, y: 240.0, broken: false },
-        ];
-        r.torches = vec![(86, 146), (240, 128), (394, 146)];
-    }
-
-    // 23: PENITENT LIFT (-1,1) — Pre-Boss Shortcut Room!
-    // Pull `GateLever { flag_id: 1 }` to permanently open the floor hatch directly into `4: Cryo Sanctuary`!
-    {
-        let r = &mut rooms[23];
-        add_standard_climb(&mut r.tiles, ROOM_W, ROOM_H, r.door_u_col);
-        r.gates.push(RoomGate { side: DoorSide::Up, flag_id: 1 });
-        r.levers.push(GateLever { x: 112.0, y: 96.0, flag_id: 1 });
-        r.torches = vec![(84, 148), (240, 88), (396, 148)];
-    }
-
-    // 18: KILN THRESHOLD (-1,3) — Eerie silent corridor before `THE FIRST KILN` (`L <-> 20`, `U <-> 19`).
-    {
-        let r = &mut rooms[18];
-        add_standard_climb(&mut r.tiles, ROOM_W, ROOM_H, r.door_u_col);
-        r.tablets.push(RuneTablet {
-            x: 168.0,
-            y: 240.0,
-            flag_bit: 5,
-            inscription: "Beyond stands the First Warden, chained forever to stoke the ember.",
-            cube_lines: vec![
-                "Getting real toasty next door. Shades are fogging up.",
-                "If Ashton rented a whole furnace knight for a bit, respect, uh, yeah?",
-            ],
-        });
-        r.urns = vec![
-            Urn { x: 344.0, y: 240.0, broken: false },
-            Urn { x: 368.0, y: 240.0, broken: false },
-        ];
-        r.torches = vec![(84, 146), (240, 134), (396, 146)];
-    }
-
-    // 20: THE FIRST KILN (-2,3) — Act 1 Boss Arena: `THE KILN WARDEN`!
-    // Defeating the Warden unlocks directional triangular `FROST SPIKES` to climb `door_u` into `21`!
-    {
-        let r = &mut rooms[20];
-        r.cleared = false;
-        r.boss_id = Some(0);
-        r.boss_name = "THE KILN WARDEN";
-        r.gates.push(RoomGate { side: DoorSide::Up, flag_id: 2 });
-        // Sheer upper chimney walls framing `door_u` (`cols 13..=16`) for post-boss Spike wall-cling!
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 10, 2, 11, 5, RoomTile::Solid);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 18, 2, 19, 5, RoomTile::Solid);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 4, 11, 8, 11, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 21, 11, 25, 11, RoomTile::Platform);
-        r.spawns = vec![EnemySpawn {
-            kind: EnemyKind::KilnWarden,
-            x: 168.0,
-            y: 240.0,
-            is_elite: false,
-        }];
-        r.bumpers = vec![
-            Bumper { x: 84.0, y: 96.0, r: 12.0, hit_flash: 0 },
-            Bumper { x: 396.0, y: 96.0, r: 12.0, hit_flash: 0 },
-        ];
-        r.torches = vec![(84, 146), (240, 132), (396, 146)];
-    }
-
-    // 21: COOLING FLUE (-2,2) — 30×34 sheer vertical chimney shaft!
-    // Pure joyful post-boss `FROST SPIKES` wall-cling & Tarnished Bell climb (`D <-> 20`, `U <-> 22`)!
-    {
-        let r = &mut rooms[21];
-        r.gates.push(RoomGate { side: DoorSide::Down, flag_id: 2 });
-        fill_sz(&mut r.tiles, ROOM_W, 34, 8, 2, 9, 28, RoomTile::Solid);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 20, 2, 21, 28, RoomTile::Solid);
-        // One mid-shaft breather ledge (`row 18`)
-        fill_sz(&mut r.tiles, ROOM_W, 34, 12, 18, 17, 18, RoomTile::Platform);
-        fill_sz(&mut r.tiles, ROOM_W, 34, 10, 30, 19, 30, RoomTile::Platform);
-        r.spawns = vec![
-            EnemySpawn { kind: EnemyKind::CenserWisp, x: 240.0, y: 368.0, is_elite: false },
-            EnemySpawn { kind: EnemyKind::CenserWisp, x: 240.0, y: 184.0, is_elite: false },
-        ];
-        r.bumpers = vec![
-            Bumper { x: 240.0, y: 432.0, r: 12.0, hit_flash: 0 },
-            Bumper { x: 240.0, y: 240.0, r: 12.0, hit_flash: 0 },
-            Bumper { x: 240.0, y: 112.0, r: 12.0, hit_flash: 0 },
-        ];
-        r.torches = vec![(176, 456), (304, 456), (176, 280), (304, 280), (176, 120), (304, 120)];
-    }
-
-    // 22: RIME RELIQUARY (-2,1) — Reward vault at top of `Cooling Flue`!
-    // Claim `IronBuckler` (+2 Shields) & smash `RimeBarrier { id: 1 }` to burst back into `23`!
-    {
-        let r = &mut rooms[22];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 8, 11, 16, 11, RoomTile::Platform);
-        r.barriers.push(RimeBarrier {
-            id: 1,
-            x: 388.0,
-            y: 240.0,
-            w: 18.0,
-            h: 208.0, // Full floor-to-ceiling seal — zero jumping over!
-            broken: false,
-            shake: 0,
-        });
-        r.pedestals.push(Pedestal {
-            x: 156.0,
-            y: 176.0,
-            kind: PedestalKind::Relic(ItemId::IroncladRime),
-            price: 0,
-            taken: false,
-            shop_bit: None,
-        });
-        r.urns = vec![
-            Urn { x: 286.0, y: 240.0, broken: false },
-            Urn { x: 310.0, y: 240.0, broken: false },
-        ];
-        r.torches = vec![(88, 146), (240, 132), (392, 146)];
-    }
-
-    // 24: HIGH SPIRE OVERLOOK (0,-2) — Act 1 Finale Vista overlooking the starry Clockwork Keep!
-    {
-        let r = &mut rooms[24];
-        fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 10, 11, 19, 11, RoomTile::Platform);
-        r.pedestals.push(Pedestal {
-            x: 240.0,
-            y: 176.0,
-            kind: PedestalKind::Relic(ItemId::SpireKeystone),
-            price: 0,
-            taken: false,
-            shop_bit: None,
-        });
-        r.tablets.push(RuneTablet {
-            x: 142.0,
-            y: 240.0,
-            flag_bit: 6,
-            inscription: "Ahead rises the Clockwork Keep, where the Second Kiln slumbers.",
-            cube_lines: vec![
-                "Huge castle out there in the clouds. Ashton's budget is unreal.",
-                "At least the wind is freezing up here. Round one goes to The Cube.",
-            ],
-        });
-        r.torches = vec![(86, 152), (394, 152)];
-    }
+    // Load ALL room tiles & entity placements directly from `levels/act1.ldtk`!
+    apply_ldtk_overrides(&mut rooms, ACT1_LDTK)
+        .expect("embedded levels/act1.ldtk must be valid LDtk 1.5.3 JSON");
 
     rooms
 }
