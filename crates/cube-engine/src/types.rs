@@ -199,7 +199,11 @@ pub struct WorldState {
     pub items: Vec<ItemId>,
     pub stats: Stats,
 
-    // --- Quick-Tap Ice Tackle vs. Hold 360° Aimed Launch (ZERO combo meter!) ---
+    // --- Double-Tap Ice-Skate Glide + Quick-Tap Tackle + Hold 360° Aimed Launch ---
+    pub skating: bool,
+    pub last_tap_dir: i8, // -1 = Left, 1 = Right
+    pub tap_window: u8,
+    pub skid_timer: u8,
     pub slide_timer: u8,       // >0 while tackling or launching (armored collision body!)
     pub is_heavy_launch: bool, // false = quick tackle (1 dmg), true = aimed launch (2 dmg)
     pub slide_cd: u8,
@@ -243,6 +247,8 @@ pub struct WorldState {
     pub prev_c: bool,
     pub prev_up: bool,
     pub prev_down: bool,
+    pub prev_left: bool,
+    pub prev_right: bool,
     pub prev_start: bool,
     pub prev_map: bool,
     pub title_cursor: u8,

@@ -3,5 +3,6 @@
 *.pdb
 *.log
 web/*.wasm
+*_save.txt
 .DS_Store
 Thumbs.db

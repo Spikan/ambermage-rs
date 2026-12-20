@@ -34,28 +34,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "amber-app"
-version = "0.1.0"
-dependencies = [
- "amber-engine",
- "cpal",
- "gilrs",
- "minifb",
- "winapi",
-]
-
-[[package]]
-name = "amber-engine"
-version = "0.1.0"
-
-[[package]]
-name = "amber-web"
-version = "0.1.0"
-dependencies = [
- "amber-engine",
-]
-
-[[package]]
 name = "autocfg"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -210,6 +188,28 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "windows",
+]
+
+[[package]]
+name = "cube-app"
+version = "0.2.0"
+dependencies = [
+ "cpal",
+ "cube-engine",
+ "gilrs",
+ "minifb",
+ "winapi",
+]
+
+[[package]]
+name = "cube-engine"
+version = "0.2.0"
+
+[[package]]
+name = "cube-web"
+version = "0.2.0"
+dependencies = [
+ "cube-engine",
 ]
 
 [[package]]

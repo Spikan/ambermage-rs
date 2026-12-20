@@ -1,6 +1,5 @@
 //! Native Windows HID reader for Sony PS5 DualSense (`054C:0CE6`) and DualSense Edge (`054C:0DF2`).
 //! Works directly over USB and Bluetooth without Steam Input or DS4Windows.
-//! Uses a non-blocking background thread so the 60 fps loop never stalls.
 
 #[cfg(windows)]
 mod imp {
@@ -21,14 +20,11 @@ mod imp {
         SetupDiGetDeviceInterfaceDetailW, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT,
         SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
     };
-    use winapi::um::winnt::{
-        FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, HANDLE,
-    };
+    use winapi::um::winnt::{FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, HANDLE};
 
     use crate::gamepad::GamepadActions;
-    use amber_engine::btn;
+    use cube_engine::btn;
 
-    // Standard Windows HID device interface GUID: {4D1E55B2-F16F-11CF-88CB-001111000030}
     const GUID_DEVINTERFACE_HID: GUID = GUID {
         Data1: 0x4D1E_55B2,
         Data2: 0xF16F,
@@ -36,18 +32,15 @@ mod imp {
         Data4: [0x88, 0xCB, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30],
     };
 
-    const STICK_DEADZONE: i32 = 44; // ~0.34 of 128
+    const STICK_DEADZONE: i32 = 44;
 
     #[derive(Default, Clone, Copy)]
     struct RawButtons {
-        nes_mask: u8,
+        buttons: u8,
         aim_x: f32,
         aim_y: f32,
-        rapid_fire: bool,
-        lb: bool,
-        rb: bool,
-        l2: bool,
-        select_held: bool,
+        slide_held: bool,
+        spikes_held: bool,
         connected: bool,
         report_id: u8,
         report_len: usize,
@@ -55,8 +48,7 @@ mod imp {
 
     fn is_dualsense_path(path: &str) -> bool {
         let upper = path.to_ascii_uppercase();
-        upper.contains("VID_054C")
-            && (upper.contains("PID_0CE6") || upper.contains("PID_0DF2"))
+        upper.contains("VID_054C") && (upper.contains("PID_0CE6") || upper.contains("PID_0DF2"))
     }
 
     fn find_dualsense_path() -> Option<Vec<u16>> {
@@ -88,27 +80,28 @@ mod imp {
                 }
                 index += 1;
 
-                let mut req_size: DWORD = 0;
+                let mut required: DWORD = 0;
                 SetupDiGetDeviceInterfaceDetailW(
                     dev_info,
                     &mut if_data,
                     ptr::null_mut(),
                     0,
-                    &mut req_size,
+                    &mut required,
                     ptr::null_mut(),
                 );
-                if req_size == 0 || req_size > 4096 {
+                if required == 0 || required > 4096 {
                     continue;
                 }
 
-                let mut buf = vec![0u8; req_size as usize];
+                let mut buf = vec![0u8; required as usize];
                 let detail = buf.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
-                (*detail).cbSize = mem::size_of::<SP_DEVICE_INTERFACE_DETAIL_DATA_W>() as DWORD;
+                (*detail).cbSize = if mem::size_of::<usize>() == 8 { 8 } else { 6 };
+
                 if SetupDiGetDeviceInterfaceDetailW(
                     dev_info,
                     &mut if_data,
                     detail,
-                    req_size,
+                    required,
                     ptr::null_mut(),
                     ptr::null_mut(),
                 ) == FALSE
@@ -117,17 +110,19 @@ mod imp {
                 }
 
                 let path_ptr = (*detail).DevicePath.as_ptr();
-                let mut len = 0usize;
-                while *path_ptr.add(len) != 0 {
-                    len += 1;
+                let mut wlen = 0usize;
+                while *path_ptr.add(wlen) != 0 {
+                    wlen += 1;
                 }
-                let slice = std::slice::from_raw_parts(path_ptr, len);
-                let path_str = OsString::from_wide(slice).to_string_lossy().into_owned();
-                if is_dualsense_path(&path_str) {
-                    let mut wide = slice.to_vec();
-                    wide.push(0);
-                    found = Some(wide);
-                    break;
+                let slice = std::slice::from_raw_parts(path_ptr, wlen);
+                let os = OsString::from_wide(slice);
+                if let Some(s) = os.to_str() {
+                    if is_dualsense_path(s) {
+                        let mut wide = slice.to_vec();
+                        wide.push(0);
+                        found = Some(wide);
+                        break;
+                    }
                 }
             }
 
@@ -136,10 +131,10 @@ mod imp {
         }
     }
 
-    fn open_hid(path_w: &[u16]) -> Option<HANDLE> {
+    fn open_hid(path_wide: &[u16]) -> Option<HANDLE> {
         unsafe {
             let h = CreateFileW(
-                path_w.as_ptr(),
+                path_wide.as_ptr(),
                 GENERIC_READ,
                 FILE_SHARE_READ | FILE_SHARE_WRITE,
                 ptr::null_mut(),
@@ -160,10 +155,6 @@ mod imp {
         if len == 0 {
             return None;
         }
-        // Select byte offsets by transport/report format:
-        // - USB report 0x01 (>= 10 bytes, typically 64)
-        // - BT extended report 0x31 (>= 11 bytes, typically 78)
-        // - BT simple report 0x01 (exactly 10 bytes)
         let (lx, ly, l2_analog, b_face, b_shoulder) = match (buf[0], len) {
             (0x31, l) if l >= 11 => (buf[2], buf[3], buf[6], buf[9], buf[10]),
             (0x01, 10) => (buf[1], buf[2], 0u8, buf[5], buf[6]),
@@ -171,53 +162,60 @@ mod imp {
             _ => return None,
         };
 
-        let mut nes = 0u8;
-        // Left stick (center 0x80)
+        let mut buttons = 0u8;
         let sx = lx as i32 - 128;
         let sy = ly as i32 - 128;
-        if sx < -STICK_DEADZONE { nes |= btn::LEFT; }
-        if sx > STICK_DEADZONE { nes |= btn::RIGHT; }
-        if sy < -STICK_DEADZONE { nes |= btn::UP; }
-        if sy > STICK_DEADZONE { nes |= btn::DOWN; }
+        if sx < -STICK_DEADZONE {
+            buttons |= btn::LEFT;
+        }
+        if sx > STICK_DEADZONE {
+            buttons |= btn::RIGHT;
+        }
+        if sy < -STICK_DEADZONE {
+            buttons |= btn::UP;
+        }
+        if sy > STICK_DEADZONE {
+            buttons |= btn::DOWN;
+        }
         let aim_x = (sx as f32 / 127.0).clamp(-1.0, 1.0);
         let aim_y = (sy as f32 / 127.0).clamp(-1.0, 1.0);
 
-        // D-pad hat (low nibble: 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW, 8=neutral)
         match b_face & 0x0F {
-            0 => nes |= btn::UP,
-            1 => nes |= btn::UP | btn::RIGHT,
-            2 => nes |= btn::RIGHT,
-            3 => nes |= btn::DOWN | btn::RIGHT,
-            4 => nes |= btn::DOWN,
-            5 => nes |= btn::DOWN | btn::LEFT,
-            6 => nes |= btn::LEFT,
-            7 => nes |= btn::UP | btn::LEFT,
+            0 => buttons |= btn::UP,
+            1 => buttons |= btn::UP | btn::RIGHT,
+            2 => buttons |= btn::RIGHT,
+            3 => buttons |= btn::DOWN | btn::RIGHT,
+            4 => buttons |= btn::DOWN,
+            5 => buttons |= btn::DOWN | btn::LEFT,
+            6 => buttons |= btn::LEFT,
+            7 => buttons |= btn::UP | btn::LEFT,
             _ => {}
         }
 
-        // Face buttons (Mega Man Legacy Collection layout)
-        if (b_face & 0x10) != 0 { nes |= btn::B; }     // Square -> Shoot
-        if (b_face & 0x20) != 0 { nes |= btn::A; }     // Cross  -> Jump
-        if (b_face & 0x40) != 0 { nes |= btn::A; }     // Circle -> Jump
-        let rapid_fire = (b_face & 0x80) != 0;         // Triangle -> Rapid-Fire Buster
-
-        // Shoulders & system buttons
-        let lb = (b_shoulder & 0x01) != 0;             // L1
-        let rb = (b_shoulder & 0x02) != 0;             // R1
-        let l2 = (b_shoulder & 0x04) != 0 || l2_analog > 80; // L2 (Rewind)
-        let select_held = (b_shoulder & 0x10) != 0;    // Create / Share
-        if select_held { nes |= btn::SELECT; }
-        if (b_shoulder & 0x20) != 0 { nes |= btn::START; } // Options
+        let square = (b_face & 0x10) != 0;
+        if square {
+            buttons |= btn::SLIDE;
+        }
+        if (b_face & 0x20) != 0 || (b_face & 0x40) != 0 {
+            buttons |= btn::JUMP;
+        }
+        let triangle = (b_face & 0x80) != 0;
+        let lb = (b_shoulder & 0x01) != 0;
+        let rb = (b_shoulder & 0x02) != 0;
+        let l2 = (b_shoulder & 0x04) != 0 || l2_analog > 80;
+        if (b_shoulder & 0x10) != 0 {
+            buttons |= btn::MAP;
+        }
+        if (b_shoulder & 0x20) != 0 {
+            buttons |= btn::PAUSE;
+        }
 
         Some(RawButtons {
-            nes_mask: nes,
+            buttons,
             aim_x,
             aim_y,
-            rapid_fire,
-            lb,
-            rb,
-            l2,
-            select_held,
+            slide_held: square || rb,
+            spikes_held: triangle || lb || l2,
             connected: true,
             report_id: buf[0],
             report_len: len,
@@ -226,8 +224,6 @@ mod imp {
 
     pub struct DualSenseReader {
         state: Arc<Mutex<RawButtons>>,
-        prev_lb: bool,
-        prev_rb: bool,
         announced: bool,
     }
 
@@ -267,7 +263,8 @@ mod imp {
                         if ok == FALSE || read_bytes == 0 {
                             break;
                         }
-                        if let Some(parsed) = parse_dualsense_report(&report[..read_bytes as usize]) {
+                        if let Some(parsed) = parse_dualsense_report(&report[..read_bytes as usize])
+                        {
                             let mut st = state_bg.lock().unwrap();
                             *st = parsed;
                         }
@@ -286,14 +283,8 @@ mod imp {
 
             Self {
                 state,
-                prev_lb: false,
-                prev_rb: false,
                 announced: false,
             }
-        }
-
-        pub fn is_connected(&self) -> bool {
-            self.state.lock().unwrap().connected
         }
 
         pub fn poll(&mut self) -> GamepadActions {
@@ -309,35 +300,17 @@ mod imp {
                 self.announced = false;
             }
 
-            let mut out = GamepadActions::default();
             if !st.connected {
-                self.prev_lb = false;
-                self.prev_rb = false;
-                return out;
+                return GamepadActions::default();
             }
 
-            out.nes_mask = st.nes_mask;
-            out.aim_x = st.aim_x;
-            out.aim_y = st.aim_y;
-            out.rapid_fire = st.rapid_fire;
-            out.rewind = st.l2;
-
-            let lb_edge = st.lb && !self.prev_lb;
-            let rb_edge = st.rb && !self.prev_rb;
-            self.prev_lb = st.lb;
-            self.prev_rb = st.rb;
-
-            if st.select_held {
-                out.quick_load = lb_edge;
-                out.quick_save = rb_edge;
-            } else {
-                out.weapon_prev = lb_edge;
-                out.weapon_prev_held = st.lb;
-                out.weapon_next = rb_edge;
-                out.slide_held = st.rb;
+            GamepadActions {
+                buttons: st.buttons,
+                slide_held: st.slide_held,
+                spikes_held: st.spikes_held,
+                aim_x: st.aim_x,
+                aim_y: st.aim_y,
             }
-
-            out
         }
     }
 }
@@ -347,9 +320,12 @@ mod imp {
     use crate::gamepad::GamepadActions;
     pub struct DualSenseReader;
     impl DualSenseReader {
-        pub fn new() -> Self { Self }
-        pub fn is_connected(&self) -> bool { false }
-        pub fn poll(&mut self) -> GamepadActions { GamepadActions::default() }
+        pub fn new() -> Self {
+            Self
+        }
+        pub fn poll(&mut self) -> GamepadActions {
+            GamepadActions::default()
+        }
     }
 }
 

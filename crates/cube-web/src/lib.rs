@@ -1,12 +1,11 @@
-//! Zero-dependency WebAssembly bridge for Amber Mage (GitHub Pages / mobile browsers).
-//! Exposes a tiny C ABI directly over WASM linear memory — no wasm-bindgen or bundler needed!
+//! Zero-dependency WebAssembly bridge for THE CUBE (`960×540` canvas, GitHub Pages / mobile).
 
 use std::cell::RefCell;
 
-use amber_engine::{AmberGame, InputState, SCREEN_H, SCREEN_W};
+use cube_engine::{CubeGame, InputState, SCREEN_H, SCREEN_W};
 
 struct WebState {
-    game: AmberGame,
+    game: CubeGame,
     rgba: Vec<u8>,
     audio_l: Vec<f32>,
     audio_r: Vec<f32>,
@@ -52,7 +51,7 @@ pub extern "C" fn screen_h() -> u32 {
 #[no_mangle]
 pub extern "C" fn init(seed_lo: u32, seed_hi: u32, sample_rate: u32) {
     let seed = (seed_lo as u64) | ((seed_hi as u64) << 32);
-    let mut game = AmberGame::new(sample_rate.max(8000), seed);
+    let mut game = CubeGame::new(sample_rate.max(8000), seed);
     game.render();
     let mut rgba = vec![0u8; SCREEN_W * SCREEN_H * 4];
     fill_rgba(&game.fb, &mut rgba);
@@ -81,12 +80,22 @@ pub extern "C" fn restart(seed_lo: u32, seed_hi: u32) {
 
 #[no_mangle]
 pub extern "C" fn player_screen_x() -> f32 {
-    STATE.with(|s| s.borrow().as_ref().map(|st| st.game.player_screen_x()).unwrap_or(240.0))
+    STATE.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|st| st.game.player_screen_x())
+            .unwrap_or(480.0)
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn player_screen_y() -> f32 {
-    STATE.with(|s| s.borrow().as_ref().map(|st| st.game.player_screen_y()).unwrap_or(135.0))
+    STATE.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|st| st.game.player_screen_y())
+            .unwrap_or(270.0)
+    })
 }
 
 #[no_mangle]
@@ -100,25 +109,23 @@ pub extern "C" fn set_aim(ax: f32, ay: f32) {
 
 #[no_mangle]
 pub extern "C" fn step(
-    p1_mask: u8,
-    dash: u8,
-    spell: u8,
-    slash: u8,
+    buttons_mask: u8,
+    slide_held: u8,
+    spikes_held: u8,
     music_enabled: u8,
-    show_debug: u8,
     stereo_warm: u8,
 ) {
     STATE.with(|s| {
         if let Some(ref mut st) = *s.borrow_mut() {
             st.game.audio.music_enabled = music_enabled != 0;
             st.game.audio.stereo_warm = stereo_warm != 0;
-            st.game.show_debug = show_debug != 0;
 
             let stereo = st.game.step_frame(
-                InputState { p1: p1_mask, p2: 0 },
-                dash != 0,
-                spell != 0,
-                slash != 0,
+                InputState {
+                    buttons: buttons_mask,
+                },
+                slide_held != 0,
+                spikes_held != 0,
             );
 
             fill_audio(&stereo, &mut st.audio_l, &mut st.audio_r);
@@ -148,7 +155,11 @@ pub extern "C" fn should_quit() -> u32 {
 pub extern "C" fn meta_dirty() -> u32 {
     STATE.with(|s| {
         if let Some(ref mut st) = *s.borrow_mut() {
-            if st.game.take_meta_dirty() { 1 } else { 0 }
+            if st.game.take_meta_dirty() {
+                1
+            } else {
+                0
+            }
         } else {
             0
         }

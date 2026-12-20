@@ -296,11 +296,11 @@ pub fn build_world() -> Vec<WorldRoom> {
             x: 152.0,
             y: 240.0,
             flag_bit: 0,
-            inscription: "BENEATH THIS BELFRY BURN THE THREE KILNS. PILGRIMS, TURN BACK.",
+            inscription: "Beneath this Belfry burn the Three Kilns. Pilgrims, turn back from the ash.",
             cube_lines: vec![
                 "Um... hot ash blowing up here? Melting all the good snow, uh, yeah?",
                 "The Cube does not really want to turn into a puddle today?",
-                "Guess The Cube is sliding downstairs to turn the heater off, uh, yeah?",
+                "Guess The Cube is skating downstairs to turn the heater off, uh, yeah?",
             ],
         });
         r.urns = vec![
@@ -344,7 +344,7 @@ pub fn build_world() -> Vec<WorldRoom> {
             x: 112.0,
             y: 512.0,
             flag_bit: 1,
-            inscription: "ONLY THOSE CLAD IN RIME-THORNS MAY SCALE THE HIGH SPIRE FLUE.",
+            inscription: "Only those clad in Rime-Thorns may scale the High Spire Flue.",
             cube_lines: vec![
                 "Um... hooded statue person? Are you a boy or a girl?",
                 "The Cube can't really tell under the stone cloak, uh, yeah?",
@@ -365,7 +365,7 @@ pub fn build_world() -> Vec<WorldRoom> {
             x: 316.0,
             y: 240.0,
             flag_bit: 2,
-            inscription: "DRINK OF THE CRYO FONT, THAT THY FROST ENDURE THE ASH.",
+            inscription: "Drink of the Cryo Font, that thy frost endure the ash.",
             cube_lines: vec![
                 "Ooh, freezing stone basin? Feels great on The Cube's corners, uh, yeah?",
                 "Heavy iron grate on the floor too? Locked from underneath?",
@@ -437,31 +437,39 @@ pub fn build_world() -> Vec<WorldRoom> {
     {
         let r = &mut rooms[6];
         fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 8, 10, 15, 10, RoomTile::Platform);
-        r.merchant = Some((236.0, 240.0));
+        r.merchant = Some((218.0, 240.0));
         r.pedestals = vec![
             Pedestal {
-                x: 288.0,
+                x: 266.0,
                 y: 240.0,
                 kind: PedestalKind::SoulOrb,
-                price: 12,
+                price: 10,
                 taken: false,
                 shop_bit: None,
             },
             Pedestal {
-                x: 336.0,
+                x: 312.0,
                 y: 240.0,
-                kind: PedestalKind::Relic(ItemId::VitalChalice),
-                price: 26,
+                kind: PedestalKind::Relic(ItemId::GildedFrost),
+                price: 18,
                 taken: false,
                 shop_bit: Some(0),
             },
             Pedestal {
-                x: 384.0,
+                x: 358.0,
                 y: 240.0,
-                kind: PedestalKind::Relic(ItemId::LuckyCharm),
-                price: 20,
+                kind: PedestalKind::Relic(ItemId::BellClapper),
+                price: 24,
                 taken: false,
                 shop_bit: Some(1),
+            },
+            Pedestal {
+                x: 404.0,
+                y: 240.0,
+                kind: PedestalKind::Relic(ItemId::GlacierCore),
+                price: 32,
+                taken: false,
+                shop_bit: Some(2),
             },
         ];
         r.urns = vec![
@@ -502,7 +510,7 @@ pub fn build_world() -> Vec<WorldRoom> {
         r.pedestals.push(Pedestal {
             x: 240.0,
             y: 176.0,
-            kind: PedestalKind::Relic(ItemId::VitalChalice),
+            kind: PedestalKind::Relic(ItemId::RimeHeart),
             price: 0,
             taken: false,
             shop_bit: None,
@@ -511,10 +519,10 @@ pub fn build_world() -> Vec<WorldRoom> {
             x: 146.0,
             y: 240.0,
             flag_bit: 3,
-            inscription: "SAINT VERA SEALED HER HEART IN RIME SO THE BELLS MIGHT REST.",
+            inscription: "Saint Vera sealed her heart in rime so the bells might rest.",
             cube_lines: vec![
                 "Um... crying stone boy or girl? The Cube has zero tear ducts, uh, yeah?",
-                "Free cold chalice on the ledge though? Very generous to The Cube?",
+                "Free cold heart crystal on the ledge though? Very generous to The Cube?",
             ],
         });
         r.urns = vec![
@@ -566,7 +574,7 @@ pub fn build_world() -> Vec<WorldRoom> {
             x: 92.0,
             y: 240.0,
             flag_bit: 4,
-            inscription: "THE IRON ACOLYTES YIELD TO NO FRONTAL BLOW. STRIKE FROM BEHIND.",
+            inscription: "The Iron Acolytes yield to no frontal blow. Strike from shadow or sky.",
             cube_lines: vec![
                 "Um... tall shield robes? Blocking The Cube from the front is kinda rude?",
                 "The Cube can hop over and slide right into their backs though, uh, yeah?",
@@ -624,7 +632,7 @@ pub fn build_world() -> Vec<WorldRoom> {
         r.pedestals.push(Pedestal {
             x: 256.0,
             y: 144.0,
-            kind: PedestalKind::Relic(ItemId::SwiftMantle),
+            kind: PedestalKind::Relic(ItemId::QuicksilverGlaze),
             price: 0,
             taken: false,
             shop_bit: None,
@@ -659,11 +667,18 @@ pub fn build_world() -> Vec<WorldRoom> {
         r.torches = vec![(96, 146), (272, 132), (400, 132), (528, 132), (672, 146)];
     }
 
-    // 19: BRIDGE OF CHAINS (-1,2) — Quiet atmospheric junction!
-    // Go UP (`23: Penitent Lift`) to unlock the Sanctuary shortcut BEFORE dropping DOWN (`18 -> 20 Boss`)!
+    // 19: BRIDGE OF CHAINS (-1,2) — Quiet atmospheric junction + hidden Mirror Shades alcove!
     {
         let r = &mut rooms[19];
         add_standard_climb(&mut r.tiles, ROOM_W, ROOM_H, r.door_u_col);
+        r.pedestals.push(Pedestal {
+            x: 384.0,
+            y: 96.0,
+            kind: PedestalKind::Relic(ItemId::MirrorShades),
+            price: 0,
+            taken: false,
+            shop_bit: None,
+        });
         r.urns = vec![
             Urn { x: 96.0, y: 240.0, broken: false },
             Urn { x: 384.0, y: 240.0, broken: false },
@@ -689,7 +704,7 @@ pub fn build_world() -> Vec<WorldRoom> {
             x: 168.0,
             y: 240.0,
             flag_bit: 5,
-            inscription: "BEYOND STANDS THE FIRST WARDEN, CHAINED FOREVER TO THE EMBER.",
+            inscription: "Beyond stands the First Warden, chained forever to stoke the ember.",
             cube_lines: vec![
                 "Um... getting super toasty next door? The Cube's shades are fogging up?",
                 "Hope whoever is inside wants to talk it out? Probably not, uh, yeah?",
@@ -765,7 +780,7 @@ pub fn build_world() -> Vec<WorldRoom> {
         r.pedestals.push(Pedestal {
             x: 156.0,
             y: 176.0,
-            kind: PedestalKind::Relic(ItemId::IronBuckler),
+            kind: PedestalKind::Relic(ItemId::IroncladRime),
             price: 0,
             taken: false,
             shop_bit: None,
@@ -784,7 +799,7 @@ pub fn build_world() -> Vec<WorldRoom> {
         r.pedestals.push(Pedestal {
             x: 240.0,
             y: 176.0,
-            kind: PedestalKind::Relic(ItemId::StormCrown),
+            kind: PedestalKind::Relic(ItemId::SpireKeystone),
             price: 0,
             taken: false,
             shop_bit: None,
@@ -793,7 +808,7 @@ pub fn build_world() -> Vec<WorldRoom> {
             x: 142.0,
             y: 240.0,
             flag_bit: 6,
-            inscription: "AHEAD RISES THE CLOCKWORK KEEP, WHERE THE SECOND KILN SLUMBERS.",
+            inscription: "Ahead rises the Clockwork Keep, where the Second Kiln slumbers.",
             cube_lines: vec![
                 "Um... giant castle in the clouds? At least the wind is freezing, uh, yeah?",
                 "The Cube survived the ash! Pretty big day for The Cube, uh, yeah?",

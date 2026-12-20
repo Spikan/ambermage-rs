@@ -1,14 +1,16 @@
-//! THE CUBE — Act 1: The Ashen Belfry simulation core.
-//! Pure-collision movement & combat with ZERO arcade combo meters:
-//! - Quick-Tap `SLIDE` (`< 8f`): instant zero-slowdown Ice Tackle (`1 dmg`, snappy hallway check)
-//! - Hold `SLIDE` (`>= 8f`): `0.25x` Bullet-Time 360° Aimed Launch (`2 dmg`, bank shots, 1 mid-air
-//!   launch refreshed by ground, walls, Tarnished Bells, and Censer Wisps!)
-//! - Hold `SPIKES` (`C / Q / Right-Click / L1`): deploys 3 chunky triangular Frost Spikes on a
-//!   SINGLE cardinal face (`SpikeFace`) to cling to sheer walls/ceilings, shatter Iron-Rime
-//!   Barriers, and pierce heavy shields (`+2 dmg`).
+//! THE CUBE — Act I: The Ashen Belfry simulation core.
+//! Pure-collision physics & movement with ZERO legacy wizard code:
+//! - Double-Tap `Left / Right`: crisp **Ice-Skate Glide** (`~1.6x` walk speed) carrying momentum
+//!   into soaring long-jumps, with frost shavings and turn-skid puffs!
+//! - Quick-Tap `SLIDE` (`< 8f`): instant zero-slowdown **Ice Tackle** (`1 dmg`)
+//! - Hold `SLIDE` (`>= 8f`): `0.25x` Bullet-Time **360° Aimed Launch** (`2 dmg`, bank shots, 1
+//!   mid-air launch refreshed by ground, wall-cling, Tarnished Bells, and Censer Wisps!)
+//! - Hold `SPIKES` (`C / Q / Right-Click / L1`): single-face triangular **Frost Spikes** (`SpikeFace`)
+//!   that cling to sheer walls/ceilings, shatter Iron-Rime Barriers, and pierce shields (`+2 dmg`).
 
 use crate::audio::{ChiptuneEngine, Sfx};
-use crate::font::{SCREEN_H, SCREEN_W};
+use crate::font::{RENDER_SCALE, SCREEN_H, SCREEN_W, WORLD_H, WORLD_W};
+use crate::gfx::bake_vignette_lut;
 use crate::items::{ItemId, Stats};
 use crate::rooms::{EnemyKind, PedestalKind, RoomKind, RoomTile, TILE};
 use crate::save::MetaSave;
@@ -23,6 +25,8 @@ const GRAVITY: f32 = 0.36;
 const MAX_FALL: f32 = 7.4;
 const JUMP_VEL: f32 = -6.9;
 const WALK_SPD: f32 = 2.65;
+const SKATE_SPD: f32 = 4.25; // ~1.6x walk speed on double-tap Left/Right!
+const DOUBLE_TAP_WINDOW: u8 = 16;
 const TACKLE_SPD: f32 = 5.4;
 const TACKLE_FRAMES: u8 = 14;
 const SLIDE_SPD: f32 = 6.4;
@@ -31,20 +35,20 @@ const AIM_HOLD_THRESHOLD: u8 = 8;
 const HALF_W: f32 = 10.0;
 const CUBE_H: f32 = 24.0;
 
-pub struct AmberGame {
+pub struct CubeGame {
     pub world: WorldState,
     pub audio: ChiptuneEngine,
     pub meta: MetaSave,
     pub meta_dirty: bool,
     pub should_quit: bool,
-    pub show_debug: bool,
     pub fb: Vec<u32>,
     pub(crate) prev_room_fb: Vec<u32>,
     pub(crate) cur_room_fb: Vec<u32>,
+    pub(crate) vignette_lut: Vec<u8>,
     pub(crate) transition: Option<Transition>,
 }
 
-impl AmberGame {
+impl CubeGame {
     pub fn new(sample_rate: u32, _seed: u64) -> Self {
         let mut g = Self {
             world: Self::init_world(Mode::Title),
@@ -52,22 +56,24 @@ impl AmberGame {
             meta: MetaSave::default(),
             meta_dirty: false,
             should_quit: false,
-            show_debug: false,
             fb: vec![0; SCREEN_W * SCREEN_H],
             prev_room_fb: vec![0; SCREEN_W * SCREEN_H],
             cur_room_fb: vec![0; SCREEN_W * SCREEN_H],
+            vignette_lut: bake_vignette_lut(162),
             transition: None,
         };
         g.enter_room(0, 74.0, 240.0, None);
         g
     }
 
+    /// Player center X in high-res `960×540` canvas pixels (for 1:1 desktop/web mouse aiming!).
     pub fn player_screen_x(&self) -> f32 {
-        self.world.px - self.world.cam_x
+        (self.world.px - self.world.cam_x) * RENDER_SCALE
     }
 
+    /// Player center Y in high-res `960×540` canvas pixels.
     pub fn player_screen_y(&self) -> f32 {
-        self.world.py - 12.0 - self.world.cam_y
+        (self.world.py - 12.0 - self.world.cam_y) * RENDER_SCALE
     }
 
     pub fn set_analog_aim(&mut self, ax: f32, ay: f32) {
@@ -96,7 +102,11 @@ impl AmberGame {
     }
 
     pub fn restart(&mut self, _seed: u64, start_playing: bool) {
-        self.world = Self::init_world(if start_playing { Mode::Playing } else { Mode::Title });
+        self.world = Self::init_world(if start_playing {
+            Mode::Playing
+        } else {
+            Mode::Title
+        });
         self.transition = None;
         self.audio.reset_music();
         self.enter_room(0, 74.0, 240.0, None);
@@ -129,9 +139,7 @@ impl AmberGame {
         w.items = self.meta.items_vec();
         w.stats = Stats::from_items(&w.items);
         w.hp = w.stats.max_hp;
-        if w.items.contains(&ItemId::IronBuckler) {
-            w.soul_hp = 2;
-        }
+        w.soul_hp = w.stats.base_armor.min(6);
         for (i, r) in w.rooms.iter_mut().enumerate() {
             r.visited = (self.meta.visited_mask & (1u32 << i)) != 0 || i == 0;
             for b in &mut r.barriers {
@@ -233,6 +241,10 @@ impl AmberGame {
             deaths: 0,
             items: Vec::new(),
             stats,
+            skating: false,
+            last_tap_dir: 0,
+            tap_window: 0,
+            skid_timer: 0,
             slide_timer: 0,
             is_heavy_launch: false,
             slide_cd: 0,
@@ -272,6 +284,8 @@ impl AmberGame {
             prev_c: false,
             prev_up: false,
             prev_down: false,
+            prev_left: false,
+            prev_right: false,
             prev_start: false,
             prev_map: false,
             title_cursor: 0,
@@ -304,10 +318,10 @@ impl AmberGame {
 
     fn update_camera(&mut self) {
         let r = &self.world.rooms[self.world.cur_room];
-        let max_cx = (r.w as f32 * TILE as f32 - SCREEN_W as f32).max(0.0);
-        let max_cy = (r.h as f32 * TILE as f32 - SCREEN_H as f32).max(0.0);
-        self.world.cam_x = (self.world.px - SCREEN_W as f32 * 0.5).clamp(0.0, max_cx);
-        self.world.cam_y = (self.world.py - SCREEN_H as f32 * 0.56).clamp(0.0, max_cy);
+        let max_cx = (r.w as f32 * TILE as f32 - WORLD_W).max(0.0);
+        let max_cy = (r.h as f32 * TILE as f32 - WORLD_H).max(0.0);
+        self.world.cam_x = (self.world.px - WORLD_W * 0.5).clamp(0.0, max_cx);
+        self.world.cam_y = (self.world.py - WORLD_H * 0.56).clamp(0.0, max_cy);
     }
 
     pub(crate) fn enter_room(
@@ -395,21 +409,23 @@ impl AmberGame {
         self.world.items.push(item);
         let prev_max = self.world.stats.max_hp;
         self.world.stats = Stats::from_items(&self.world.items);
-        if item == ItemId::VitalChalice {
+        if item == ItemId::RimeHeart {
             self.world.hp = self.world.stats.max_hp;
-        } else if item == ItemId::IronBuckler {
+        } else if item == ItemId::IroncladRime {
             self.world.soul_hp = (self.world.soul_hp + 2).min(6);
         } else if self.world.stats.max_hp > prev_max {
             self.world.hp =
                 (self.world.hp + (self.world.stats.max_hp - prev_max)).min(self.world.stats.max_hp);
         }
-        if item == ItemId::StormCrown {
+        if item == ItemId::SpireKeystone {
             self.meta.wins = self.meta.wins.saturating_add(1);
             self.world.mode = Mode::Won;
             self.audio.trigger(Sfx::BossWin);
         } else {
             self.audio.trigger(Sfx::ItemGet);
-            self.world.banner = Some((item.name().into(), item.desc().into(), item.color(), 160));
+            self.world
+                .banner
+                .push_or_replace(item.name().into(), item.desc().into(), item.color(), 165);
         }
         self.spawn_burst(self.world.px, self.world.py - 12.0, item.color(), 22);
         self.sync_save();
@@ -417,7 +433,10 @@ impl AmberGame {
 
     fn reset_regular_enemies_on_rest(&mut self) {
         for r in &mut self.world.rooms {
-            if !matches!(r.kind, RoomKind::Boss | RoomKind::Start | RoomKind::Shop | RoomKind::Treasure) {
+            if !matches!(
+                r.kind,
+                RoomKind::Boss | RoomKind::Start | RoomKind::Shop | RoomKind::Treasure
+            ) {
                 r.cleared = false;
             }
         }
@@ -481,13 +500,11 @@ impl AmberGame {
     pub fn step_frame(
         &mut self,
         input: InputState,
-        slide_pressed: bool,
-        prism_pressed: bool,
-        _extra: bool,
+        slide_held: bool,
+        spikes_held: bool,
     ) -> Vec<i16> {
         let biome = self.world.rooms[self.world.cur_room].biome;
 
-        // Smooth fade-to-black curtain transitions
         if self.world.fade_dir != 0 {
             self.world.fade_alpha =
                 (self.world.fade_alpha + self.world.fade_dir as i32 * 16).clamp(0, 256);
@@ -517,36 +534,39 @@ impl AmberGame {
             return self.audio.step_frame_stereo_floor(true, false, biome);
         }
 
-        let p1 = input.p1;
-        let a_now = (p1 & btn::A) != 0;
-        let b_now = (p1 & btn::B) != 0;
-        let up_now = (p1 & btn::UP) != 0;
-        let down_now = (p1 & btn::DOWN) != 0;
-        let left_now = (p1 & btn::LEFT) != 0;
-        let right_now = (p1 & btn::RIGHT) != 0;
-        let start_now = (p1 & btn::START) != 0;
-        let map_now = (p1 & btn::SELECT) != 0;
-        let slide_now = slide_pressed || b_now;
-        let prism_now = prism_pressed;
+        let b = input.buttons;
+        let jump_now = (b & btn::JUMP) != 0;
+        let slide_btn = (b & btn::SLIDE) != 0;
+        let up_now = (b & btn::UP) != 0;
+        let down_now = (b & btn::DOWN) != 0;
+        let left_now = (b & btn::LEFT) != 0;
+        let right_now = (b & btn::RIGHT) != 0;
+        let pause_now = (b & btn::PAUSE) != 0;
+        let map_now = (b & btn::MAP) != 0;
+        let slide_now = slide_held || slide_btn;
 
-        let a_edge = a_now && !self.world.prev_a;
+        let jump_edge = jump_now && !self.world.prev_a;
         let slide_edge = slide_now && !self.world.prev_b;
         let up_edge = up_now && !self.world.prev_up;
         let down_edge = down_now && !self.world.prev_down;
-        let start_edge = start_now && !self.world.prev_start;
+        let left_edge = left_now && !self.world.prev_left;
+        let right_edge = right_now && !self.world.prev_right;
+        let pause_edge = pause_now && !self.world.prev_start;
         let map_edge = map_now && !self.world.prev_map;
 
-        self.world.prev_a = a_now;
+        self.world.prev_a = jump_now;
         self.world.prev_b = slide_now;
-        self.world.prev_c = prism_now;
+        self.world.prev_c = spikes_held;
         self.world.prev_up = up_now;
         self.world.prev_down = down_now;
-        self.world.prev_start = start_now;
+        self.world.prev_left = left_now;
+        self.world.prev_right = right_now;
+        self.world.prev_start = pause_now;
         self.world.prev_map = map_now;
 
         let in_boss = self.room_boss_locked();
 
-        // Active dialogue box (Stele page 0 = solemn stone inscription; Cube pages = rising `?` bleeps!)
+        // Active dialogue box
         if let Some(ref mut dlg) = self.world.dialogue {
             self.world.tick = self.world.tick.wrapping_add(1);
             let is_stele_page = dlg.speaker == Speaker::Tablet && dlg.page_idx == 0;
@@ -565,7 +585,7 @@ impl AmberGame {
                     dlg.char_idx += 1;
                 }
             }
-            if a_edge || start_edge || slide_edge {
+            if jump_edge || pause_edge || slide_edge {
                 if !dlg.is_page_done() {
                     dlg.char_idx = full_len;
                     self.audio.trigger(Sfx::UiMove);
@@ -586,7 +606,13 @@ impl AmberGame {
             Mode::Title => {
                 self.world.tick = self.world.tick.wrapping_add(1);
                 if self.world.show_controls {
-                    if a_edge || slide_edge || start_edge || map_edge || up_edge || down_edge {
+                    if jump_edge
+                        || slide_edge
+                        || pause_edge
+                        || map_edge
+                        || up_edge
+                        || down_edge
+                    {
                         self.world.show_controls = false;
                         self.audio.trigger(Sfx::UiCancel);
                     }
@@ -603,7 +629,7 @@ impl AmberGame {
                 } else if down_edge {
                     self.world.title_cursor = (self.world.title_cursor + 1) % item_count;
                     self.audio.trigger(Sfx::UiMove);
-                } else if (a_edge || start_edge) && self.world.fade_dir == 0 {
+                } else if (jump_edge || pause_edge) && self.world.fade_dir == 0 {
                     let choice = if self.meta.has_save {
                         self.world.title_cursor
                     } else {
@@ -646,7 +672,7 @@ impl AmberGame {
                 } else if slide_edge {
                     self.world.mode = Mode::Title;
                     self.audio.trigger(Sfx::UiCancel);
-                } else if a_edge || start_edge {
+                } else if jump_edge || pause_edge {
                     if self.world.overwrite_cursor == 0 {
                         self.world.pending_start_new = true;
                         self.world.fade_dir = 1;
@@ -673,7 +699,7 @@ impl AmberGame {
                 } else if down_edge {
                     self.world.pause_cursor = (self.world.pause_cursor + 1) % N;
                     self.audio.trigger(Sfx::UiMove);
-                } else if a_edge || start_edge {
+                } else if jump_edge || pause_edge {
                     self.audio.trigger(Sfx::UiConfirm);
                     match self.world.pause_cursor {
                         0 => self.world.mode = Mode::Playing,
@@ -698,7 +724,7 @@ impl AmberGame {
             }
             Mode::StatsView => {
                 self.world.tick = self.world.tick.wrapping_add(1);
-                if slide_edge || a_edge || start_edge {
+                if slide_edge || jump_edge || pause_edge {
                     self.world.mode = Mode::PauseMenu;
                     self.audio.trigger(Sfx::UiCancel);
                 } else if map_edge {
@@ -712,7 +738,7 @@ impl AmberGame {
                 if map_edge {
                     self.world.mode = Mode::Playing;
                     self.audio.trigger(Sfx::UiCancel);
-                } else if slide_edge || start_edge {
+                } else if slide_edge || pause_edge {
                     self.world.mode = Mode::PauseMenu;
                     self.audio.trigger(Sfx::UiCancel);
                 }
@@ -721,11 +747,12 @@ impl AmberGame {
             Mode::Dead => {
                 self.world.tick = self.world.tick.wrapping_add(1);
                 self.update_particles();
-                if a_edge || start_edge {
+                if jump_edge || pause_edge {
                     let sh = self.world.shrine_room;
                     let (sx, sy) = self.world.rooms[sh].shrine.unwrap_or((74.0, 240.0));
                     self.world.mode = Mode::Playing;
                     self.world.hp = self.world.stats.max_hp;
+                    self.world.soul_hp = self.world.stats.base_armor.min(6);
                     self.world.hurt_timer = 45;
                     self.world.fade_alpha = 220;
                     self.world.fade_dir = -1;
@@ -742,14 +769,14 @@ impl AmberGame {
                     self.world.pending_start_new = true;
                     self.world.fade_dir = 1;
                     self.audio.trigger(Sfx::UiConfirm);
-                } else if a_edge || start_edge {
+                } else if jump_edge || pause_edge {
                     self.world.mode = Mode::Playing;
                     self.audio.trigger(Sfx::UiConfirm);
                 }
                 return self.audio.step_frame_stereo_floor(false, false, biome);
             }
             Mode::Playing => {
-                if start_edge {
+                if pause_edge {
                     self.world.mode = Mode::PauseMenu;
                     self.world.pause_cursor = 0;
                     self.audio.trigger(Sfx::UiConfirm);
@@ -771,6 +798,8 @@ impl AmberGame {
         self.world.shade_glint = self.world.shade_glint.saturating_sub(1);
         self.world.enemy_hit_cd = self.world.enemy_hit_cd.saturating_sub(1);
         self.world.wall_hit_cd = self.world.wall_hit_cd.saturating_sub(1);
+        self.world.tap_window = self.world.tap_window.saturating_sub(1);
+        self.world.skid_timer = self.world.skid_timer.saturating_sub(1);
         self.world.squash *= 0.80;
         if self.world.shake > 0 {
             self.world.shake -= 1;
@@ -795,7 +824,7 @@ impl AmberGame {
             return self.audio.step_frame_stereo_floor(true, in_boss, biome);
         }
 
-        // Dramatic in-arena Boss 1 (`THE KILN WARDEN`) drop-in + third-person Cube intro!
+        // Boss 1 (`The Kiln Warden`) drop-in + third-person Cube intro
         if self.world.boss_drop_timer > 0 {
             self.world.boss_drop_timer -= 1;
             let mut slammed = None;
@@ -841,7 +870,7 @@ impl AmberGame {
         } else if self.world.coyote > 0 {
             self.world.coyote -= 1;
         }
-        if a_edge {
+        if jump_edge {
             self.world.jump_buf = 6;
         } else if self.world.jump_buf > 0 {
             self.world.jump_buf -= 1;
@@ -851,9 +880,62 @@ impl AmberGame {
             self.world.seen_flags |= 1 << 12;
         }
 
-        // --- SINGLE-FACE TRIANGULAR FROST SPIKES (Hold C / Q / Right-Click / L1) ---
+        // --- DOUBLE-TAP LEFT / RIGHT -> ICE-SKATE GLIDE (~1.6x walk speed!) ---
+        if right_edge {
+            if self.world.last_tap_dir == 1 && self.world.tap_window > 0 {
+                if !self.world.skating {
+                    self.world.skating = true;
+                    self.world.shade_glint = 7;
+                    self.spawn_dust(self.world.px, self.world.py, -1.0, 4);
+                    self.audio.trigger(Sfx::Skate);
+                }
+                self.world.tap_window = 0;
+            } else {
+                // Turn-skid puff if snapping opposite direction out of a skate!
+                if self.world.skating && !self.world.facing_right && self.world.on_ground {
+                    self.world.skid_timer = 7;
+                    self.spawn_dust(self.world.px, self.world.py, -1.0, 5);
+                    self.audio.trigger(Sfx::Land);
+                    self.world.skating = false;
+                }
+                self.world.last_tap_dir = 1;
+                self.world.tap_window = DOUBLE_TAP_WINDOW;
+            }
+        } else if left_edge {
+            if self.world.last_tap_dir == -1 && self.world.tap_window > 0 {
+                if !self.world.skating {
+                    self.world.skating = true;
+                    self.world.shade_glint = 7;
+                    self.spawn_dust(self.world.px, self.world.py, 1.0, 4);
+                    self.audio.trigger(Sfx::Skate);
+                }
+                self.world.tap_window = 0;
+            } else {
+                if self.world.skating && self.world.facing_right && self.world.on_ground {
+                    self.world.skid_timer = 7;
+                    self.spawn_dust(self.world.px, self.world.py, 1.0, 5);
+                    self.audio.trigger(Sfx::Land);
+                    self.world.skating = false;
+                }
+                self.world.last_tap_dir = -1;
+                self.world.tap_window = DOUBLE_TAP_WINDOW;
+            }
+        }
+        // Releasing horizontal input ON THE GROUND ends skate cleanly (mid-air preserves skate momentum!)
+        if self.world.on_ground && !left_now && !right_now && self.world.skating {
+            self.world.skating = false;
+            self.world.skid_timer = 4;
+            self.spawn_dust(
+                self.world.px,
+                self.world.py,
+                if self.world.facing_right { 1.0 } else { -1.0 },
+                3,
+            );
+        }
+
+        // --- SINGLE-FACE TRIANGULAR FROST SPIKES ---
         let was_spikes = self.world.spikes_out;
-        self.world.spikes_out = self.world.spikes_unlocked && prism_now;
+        self.world.spikes_out = self.world.spikes_unlocked && spikes_held;
         if !self.world.spikes_out {
             self.world.clinging_wall = 0;
         } else {
@@ -863,7 +945,7 @@ impl AmberGame {
         if self.world.spikes_out && !was_spikes {
             self.world.shade_glint = 10;
             self.spawn_burst(self.world.px, self.world.py - 12.0, 0xB8F8FF, 8);
-            self.audio.trigger(Sfx::PrismPlace);
+            self.audio.trigger(Sfx::SpikesOut);
         } else if !self.world.spikes_out && was_spikes {
             self.audio.trigger(Sfx::UiCancel);
         }
@@ -914,7 +996,6 @@ impl AmberGame {
                     self.audio.trigger(Sfx::UiMove);
                 }
             } else {
-                // Released before threshold -> preserve locked-in aim_dx/aim_dy & fire Quick-Tap Tackle!
                 self.world.hold_charge = 0;
                 self.fire_slide(false, left_now, right_now);
             }
@@ -939,32 +1020,33 @@ impl AmberGame {
                 }
             }
             if !slide_now || self.world.aim_ticks >= 96 {
-                // Preserve exact aimed ray vector from before button release!
                 self.world.aiming = false;
                 self.fire_slide(true, left_now, right_now);
             }
         }
 
-        // Refresh spike face after any aim/launch update
         if self.world.spikes_out {
             self.world.spike_face =
                 self.compute_spike_face(left_now, right_now, up_now, down_now);
         }
 
-        // Synchronized 0.25x bullet-time ONLY during held Aim!
         let slow_step = !self.world.aiming || (self.world.tick % 4) == 0;
 
-        // --- Horizontal Movement ---
-        let walk_spd = if self.world.items.contains(&ItemId::SwiftMantle) {
-            WALK_SPD + 0.35
+        // --- Horizontal Movement (Walk vs. Double-Tap Ice-Skate Glide + Air Momentum!) ---
+        let walk_spd = WALK_SPD + self.world.stats.skate_bonus * 0.45;
+        let skate_spd = SKATE_SPD + self.world.stats.skate_bonus;
+        let target_spd = if self.world.skating {
+            skate_spd
         } else {
-            WALK_SPD
+            walk_spd
         };
+
         if self.world.clinging_wall != 0 && !self.world.aiming && self.world.slide_timer == 0 {
             self.world.vx = 0.0;
             self.world.vy = 0.0;
+            self.world.skating = false;
         } else if self.world.aiming {
-            // Drift at synchronized 0.25x slow-mo rate
+            // Synchronized 0.25x bullet-time drift
         } else if self.world.slide_timer > 0 {
             self.world.slide_timer -= 1;
             if self.world.tick % 2 == 0 {
@@ -994,29 +1076,44 @@ impl AmberGame {
             }
         } else if right_now && !left_now {
             self.world.facing_right = true;
-            self.world.vx = walk_spd;
+            if !self.world.on_ground && self.world.skating && self.world.vx > target_spd {
+                // Preserve high skate/launch air momentum!
+            } else {
+                self.world.vx = target_spd;
+            }
+            if self.world.skating && self.world.on_ground && self.world.tick % 5 == 0 {
+                self.spawn_dust(self.world.px - 6.0, self.world.py, -0.7, 1);
+            }
         } else if left_now && !right_now {
             self.world.facing_right = false;
-            self.world.vx = -walk_spd;
+            if !self.world.on_ground && self.world.skating && self.world.vx < -target_spd {
+                // Preserve high skate/launch air momentum!
+            } else {
+                self.world.vx = -target_spd;
+            }
+            if self.world.skating && self.world.on_ground && self.world.tick % 5 == 0 {
+                self.spawn_dust(self.world.px + 6.0, self.world.py, 0.7, 1);
+            }
         } else if self.world.on_ground {
-            self.world.vx *= 0.65;
+            self.world.vx *= if self.world.skid_timer > 0 { 0.76 } else { 0.65 };
             if self.world.vx.abs() < 0.25 {
                 self.world.vx = 0.0;
             }
         } else {
-            self.world.vx *= 0.94;
+            // Mid-air skate momentum decays very gently so skate long-jumps soar across chasms!
+            self.world.vx *= if self.world.skating { 0.988 } else { 0.94 };
         }
 
-        // --- Jump / Wall-Kick ---
+        // --- Jump / Skate Momentum Long-Jump / Wall-Kick ---
         if self.world.jump_buf > 0 && (self.world.coyote > 0 || self.world.clinging_wall != 0) {
             self.world.seen_flags |= 1 << 13;
             self.world.aiming = false;
             self.world.hold_charge = 0;
             if self.world.clinging_wall == -1 {
-                self.world.vx = walk_spd + 1.8;
+                self.world.vx = walk_spd + 1.85;
                 self.world.facing_right = true;
             } else if self.world.clinging_wall == 1 {
-                self.world.vx = -(walk_spd + 1.8);
+                self.world.vx = -(walk_spd + 1.85);
                 self.world.facing_right = false;
             }
             self.world.clinging_wall = 0;
@@ -1026,13 +1123,22 @@ impl AmberGame {
             self.world.jump_buf = 0;
             if self.world.slide_timer > 0 {
                 self.world.slide_timer = 0;
-                self.world.vx = self.world.vx.clamp(-5.0, 5.0);
+                self.world.vx = self.world.vx.clamp(-5.2, 5.2);
             }
-            self.world.squash = 0.35;
+            self.world.squash = 0.34;
             self.audio.trigger(Sfx::Jump);
-            self.spawn_dust(self.world.px, self.world.py, 0.0, 3);
+            self.spawn_dust(
+                self.world.px,
+                self.world.py,
+                if self.world.skating {
+                    -self.world.vx.signum()
+                } else {
+                    0.0
+                },
+                if self.world.skating { 5 } else { 3 },
+            );
         }
-        if !a_now && self.world.vy < -2.6 && self.world.slide_timer == 0 {
+        if !jump_now && self.world.vy < -2.6 && self.world.slide_timer == 0 {
             self.world.vy *= 0.80;
         }
         if self.world.clinging_wall != 0 {
@@ -1103,7 +1209,7 @@ impl AmberGame {
             .shockwaves
             .retain_mut(|s| if s.2 > 1 { s.2 -= 1; true } else { false });
 
-        // --- Room clear / Boss 1 (`THE KILN WARDEN`) unlocks directional triangular `FROST SPIKES`! ---
+        // --- Room clear / Boss 1 (`The Kiln Warden`) unlocks directional triangular `Frost Spikes`! ---
         let cur = self.world.cur_room;
         if !self.world.rooms[cur].cleared && self.world.enemies.iter().all(|e| !e.alive) {
             self.world.rooms[cur].cleared = true;
@@ -1111,12 +1217,12 @@ impl AmberGame {
                 self.world.bosses_defeated |= 1u8 << bid;
                 if bid == 0 && !self.world.spikes_unlocked {
                     self.world.spikes_unlocked = true;
-                    self.world.banner = Some((
-                        "FROST SPIKES UNLOCKED".into(),
-                        "HOLD C / R-CLICK: WALL CLING & SHATTER RIME".into(),
+                    self.world.banner.push_or_replace(
+                        "Frost Spikes Unlocked".into(),
+                        "Hold C / Right-Click: Cling to Sheer Stone & Shatter Rime".into(),
                         0x7CF3FF,
-                        210,
-                    ));
+                        215,
+                    );
                     self.audio.trigger(Sfx::BossWin);
                     self.start_dialogue(
                         Speaker::Cube,
@@ -1142,11 +1248,7 @@ impl AmberGame {
         }
         self.world.clinging_wall = 0;
         self.world.is_heavy_launch = heavy;
-        let boost = if self.world.items.contains(&ItemId::SwiftMantle) {
-            0.75
-        } else {
-            0.0
-        };
+        let boost = self.world.stats.launch_bonus;
         if heavy {
             let spd = SLIDE_SPD + boost;
             self.world.slide_timer = SLIDE_FRAMES;
@@ -1166,8 +1268,7 @@ impl AmberGame {
                 .shockwaves
                 .push((self.world.px, self.world.py - 12.0, 11, 0x9DEFFF));
         } else {
-            // Instant, low-commitment Quick-Tap Ice Tackle (lifts off ground when aimed upward!)
-            let spd = TACKLE_SPD + boost;
+            let spd = TACKLE_SPD + boost * 0.75;
             self.world.slide_timer = TACKLE_FRAMES;
             self.world.slide_cd = 8;
             if self.world.on_ground && self.world.aim_dy < -0.25 {
@@ -1205,28 +1306,42 @@ impl AmberGame {
         self.audio.trigger(Sfx::Dash);
     }
 
+    fn trigger_bell_clapper_aoe(&mut self, bx: f32, by: f32) {
+        if !self.world.stats.bell_shockwave {
+            return;
+        }
+        self.world.shockwaves.push((bx, by, 20, 0xFFE27A));
+        let mut hits = Vec::new();
+        for (ei, e) in self.world.enemies.iter().enumerate() {
+            if e.alive && (e.x - bx).hypot((e.y - 12.0) - by) < 88.0 {
+                hits.push((ei, e.x, e.y - 12.0));
+            }
+        }
+        for (ei, ex, ey) in hits {
+            self.damage_enemy(ei, 2, ex, ey);
+        }
+    }
+
     fn try_interact(&mut self) {
         let cur = self.world.cur_room;
-        // 1. Cryo Font (Save Sanctuary)
         if let Some((sx, sy)) = self.world.rooms[cur].shrine {
             if (self.world.px - sx).abs() < 30.0 && (self.world.py - sy).abs() < 36.0 {
                 self.world.shrine_room = cur;
                 self.world.hp = self.world.stats.max_hp;
-                self.world.soul_hp = self.world.soul_hp.max(1);
+                self.world.soul_hp = self.world.soul_hp.max(self.world.stats.base_armor).min(6);
                 self.reset_regular_enemies_on_rest();
                 self.sync_save();
-                self.world.banner = Some((
-                    "FROST RESTORED".into(),
-                    "HP FULL · SANCTUARY BOUND".into(),
+                self.world.banner.push_or_replace(
+                    "Frost Restored".into(),
+                    "Vessel Full · Sanctuary Bound".into(),
                     0x7CF3FF,
-                    110,
-                ));
+                    115,
+                );
                 self.spawn_burst(sx, sy - 18.0, 0x9DEFFF, 16);
                 self.audio.trigger(Sfx::ItemGet);
                 return;
             }
         }
-        // 2. Brass Gate Lever (can also be pulled with UP!)
         if let Some(fid) = self.world.rooms[cur]
             .levers
             .iter()
@@ -1240,7 +1355,6 @@ impl AmberGame {
             self.pull_gate_lever(fid);
             return;
         }
-        // 3. Gothic Memorial Stele (Page 0 = carved inscription, Pages 1.. = The Cube!)
         let tab_data = self.world.rooms[cur]
             .tablets
             .iter()
@@ -1257,7 +1371,6 @@ impl AmberGame {
             self.audio.trigger(Sfx::UiConfirm);
             return;
         }
-        // 4. Candle Nook Merchant Pilgrim
         if let Some((mx, my)) = self.world.rooms[cur].merchant {
             if (self.world.px - mx).abs() < 28.0 && (self.world.py - my).abs() < 34.0 {
                 self.start_dialogue(
@@ -1272,7 +1385,6 @@ impl AmberGame {
                 return;
             }
         }
-        // 5. Relic Pedestals & Shop Items
         let mut claimed = None;
         for (i, p) in self.world.rooms[cur].pedestals.iter().enumerate() {
             if !p.taken
@@ -1302,8 +1414,6 @@ impl AmberGame {
             if let Some(sb) = sbit {
                 self.world.shop_bought |= 1u8 << sb;
             }
-            let double_loot = self.world.items.contains(&ItemId::LuckyCharm);
-            let _ = double_loot;
             match kind {
                 PedestalKind::Relic(it) => self.grant_item(it),
                 PedestalKind::SoulOrb => {
@@ -1332,12 +1442,12 @@ impl AmberGame {
             .shockwaves
             .push((self.world.px, self.world.py - 12.0, 16, 0x57E37A));
         self.spawn_burst(self.world.px, self.world.py - 14.0, 0xFFE27A, 16);
-        self.world.banner = Some((
-            "SHORTCUT UNLOCKED".into(),
-            "IRON PORTCULLIS RAISED".into(),
+        self.world.banner.push_or_replace(
+            "Shortcut Unlocked".into(),
+            "Iron Portcullis Raised".into(),
             0x57E37A,
             135,
-        ));
+        );
         self.audio.trigger(Sfx::Shatter);
         self.audio.trigger(Sfx::ItemGet);
         self.sync_save();
@@ -1357,6 +1467,7 @@ impl AmberGame {
                         self.ricochet_x(-1.0);
                     } else {
                         self.world.vx = 0.0;
+                        self.world.skating = false;
                     }
                     break;
                 }
@@ -1372,6 +1483,7 @@ impl AmberGame {
                         self.ricochet_x(1.0);
                     } else {
                         self.world.vx = 0.0;
+                        self.world.skating = false;
                     }
                     break;
                 }
@@ -1381,6 +1493,7 @@ impl AmberGame {
 
     fn stick_to_wall(&mut self, wall: i8) {
         self.world.clinging_wall = wall;
+        self.world.skating = false;
         self.world.spike_face = match wall {
             -1 => SpikeFace::Left,
             1 => SpikeFace::Right,
@@ -1420,7 +1533,12 @@ impl AmberGame {
         self.world.hitstop = 2;
         self.world.shake = 3;
         self.audio.trigger_bounce(1);
-        self.spawn_burst(self.world.px - dir * HALF_W, self.world.py - 12.0, 0x9DEFFF, 7);
+        self.spawn_burst(
+            self.world.px - dir * HALF_W,
+            self.world.py - 12.0,
+            0x9DEFFF,
+            7,
+        );
     }
 
     fn resolve_aim_dir(
@@ -1457,16 +1575,11 @@ impl AmberGame {
         (dx / len, dy / len)
     }
 
-    /// Exact 1-frame trajectory simulator matching `fire_slide(true)` + `resolve_x` + `resolve_y` + `update_bumpers`!
+    /// Exact 1-frame trajectory simulator in logical world units.
     pub fn simulate_aim_preview(&self) -> (Vec<(f32, f32, bool)>, Option<(f32, f32)>) {
         let mut pts = Vec::with_capacity(28);
         let mut bounce_pt = None;
-        let boost = if self.world.items.contains(&ItemId::SwiftMantle) {
-            0.75
-        } else {
-            0.0
-        };
-        let spd = SLIDE_SPD + boost;
+        let spd = SLIDE_SPD + self.world.stats.launch_bonus;
         let mut px = self.world.px;
         let mut py = self.world.py;
         let mut vx = self.world.aim_dx * spd;
@@ -1691,6 +1804,7 @@ impl AmberGame {
                 self.ricochet_x(1.0);
             } else {
                 self.world.vx = self.world.vx.max(0.0);
+                self.world.skating = false;
             }
         }
         if self.is_door_gated_closed(cur, DoorSide::Right) && self.world.px > rw - 20.0 - HALF_W {
@@ -1699,6 +1813,7 @@ impl AmberGame {
                 self.ricochet_x(-1.0);
             } else {
                 self.world.vx = self.world.vx.min(0.0);
+                self.world.skating = false;
             }
         }
         if self.is_door_gated_closed(cur, DoorSide::Up) && self.world.py < 24.0 + CUBE_H {
@@ -1741,13 +1856,14 @@ impl AmberGame {
             self.world.vy = snap_ang.sin() * launch;
             self.world.slide_timer = SLIDE_FRAMES;
             self.world.is_heavy_launch = true;
-            self.world.air_launches_left = 1; // Tarnished Bells refresh mid-air Aimed Launch!
+            self.world.air_launches_left = 1;
             self.world.shade_glint = 12;
             self.world.hitstop = 3;
             self.world.shake = 4;
             self.world.shockwaves.push((bx, by, 15, 0xFFF2A6));
             self.spawn_burst(bx, by, 0x9DEFFF, 10);
             self.audio.trigger_bounce(2);
+            self.trigger_bell_clapper_aoe(bx, by);
         }
     }
 
@@ -1784,6 +1900,7 @@ impl AmberGame {
                         bumped.push(push);
                     } else {
                         self.world.vx = 0.0;
+                        self.world.skating = false;
                     }
                 }
             }
@@ -1818,11 +1935,7 @@ impl AmberGame {
                 broken_urns.push((u.x, u.y));
             }
         }
-        let coin_mult = if self.world.items.contains(&ItemId::LuckyCharm) {
-            4
-        } else {
-            2
-        };
+        let coin_mult = if self.world.stats.double_gold { 4 } else { 2 };
         for (ux, uy) in broken_urns {
             self.spawn_burst(ux, uy - 8.0, 0xC99A49, 10);
             self.audio.trigger(Sfx::Shatter);
@@ -1933,14 +2046,9 @@ impl AmberGame {
         let px = self.world.px;
         let py = self.world.py;
         let sliding = self.world.slide_timer > 0;
-        let crown_bonus = if self.world.items.contains(&ItemId::StormCrown) {
-            1
-        } else {
-            0
-        };
-        let base_dmg = if self.world.is_heavy_launch { 2 } else { 1 } + crown_bonus;
+        let base_dmg =
+            (if self.world.is_heavy_launch { 2 } else { 1 }) + self.world.stats.bonus_damage;
 
-        // Pre-compute wall/ground probes for grounded enemies without holding `&self`
         let mut wall_turn = vec![false; self.world.enemies.len()];
         for (ei, e) in self.world.enemies.iter().enumerate() {
             if !e.alive || matches!(e.kind, EnemyKind::CenserWisp | EnemyKind::KilnWarden) {
@@ -1948,9 +2056,10 @@ impl AmberGame {
             }
             let dir = if e.vx >= 0.0 { 1.0 } else { -1.0 };
             let ahead_x = e.x + dir * 13.0;
-            let wall_hit =
-                self.tile_at((ahead_x / 16.0).floor() as i32, ((e.y - 8.0) / 16.0).floor() as i32)
-                    == RoomTile::Solid;
+            let wall_hit = self.tile_at(
+                (ahead_x / 16.0).floor() as i32,
+                ((e.y - 8.0) / 16.0).floor() as i32,
+            ) == RoomTile::Solid;
             let ledge_drop = !self.has_ground_support(ahead_x, e.y + 2.0);
             wall_turn[ei] = wall_hit || ledge_drop || ahead_x < 28.0 || ahead_x > room_w - 28.0;
         }
@@ -1998,7 +2107,6 @@ impl AmberGame {
                     }
                 }
                 EnemyKind::ShieldAcolyte => {
-                    // Turns deliberately every 52 frames so hopping behind leaves a clean punish window!
                     if e.timer % 52 == 0 {
                         e.facing_right = px >= e.x;
                     }
@@ -2116,8 +2224,7 @@ impl AmberGame {
                 if sliding {
                     if self.world.enemy_hit_cd == 0 {
                         let b_dir = if px < e.x { -1.0 } else { 1.0 };
-                        let from_above =
-                            (py - 5.0) < (e.y - eh + 6.0) && self.world.vy > 0.2;
+                        let from_above = (py - 5.0) < (e.y - eh + 6.0) && self.world.vy > 0.2;
                         let blocked_by_shield = e.kind == EnemyKind::ShieldAcolyte
                             && ((px >= e.x) == e.facing_right)
                             && !from_above
@@ -2150,7 +2257,6 @@ impl AmberGame {
                 self.world.air_launches_left = 1;
             }
             if dmg == 0 {
-                // Frontal Shield Acolyte block -> clean metallic CLANG & safe rebound!
                 self.world.vx = bounced_dir * 4.4;
                 self.world.vy = -2.8;
                 self.world.slide_timer = 10;
@@ -2170,6 +2276,9 @@ impl AmberGame {
                 self.world.hitstop = 4;
                 self.world.shake = 5;
                 self.damage_enemy(ei, dmg, ex, ey);
+                if refreshes_air {
+                    self.trigger_bell_clapper_aoe(ex, ey);
+                }
             }
         } else if hurt_player {
             self.hurt_player_dmg(1);
@@ -2215,11 +2324,7 @@ impl AmberGame {
             self.spawn_burst(ex, ey, 0x7CF3FF, if is_boss { 28 } else { 12 });
             self.audio.trigger(Sfx::Kill);
             if !is_boss {
-                let drops = if self.world.items.contains(&ItemId::LuckyCharm) {
-                    5
-                } else {
-                    3
-                };
+                let drops = if self.world.stats.double_gold { 6 } else { 3 };
                 for k in 0..drops {
                     self.world.pickups.push(Pickup {
                         kind: PickupKind::Coin,
@@ -2244,6 +2349,7 @@ impl AmberGame {
         let px = self.world.px;
         let py = self.world.py - 12.0;
         let sliding = self.world.slide_timer > 0;
+        let mirror = self.world.stats.mirror_parry;
         for mut pr in std::mem::take(&mut self.world.projectiles) {
             if pr.life == 0 {
                 continue;
@@ -2274,10 +2380,13 @@ impl AmberGame {
             } else if (pr.x - px).abs() < HALF_W + 4.0 && (pr.y - py).abs() < 14.0 {
                 if sliding {
                     pr.friendly = true;
-                    pr.vx = -pr.vx * 1.65;
-                    pr.vy = -pr.vy * 1.65;
-                    pr.damage = 2;
-                    pr.color = 0x7CF3FF;
+                    pr.vx = -pr.vx * 1.75;
+                    pr.vy = -pr.vy * 1.75;
+                    pr.damage = if mirror { 4 } else { 2 };
+                    pr.color = if mirror { 0xE2C8FF } else { 0x7CF3FF };
+                    if mirror {
+                        self.world.soul_hp = (self.world.soul_hp + 1).min(6);
+                    }
                     self.world.shade_glint = 12;
                     self.audio.trigger_bounce(2);
                     self.spawn_burst(pr.x, pr.y, 0x9DEFFF, 6);
@@ -2346,6 +2455,7 @@ impl AmberGame {
         self.world.vy = -3.8;
         self.world.hold_charge = 0;
         self.world.aiming = false;
+        self.world.skating = false;
         self.world.shake = 6;
         if self.world.soul_hp > 0 {
             self.world.soul_hp -= 1;
@@ -2383,7 +2493,7 @@ impl AmberGame {
                 y: y - 1.5,
                 vx: spread * (0.55 + i as f32 * 0.25),
                 vy: -0.6 - (i as f32 % 3.0) * 0.25,
-                color: if i % 2 == 0 { 0xB8F0FF } else { 0x62B8D4 },
+                color: if i % 2 == 0 { 0xD8F8FF } else { 0x62B8D4 },
                 life: 10 + i as u16 * 2,
                 size: 3,
             });
@@ -2419,5 +2529,14 @@ impl AmberGame {
             }
         }
         self.world.particles = keep;
+    }
+}
+
+trait BannerExt {
+    fn push_or_replace(&mut self, t1: String, t2: String, col: u32, frames: u16);
+}
+impl BannerExt for Option<(String, String, u32, u16)> {
+    fn push_or_replace(&mut self, t1: String, t2: String, col: u32, frames: u16) {
+        *self = Some((t1, t2, col, frames));
     }
 }

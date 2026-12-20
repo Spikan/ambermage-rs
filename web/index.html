@@ -156,21 +156,20 @@
 </head>
 <body>
   <div id="loading">
-    <div style="font-size:22px;letter-spacing:3px;color:#9defff;">THE CUBE</div>
-    <div style="font-size:12px;color:#7cf3ff;">Loading Subzero Citadel?</div>
+    <div style="font-size:22px;letter-spacing:4px;color:#a8f4ff;">THE CUBE</div>
+    <div style="font-size:12px;color:#e8c89b;">Act I: The Ashen Belfry</div>
   </div>
 
   <div class="stage">
-    <canvas id="game" width="480" height="270"></canvas>
+    <canvas id="game" width="960" height="540"></canvas>
   </div>
 
   <div class="topbar">
-    <button class="pill" id="btn-menu">Menu</button>
+    <button class="pill" id="btn-menu">Pause</button>
     <button class="pill" id="btn-map">Map</button>
     <button class="pill" id="tog-touch">Touch</button>
     <button class="pill on" id="tog-music">Music</button>
-    <button class="pill" id="tog-dbg">F8 Box</button>
-    <button class="pill" id="btn-new">New</button>
+    <button class="pill" id="btn-new">Reset</button>
   </div>
 
   <div id="touch">
@@ -195,12 +194,10 @@
     const loading = document.getElementById('loading');
 
     let musicEnabled = true;
-    let showDebug = false;
     let stereoWarm = true;
 
     const togTouch = document.getElementById('tog-touch');
     const togMusic = document.getElementById('tog-music');
-    const togDbg = document.getElementById('tog-dbg');
     const touchRoot = document.getElementById('touch');
 
     const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
@@ -213,9 +210,9 @@
     const keys = new Set();
     let touchMask = 0, touchSlide = false, touchPrism = false, mapPulse = 0, menuPulse = 0;
     let canvasAimActive = false, canvasAimPtr = null, swipeStartX = 0, swipeStartY = 0;
-    let canvasAimX = 0, canvasAimY = 0, mouseAimActive = false, mouseCanvasX = 240, mouseCanvasY = 135;
+    let canvasAimX = 0, canvasAimY = 0, mouseAimActive = false, mouseCanvasX = 480, mouseCanvasY = 270;
     let mouseSlideHeld = false, mousePrismHeld = false;
-    let lastPlayerSX = () => 240, lastPlayerSY = () => 135;
+    let lastPlayerSX = () => 480, lastPlayerSY = () => 270;
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => {
       ensureAudio.unlock();
@@ -323,16 +320,11 @@
       musicEnabled = !musicEnabled;
       togMusic.classList.toggle('on', musicEnabled);
     });
-    togDbg.addEventListener('click', () => {
-      showDebug = !showDebug;
-      togDbg.classList.toggle('on', showDebug);
-    });
 
     window.addEventListener('keydown', (e) => {
       if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space',' ','Tab'].includes(e.key)) e.preventDefault();
       if (!e.repeat) {
         if (e.code === 'KeyM') { musicEnabled = !musicEnabled; togMusic.classList.toggle('on', musicEnabled); }
-        if (e.code === 'F8') { showDebug = !showDebug; togDbg.classList.toggle('on', showDebug); }
         if (e.code === 'F6') { stereoWarm = !stereoWarm; }
         if (e.code === 'KeyR' && wasmRestart) { wasmRestart(); }
       }
@@ -435,19 +427,19 @@
         if (gp.buttons[9]?.pressed) m |= BTN.START;
         if (gp.buttons[8]?.pressed) m |= BTN.SELECT;
       }
-      return { mask: m, dash: slide, spell: prism, slash: false, aimX, aimY };
+      return { mask: m, slide, spikes: prism, aimX, aimY };
     }
 
     let wasmRestart = null;
 
     async function start() {
-      let res = await fetch('./amber_web.wasm');
+      let res = await fetch('./cube_web.wasm');
       let instance;
       if (WebAssembly.instantiateStreaming) {
         try {
           ({ instance } = await WebAssembly.instantiateStreaming(res, {}));
         } catch {
-          res = await fetch('./amber_web.wasm');
+          res = await fetch('./cube_web.wasm');
           ({ instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {}));
         }
       } else {
@@ -509,9 +501,9 @@
         acc += dt;
         while (acc >= FRAME_MS) {
           acc -= FRAME_MS;
-          const { mask, dash, spell, slash, aimX, aimY } = readInputs();
+          const { mask, slide, spikes, aimX, aimY } = readInputs();
           if (ex.set_aim) ex.set_aim(aimX, aimY);
-          ex.step(mask, dash ? 1 : 0, spell ? 1 : 0, slash ? 1 : 0, musicEnabled ? 1 : 0, showDebug ? 1 : 0, stereoWarm ? 1 : 0);
+          ex.step(mask, slide ? 1 : 0, spikes ? 1 : 0, musicEnabled ? 1 : 0, stereoWarm ? 1 : 0);
           persistMetaIfDirty();
           if (ex.should_quit && ex.should_quit()) {
             try { window.close(); } catch {}

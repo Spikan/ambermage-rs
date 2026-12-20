@@ -1,0 +1,265 @@
+pub mod apu;
+pub mod art;
+pub mod audio;
+pub mod font;
+pub mod game;
+pub mod gfx;
+pub mod items;
+pub mod render;
+pub mod rooms;
+pub mod save;
+pub mod sprites;
+pub mod traits;
+pub mod types;
+pub mod world;
+
+pub use audio::{ChiptuneEngine, Sfx};
+pub use font::{RENDER_SCALE, SCREEN_H, SCREEN_W, WORLD_H, WORLD_W};
+pub use game::CubeGame;
+pub use items::{ItemId, Stats};
+pub use rooms::{floor_biome, Biome, PedestalKind, RoomKind};
+pub use save::MetaSave;
+pub use traits::{btn, InputState};
+pub use types::{Mode, Speaker, SpikeFace};
+pub use world::{build_world, DoorSide, RoomGate, WorldRoom};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{HashSet, VecDeque};
+
+    #[test]
+    fn act1_world_has_25_unique_reciprocal_reachable_rooms_and_third_person_dialogue() {
+        let rooms = build_world();
+        assert_eq!(rooms.len(), 25, "Act 1 must have 25 handcrafted rooms!");
+        let mut coords = HashSet::new();
+        for r in &rooms {
+            assert!(
+                coords.insert((r.gx, r.gy)),
+                "Duplicate grid coordinate ({}, {}) on room {}!",
+                r.gx,
+                r.gy,
+                r.name
+            );
+            for line in &r.tablets {
+                for cl in &line.cube_lines {
+                    assert!(
+                        !cl.contains(" I ") && !cl.starts_with("I ") && !cl.contains("I'm"),
+                        "Cube dialogue must be strictly third-person: {cl}"
+                    );
+                }
+            }
+        }
+
+        let find = |x: i32, y: i32| rooms.iter().find(|r| r.gx == x && r.gy == y);
+        for r in &rooms {
+            for (has_d, dx, dy, side) in [
+                (r.door_l, -1, 0, DoorSide::Left),
+                (r.door_r, 1, 0, DoorSide::Right),
+                (r.door_u, 0, -1, DoorSide::Up),
+                (r.door_d, 0, 1, DoorSide::Down),
+            ] {
+                if !has_d {
+                    continue;
+                }
+                let nbr = find(r.gx + dx, r.gy + dy)
+                    .unwrap_or_else(|| panic!("{} {:?} missing neighbor!", r.name, side));
+                let back = match side {
+                    DoorSide::Left => nbr.door_r,
+                    DoorSide::Right => nbr.door_l,
+                    DoorSide::Up => nbr.door_d,
+                    DoorSide::Down => nbr.door_u,
+                };
+                assert!(back, "{} {:?} -> {} not reciprocal!", r.name, side, nbr.name);
+            }
+        }
+
+        let start = (rooms[0].gx, rooms[0].gy);
+        let mut seen = HashSet::new();
+        let mut q = VecDeque::new();
+        seen.insert(start);
+        q.push_back(start);
+        while let Some((x, y)) = q.pop_front() {
+            let r = find(x, y).unwrap();
+            for (ok, nx, ny) in [
+                (r.door_l, x - 1, y),
+                (r.door_r, x + 1, y),
+                (r.door_u, x, y - 1),
+                (r.door_d, x, y + 1),
+            ] {
+                if ok && seen.insert((nx, ny)) {
+                    q.push_back((nx, ny));
+                }
+            }
+        }
+        assert_eq!(seen.len(), 25, "All 25 Act 1 rooms must be connected!");
+    }
+
+    #[test]
+    fn double_tap_ice_skate_glide_carries_momentum_into_long_jump_and_skids_on_turn() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+
+        // Single hold RIGHT = normal walk (~2.65)
+        let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
+        assert!(!g.world.skating);
+        let walk_v = g.world.vx;
+        assert!((walk_v - 2.65).abs() < 0.1);
+
+        // Release briefly, then second tap RIGHT within window -> enters Ice-Skate (~4.25)!
+        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
+        assert!(g.world.skating, "Double-tapping Right must engage Ice-Skate glide!");
+        assert!(g.world.vx > 4.1, "Skate speed must exceed 4.1 (got {})", g.world.vx);
+
+        // Jump while skating -> preserves high horizontal momentum mid-air!
+        let _ = g.step_frame(
+            InputState {
+                buttons: btn::RIGHT | btn::JUMP,
+            },
+            false,
+            false,
+        );
+        assert!(!g.world.on_ground && g.world.skating && g.world.vx > 4.1);
+
+        // Land and tap opposite direction (LEFT) -> triggers turn-skid puff!
+        g.world.on_ground = true;
+        g.world.py = 240.0;
+        g.world.vy = 0.0;
+        let _ = g.step_frame(InputState { buttons: btn::LEFT }, false, false);
+        assert!(!g.world.skating && g.world.skid_timer > 0);
+    }
+
+    #[test]
+    fn quick_tap_tackle_hold_aim_360_preview_and_grounded_mouse_upward_dash() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+
+        // 1. Quick-Tap (< 8f): instant zero-slowdown Ice Tackle!
+        let _ = g.step_frame(InputState { buttons: btn::RIGHT }, true, false);
+        assert!(!g.world.aiming && g.world.hold_charge == 1);
+        let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
+        assert!(g.world.slide_timer > 0 && !g.world.is_heavy_launch && g.world.vx > 5.0);
+
+        // 2. Hold (>= 8f): Bullet-Time Aim & pixel-exact 360° preview parity!
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+        g.world.px = 120.0;
+        g.world.py = 200.0;
+        g.world.on_ground = false;
+        g.world.vy = 0.0;
+        g.set_analog_aim(0.866, -0.5);
+        for _ in 0..8 {
+            let _ = g.step_frame(InputState::default(), true, false);
+        }
+        assert!(g.world.aiming);
+        let (pts, _) = g.simulate_aim_preview();
+        let _ = g.step_frame(InputState::default(), false, false);
+        for _ in 0..7 {
+            let _ = g.step_frame(InputState::default(), false, false);
+        }
+        let (pred_x, pred_y, _) = pts[3];
+        assert!((g.world.px - pred_x).abs() < 1.5);
+        assert!(((g.world.py - 12.0) - pred_y).abs() < 1.5);
+
+        // 3. Grounded mouse-only upward dash (both held release & quick-click)!
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+        g.set_analog_aim(0.25, -0.96);
+        for _ in 0..9 {
+            let _ = g.step_frame(InputState::default(), true, false);
+        }
+        g.set_analog_aim(0.0, 0.0);
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert!(!g.world.on_ground && g.world.vy < -5.0 && g.world.py < 236.0);
+
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+        g.set_analog_aim(0.0, -1.0);
+        let _ = g.step_frame(InputState::default(), true, false);
+        g.set_analog_aim(0.0, 0.0);
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert!(!g.world.on_ground && g.world.vy < -4.5 && g.world.py < 236.0);
+    }
+
+    #[test]
+    fn shield_acolyte_flank_physical_cube_relics_and_cube2_save_round_trip() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+
+        // Grant GlacierCore (+1 impact damage) & RimeHeart (+2 Max HP)
+        g.grant_item(ItemId::GlacierCore);
+        g.grant_item(ItemId::RimeHeart);
+        assert_eq!(g.world.stats.max_hp, 8);
+        assert_eq!(g.world.stats.bonus_damage, 1);
+
+        // Frontal block on ShieldAcolyte vs. 3-dmg flank punish (2 heavy + 1 GlacierCore)!
+        g.world.px = 228.0;
+        g.world.py = 240.0;
+        g.world.slide_timer = 12;
+        g.world.is_heavy_launch = true;
+        g.world.enemies = vec![types::Enemy {
+            kind: rooms::EnemyKind::ShieldAcolyte,
+            x: 240.0,
+            y: 240.0,
+            vx: 0.0,
+            vy: 0.0,
+            hp: 4,
+            max_hp: 4,
+            alive: true,
+            facing_right: false,
+            timer: 5,
+            telegraph: false,
+            hurt_flash: 0,
+            stagger: 0,
+        }];
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert_eq!(g.world.enemies[0].hp, 4);
+
+        g.world.hitstop = 0;
+        g.world.px = 252.0;
+        g.world.py = 240.0;
+        g.world.slide_timer = 12;
+        g.world.is_heavy_launch = true;
+        g.world.enemy_hit_cd = 0;
+        g.world.enemies[0].stagger = 0;
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert_eq!(g.world.enemies[0].hp, 1, "Flank heavy launch + GlacierCore must deal 3 dmg!");
+
+        // Boss clear -> unlocks Frost Spikes, shatters RimeBarrier, saves in `cube2`!
+        g.world.hitstop = 0;
+        g.enter_room(20, 240.0, 240.0, None);
+        g.world.boss_drop_timer = 0;
+        g.world.enemies.clear();
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert!(g.world.spikes_unlocked);
+        g.world.dialogue = None;
+
+        let _ = g.step_frame(InputState { buttons: btn::UP }, false, true);
+        assert!(g.world.spikes_out && g.world.spike_face == SpikeFace::Up);
+
+        g.enter_room(22, 376.0, 240.0, None);
+        g.world.slide_timer = 14;
+        g.world.vx = 5.4;
+        let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, true);
+        assert!(g.world.rooms[22].barriers[0].broken);
+
+        let enc = g.export_meta();
+        assert!(enc.starts_with("cube2,"));
+        let mut g2 = CubeGame::new(48_000, 0);
+        g2.load_meta(&enc);
+        g2.continue_from_save();
+        assert!(g2.world.spikes_unlocked);
+        assert_eq!(g2.world.stats.max_hp, 8);
+        assert!(g2.world.rooms[22].barriers[0].broken);
+    }
+}
