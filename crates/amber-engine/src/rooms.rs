@@ -1,4 +1,4 @@
-//! Shared tile, biome, enemy, and pedestal definitions for Amber Mage.
+//! Shared tile, biome, gothic enemy, and pedestal definitions for THE CUBE — Act 1: The Ashen Belfry.
 
 use crate::items::ItemId;
 
@@ -42,81 +42,79 @@ pub fn floor_biome(biome: u32) -> Biome {
     match ((biome.saturating_sub(1)) % 5) as u8 {
         0 => Biome {
             id: 0,
-            name: "DUSK CITADEL",
-            sub: "KEEP OF THE FIRST FLAME",
-            stone_dark: 0x352E4D,
-            stone_mid: 0x4A4169,
-            stone_hi: 0x675C8E,
-            stone_edge: 0x1B162B,
-            plat_top: 0xC98D49,
-            plat_bot: 0x7A4B24,
-            mote_color: 0xFFB042,
-            pillar_color: 0x0A0812,
+            name: "FROST THRESHOLD",
+            sub: "SILENT CAUSEWAY ABOVE THE ASH",
+            stone_dark: 0x263247,
+            stone_mid: 0x384966,
+            stone_hi: 0x6D87AD,
+            stone_edge: 0x131B29,
+            plat_top: 0x8BA3C7,
+            plat_bot: 0x455878,
+            mote_color: 0xD8F4FF,
+            pillar_color: 0x0B101A,
         },
         1 => Biome {
             id: 1,
-            name: "SUNKEN CRYPT",
-            sub: "FLOODED CATACOMBS",
-            stone_dark: 0x1B454F,
-            stone_mid: 0x26636E,
-            stone_hi: 0x499FA8,
-            stone_edge: 0x0D2429,
-            plat_top: 0x70E6D8,
-            plat_bot: 0x286C75,
-            mote_color: 0x8CF5FF,
-            pillar_color: 0x091A1E,
+            name: "THE ASHEN BELFRY",
+            sub: "SANCTUARY OF SILENT BELLS",
+            stone_dark: 0x2A2538,
+            stone_mid: 0x3D3652,
+            stone_hi: 0x635982,
+            stone_edge: 0x15121F,
+            plat_top: 0xA87E4F,
+            plat_bot: 0x5E4126,
+            mote_color: 0xE8C89B,
+            pillar_color: 0x0B0912,
         },
         2 => Biome {
             id: 2,
-            name: "CLOCKWORK VAULT",
-            sub: "HALL OF BRASS GEARS",
-            stone_dark: 0x4A3A28,
-            stone_mid: 0x6B5439,
-            stone_hi: 0xB58D54,
-            stone_edge: 0x241B12,
-            plat_top: 0xFFD266,
-            plat_bot: 0x8C6226,
-            mote_color: 0xFFE26A,
-            pillar_color: 0x1C140E,
+            name: "SUNKEN UNDERCROFT",
+            sub: "SOOT-STAINED CISTERNS",
+            stone_dark: 0x242930,
+            stone_mid: 0x363D47,
+            stone_hi: 0x5C6878,
+            stone_edge: 0x111419,
+            plat_top: 0x8F724C,
+            plat_bot: 0x4F3D27,
+            mote_color: 0xFF9F5A,
+            pillar_color: 0x0A0D12,
         },
         3 => Biome {
             id: 3,
-            name: "CINDER SANCTUM",
-            sub: "VOLCANIC CRUCIBLE",
-            stone_dark: 0x3D1E22,
-            stone_mid: 0x5C2C2E,
-            stone_hi: 0xA84E32,
-            stone_edge: 0x1D0C0F,
-            plat_top: 0xFF8838,
-            plat_bot: 0x8A2B1D,
+            name: "THE FIRST KILN",
+            sub: "CRUCIBLE OF THE CHAINED WARDEN",
+            stone_dark: 0x361B1F,
+            stone_mid: 0x4F272B,
+            stone_hi: 0x8F4639,
+            stone_edge: 0x1A0B0E,
+            plat_top: 0xD9783B,
+            plat_bot: 0x78321D,
             mote_color: 0xFF7B29,
-            pillar_color: 0x17090B,
+            pillar_color: 0x140709,
         },
         _ => Biome {
             id: 4,
-            name: "SOLAR SPIRE",
-            sub: "SANCTUM OF THE SOVEREIGN",
-            stone_dark: 0x2D2842,
-            stone_mid: 0x4A4366,
-            stone_hi: 0xE6C46A,
-            stone_edge: 0x161224,
-            plat_top: 0xFFF2A6,
-            plat_bot: 0xB88B2E,
-            mote_color: 0xFFF7B8,
-            pillar_color: 0x1A1526,
+            name: "HIGH SPIRE OVERLOOK",
+            sub: "WINDWARD GATE TO THE UPPER KEEP",
+            stone_dark: 0x282942,
+            stone_mid: 0x3E4066,
+            stone_hi: 0x8C96C9,
+            stone_edge: 0x141524,
+            plat_top: 0xC8D4F0,
+            plat_bot: 0x626C94,
+            mote_color: 0xE6FCFF,
+            pillar_color: 0x10111F,
         },
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnemyKind {
-    HardHat,
-    Gargoyle,
-    FlutterWisp,
-    HopSlime,
-    IronSentinel,
-    PyroArchon,
-    SolarSovereign,
+    AshHusk,       // Low skittering soot-beetle husk (bread-and-butter fodder)
+    CenserWisp,    // Floating tarnished brass incense censer (refreshes mid-air launch!)
+    ShieldAcolyte, // Hooded iron-shield sentinel (blocks front, vulnerable behind/above!)
+    KilnBrute,     // Heavy ember-cracked furnace golem (telegraphed ground slam)
+    KilnWarden,    // Act 1 Boss: Chained towering hollow guardian of The First Kiln
 }
 
 #[derive(Debug, Clone)]
@@ -132,17 +130,15 @@ pub enum PedestalKind {
     Relic(ItemId),
     HeartPotion,
     SoulOrb,
-    NovaFlask,
 }
 
 #[derive(Debug, Clone)]
 pub struct Pedestal {
-    pub kind: PedestalKind,
     pub x: f32,
     pub y: f32,
+    pub kind: PedestalKind,
     pub price: u32,
     pub taken: bool,
-    /// Optional persistent one-time shop purchase bit (`0..=7`).
     pub shop_bit: Option<u8>,
 }
 

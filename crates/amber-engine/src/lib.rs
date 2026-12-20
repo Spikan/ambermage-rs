@@ -20,8 +20,8 @@ pub use items::{ItemId, Stats};
 pub use rooms::{floor_biome, Biome, PedestalKind, RoomKind};
 pub use save::MetaSave;
 pub use traits::{btn, InputState};
-pub use types::{Mode, Speaker};
-pub use world::{build_world, DoorSide, WorldRoom};
+pub use types::{Mode, Speaker, SpikeFace};
+pub use world::{build_world, DoorSide, RoomGate, WorldRoom};
 
 #[cfg(test)]
 mod tests {
@@ -29,9 +29,29 @@ mod tests {
     use std::collections::{HashSet, VecDeque};
 
     #[test]
-    fn world_has_6_reciprocally_connected_rooms_and_all_reachable() {
+    fn act1_world_has_25_unique_reciprocal_reachable_rooms_and_third_person_dialogue() {
         let rooms = build_world();
-        assert_eq!(rooms.len(), 6);
+        assert_eq!(rooms.len(), 25, "Act 1 must have 25 handcrafted rooms!");
+        let mut coords = HashSet::new();
+        for r in &rooms {
+            assert!(
+                coords.insert((r.gx, r.gy)),
+                "Duplicate grid coordinate ({}, {}) on room {}!",
+                r.gx,
+                r.gy,
+                r.name
+            );
+            // Verify third-person Cube persona in all Stele dialogues (never uses first-person " I ")
+            for line in &r.tablets {
+                for cl in &line.cube_lines {
+                    assert!(
+                        !cl.contains(" I ") && !cl.starts_with("I ") && !cl.contains("I'm"),
+                        "Cube dialogue must be strictly third-person: {cl}"
+                    );
+                }
+            }
+        }
+
         let find = |x: i32, y: i32| rooms.iter().find(|r| r.gx == x && r.gy == y);
         for r in &rooms {
             for (has_d, dx, dy, side) in [
@@ -40,153 +60,59 @@ mod tests {
                 (r.door_u, 0, -1, DoorSide::Up),
                 (r.door_d, 0, 1, DoorSide::Down),
             ] {
-                if !has_d { continue; }
-                let nbr = find(r.gx + dx, r.gy + dy).expect("missing neighbor");
+                if !has_d {
+                    continue;
+                }
+                let nbr = find(r.gx + dx, r.gy + dy)
+                    .unwrap_or_else(|| panic!("{} {:?} missing neighbor!", r.name, side));
                 let back = match side {
                     DoorSide::Left => nbr.door_r,
                     DoorSide::Right => nbr.door_l,
                     DoorSide::Up => nbr.door_d,
                     DoorSide::Down => nbr.door_u,
                 };
-                assert!(back, "{} {:?} -> {} not reciprocal", r.name, side, nbr.name);
+                assert!(back, "{} {:?} -> {} not reciprocal!", r.name, side, nbr.name);
             }
         }
+
+        // BFS reachability from Room 0 (`FROST CAUSEWAY` at (-3, -1))
+        let start = (rooms[0].gx, rooms[0].gy);
         let mut seen = HashSet::new();
         let mut q = VecDeque::new();
-        seen.insert((0, 0));
-        q.push_back((0, 0));
+        seen.insert(start);
+        q.push_back(start);
         while let Some((x, y)) = q.pop_front() {
             let r = find(x, y).unwrap();
-            for (ok, nx, ny) in [(r.door_l, x - 1, y), (r.door_r, x + 1, y), (r.door_u, x, y - 1), (r.door_d, x, y + 1)] {
-                if ok && seen.insert((nx, ny)) { q.push_back((nx, ny)); }
+            for (ok, nx, ny) in [
+                (r.door_l, x - 1, y),
+                (r.door_r, x + 1, y),
+                (r.door_u, x, y - 1),
+                (r.door_d, x, y + 1),
+            ] {
+                if ok && seen.insert((nx, ny)) {
+                    q.push_back((nx, ny));
+                }
             }
         }
-        assert_eq!(seen.len(), 6);
+        assert_eq!(seen.len(), 25, "All 25 Act 1 rooms must be connected!");
     }
 
     #[test]
-    fn slide_shatters_crystal_bounces_off_enemies_and_deflects_bullets() {
+    fn quick_tap_ice_tackle_vs_hold_bullet_time_aim_and_exact_360_preview() {
         let mut g = AmberGame::new(48_000, 0);
         g.restart(0, true);
         g.world.fade_dir = 0;
         g.world.fade_alpha = 0;
-        // Vestibule crystal at x=344 requires 1x slide: HOLD to aim, RELEASE to launch!
-        g.world.px = 324.0;
-        g.world.py = 240.0;
+
+        // 1. Quick-Tap (< 8 frames): zero aim mode, instant 1-dmg Ice Tackle!
         let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, true, false, false);
-        assert!(g.world.aiming, "Holding SLIDE must enter aim mode!");
-        for _ in 0..8 {
-            let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, false, false, false);
-        }
-        assert!(g.world.rooms[0].crystals[0].broken, "1x slide release must shatter Vestibule crystal!");
+        assert!(!g.world.aiming && g.world.hold_charge == 1);
+        let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, false, false, false);
+        assert!(!g.world.aiming);
+        assert!(g.world.slide_timer > 0 && !g.world.is_heavy_launch);
+        assert!(g.world.vx > 5.0);
 
-        // Enemy collision while sliding deals damage, builds combo, deals ZERO player damage!
-        g.world.hp = 6;
-        g.world.px = 200.0;
-        g.world.py = 240.0;
-        g.world.slide_timer = 15;
-        g.world.bounce_combo = 2;
-        g.world.enemy_hit_cd = 0;
-        g.world.enemies = vec![types::Enemy {
-            kind: rooms::EnemyKind::HopSlime,
-            x: 208.0, y: 240.0, vx: 0.0, vy: 0.0, hp: 5, max_hp: 5,
-            alive: true, timer: 10, is_elite: false, shielded: false, telegraph: false,
-            chill: 0, hurt_flash: 0, stagger: 0,
-        }];
-        let _ = g.step_frame(InputState::default(), false, false, false);
-        assert_eq!(g.world.hp, 6, "Sliding Cube must take 0 contact damage!");
-        assert!(g.world.enemies[0].hp < 5, "Sliding Cube must damage enemy on collision!");
-        assert!(g.world.bounce_combo >= 3, "Enemy hit must increment bounce combo!");
-    }
-
-    #[test]
-    fn frost_spikes_unlock_stick_to_walls_stop_ray_and_deal_bonus_damage() {
-        let mut g = AmberGame::new(48_000, 0);
-        g.restart(0, true);
-        g.world.fade_dir = 0;
-        g.world.fade_alpha = 0;
-        let boss_room = 4;
-        g.world.cur_room = boss_room;
-        g.world.rooms[boss_room].cleared = false;
-        g.world.boss_drop_timer = 0;
-        g.world.enemies.clear();
-        let _ = g.step_frame(InputState::default(), false, false, false);
-        assert!(g.world.spikes_unlocked, "Defeating Boss 1 must unlock Frost Spikes!");
-        g.world.dialogue = None;
-
-        // Hold Frost Spikes ON with C/prism button (releasing retracts!)
-        let _ = g.step_frame(InputState::default(), false, true, false);
-        assert!(g.world.spikes_out);
-        let _ = g.step_frame(InputState::default(), false, false, false);
-        assert!(!g.world.spikes_out, "Releasing Spikes button must retract spikes!");
-        let _ = g.step_frame(InputState::default(), false, true, false);
-        assert!(g.world.spikes_out);
-
-        // Aim straight right into wall with Spikes ON -> preview stops cleanly at wall (stick)!
-        g.world.px = 420.0;
-        g.world.py = 180.0;
-        g.world.on_ground = false;
-        g.world.aiming = true;
-        g.world.aim_dx = 1.0;
-        g.world.aim_dy = 0.0;
-        let (pts, bpt) = g.simulate_aim_preview();
-        assert!(bpt.is_some());
-        assert!(pts.last().map(|p| p.2).unwrap_or(false));
-
-        // Launching into right wall anchors The Cube (`clinging_wall == 1`, `vy == 0`)!
-        g.world.aiming = false;
-        g.world.slide_timer = 15;
-        g.world.vx = 6.5;
-        g.world.vy = 0.0;
-        for _ in 0..8 {
-            let _ = g.step_frame(InputState::default(), false, true, false);
-            if g.world.clinging_wall != 0 { break; }
-        }
-        assert_eq!(g.world.clinging_wall, 1, "Spiky Cube must stick to vertical wall!");
-        assert_eq!(g.world.vy, 0.0);
-
-        // Spiky collision deals +2 extra damage and pierces shielded HardHat at 1x!
-        g.world.clinging_wall = 0;
-        g.world.px = 200.0;
-        g.world.py = 240.0;
-        g.world.bounce_combo = 1;
-        g.world.slide_timer = 10;
-        g.world.enemy_hit_cd = 0;
-        g.world.enemies = vec![types::Enemy {
-            kind: rooms::EnemyKind::HardHat,
-            x: 204.0, y: 240.0, vx: 0.0, vy: 0.0, hp: 5, max_hp: 5,
-            alive: true, timer: 10, is_elite: false, shielded: true, telegraph: false,
-            chill: 0, hurt_flash: 0, stagger: 0,
-        }];
-        let _ = g.step_frame(InputState::default(), false, true, false);
-        assert_eq!(g.world.enemies[0].hp, 2, "Spiky Cube must deal 1+2=3 dmg through HardHat shield!");
-    }
-
-    #[test]
-    fn cube1_save_round_trip_and_overwrite_confirmation() {
-        let mut g = AmberGame::new(48_000, 0);
-        g.restart(0, true);
-        g.world.spikes_unlocked = true;
-        g.world.gold = 33;
-        g.world.shop_bought = 1;
-        g.sync_save();
-        let enc = g.export_meta();
-        assert!(enc.starts_with("cube1,"));
-
-        let mut g2 = AmberGame::new(48_000, 0);
-        g2.load_meta(&enc);
-        assert!(g2.meta.has_save);
-        assert!(g2.meta.prism_unlocked);
-        // On Title Screen with save: cursor 0 = CONTINUE, cursor 1 = NEW GAME -> ConfirmOverwrite!
-        let _ = g2.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false, false);
-        let _ = g2.step_frame(InputState::default(), false, false, false);
-        let _ = g2.step_frame(InputState { p1: btn::START, p2: 0 }, false, false, false);
-        assert_eq!(g2.world.mode, Mode::ConfirmOverwrite);
-    }
-
-    #[test]
-    fn aim_preview_matches_real_360_analog_trajectory_pixel_for_pixel() {
-        let mut g = AmberGame::new(48_000, 0);
+        // 2. Hold (>= 8 frames): enters 0.25x Bullet-Time Aim & matches 360° preview pixel-for-pixel!
         g.restart(0, true);
         g.world.fade_dir = 0;
         g.world.fade_alpha = 0;
@@ -194,20 +120,148 @@ mod tests {
         g.world.py = 200.0;
         g.world.on_ground = false;
         g.world.vy = 0.0;
-        // 30-degree upward-right analog angle (non-cardinal!)
         g.set_analog_aim(0.866, -0.5);
-        let _ = g.step_frame(InputState::default(), true, false, false);
-        assert!(g.world.aiming);
-        assert!((g.world.aim_dx - 0.866).abs() < 0.01 && (g.world.aim_dy + 0.5).abs() < 0.01);
-
+        for _ in 0..8 {
+            let _ = g.step_frame(InputState::default(), true, false, false);
+        }
+        assert!(g.world.aiming, "Holding SLIDE >= 8 frames must enter Bullet-Time Aim!");
         let (pts, _) = g.simulate_aim_preview();
-        // Release SLIDE to launch, step 8 real frames, compare against 4th preview dot (frame 8)!
+
+        // Release to fire heavy Aimed Launch, step 8 frames, compare against pts[3] (frame 8)!
         let _ = g.step_frame(InputState::default(), false, false, false);
+        assert!(g.world.is_heavy_launch);
         for _ in 0..7 {
             let _ = g.step_frame(InputState::default(), false, false, false);
         }
-        let (pred_x, pred_y, _) = pts[3]; // frame 8 (pts recorded every 2 frames: 2,4,6,8)
+        let (pred_x, pred_y, _) = pts[3];
         assert!((g.world.px - pred_x).abs() < 1.5, "px={} vs pred_x={}", g.world.px, pred_x);
-        assert!(((g.world.py - 12.0) - pred_y).abs() < 1.5, "py={} vs pred_y={}", g.world.py - 12.0, pred_y);
+        assert!(
+            ((g.world.py - 12.0) - pred_y).abs() < 1.5,
+            "py={} vs pred_y={}",
+            g.world.py - 12.0,
+            pred_y
+        );
+    }
+
+    #[test]
+    fn shield_acolyte_frontal_block_flank_punish_and_censer_air_refresh() {
+        let mut g = AmberGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+
+        // Acolyte at x=240 facing LEFT (`facing_right = false`) toward The Cube at x=228: frontal block!
+        g.world.px = 228.0;
+        g.world.py = 240.0;
+        g.world.slide_timer = 12;
+        g.world.is_heavy_launch = false;
+        g.world.enemies = vec![types::Enemy {
+            kind: rooms::EnemyKind::ShieldAcolyte,
+            x: 240.0,
+            y: 240.0,
+            vx: 0.0,
+            vy: 0.0,
+            hp: 4,
+            max_hp: 4,
+            alive: true,
+            facing_right: false,
+            timer: 5,
+            telegraph: false,
+            hurt_flash: 0,
+            stagger: 0,
+        }];
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        assert_eq!(g.world.enemies[0].hp, 4, "Shield Acolyte must block frontal tackle!");
+        assert_eq!(g.world.hp, 6, "Frontal block must NOT hurt sliding Cube!");
+
+        // Now hit from BEHIND (Cube at x=252 while Acolyte still faces left): deals full damage!
+        g.world.hitstop = 0;
+        g.world.px = 252.0;
+        g.world.py = 240.0;
+        g.world.slide_timer = 12;
+        g.world.is_heavy_launch = true;
+        g.world.enemy_hit_cd = 0;
+        g.world.enemies[0].stagger = 0;
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        assert_eq!(g.world.enemies[0].hp, 2, "Flanking behind Shield Acolyte must deal 2 dmg!");
+
+        // Bouncing off a Censer Wisp mid-air refreshes `air_launches_left = 1`!
+        g.world.hitstop = 0;
+        g.world.on_ground = false;
+        g.world.air_launches_left = 0;
+        g.world.px = 200.0;
+        g.world.py = 160.0;
+        g.world.slide_timer = 10;
+        g.world.enemy_hit_cd = 0;
+        g.world.enemies = vec![types::Enemy {
+            kind: rooms::EnemyKind::CenserWisp,
+            x: 204.0,
+            y: 148.0,
+            vx: 0.0,
+            vy: 0.0,
+            hp: 2,
+            max_hp: 2,
+            alive: true,
+            facing_right: false,
+            timer: 1,
+            telegraph: false,
+            hurt_flash: 0,
+            stagger: 0,
+        }];
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        assert_eq!(g.world.air_launches_left, 1, "Censer Wisp bounce must refresh mid-air launch!");
+    }
+
+    #[test]
+    fn kiln_warden_unlocks_single_face_spikes_shatters_rime_and_persists_gates_in_cube2() {
+        let mut g = AmberGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+
+        // Clear Room 20 (`THE FIRST KILN`) -> unlocks Frost Spikes!
+        g.enter_room(20, 240.0, 240.0, None);
+        g.world.boss_drop_timer = 0;
+        g.world.enemies.clear();
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        assert!(g.world.spikes_unlocked);
+        g.world.dialogue = None;
+
+        // Verify directional single-face `SpikeFace` follows D-pad direction!
+        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, true, false);
+        assert!(g.world.spikes_out && g.world.spike_face == SpikeFace::Up);
+        let _ = g.step_frame(InputState { p1: btn::LEFT, p2: 0 }, false, true, false);
+        assert_eq!(g.world.spike_face, SpikeFace::Left);
+
+        // Shatter `RimeBarrier` in Room 22 (`RIME RELIQUARY`) ONLY with Spikes active!
+        g.enter_room(22, 372.0, 240.0, None);
+        g.world.slide_timer = 14;
+        g.world.vx = 5.4;
+        let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, false, false, false);
+        assert!(!g.world.rooms[22].barriers[0].broken, "Unspiked slide must bounce off RimeBarrier!");
+        g.world.hitstop = 0;
+        g.world.px = 376.0;
+        g.world.slide_timer = 14;
+        g.world.vx = 5.4;
+        let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, false, true, false);
+        assert!(g.world.rooms[22].barriers[0].broken, "Spiked slide must shatter RimeBarrier!");
+
+        // Strike Shortcut Lever in Room 23 (`PENITENT LIFT`) -> opens Gate #1 & persists in `cube2`!
+        g.world.hitstop = 0;
+        g.enter_room(23, 112.0, 96.0, None);
+        assert!(g.is_door_gated_closed(23, DoorSide::Up));
+        g.world.slide_timer = 10;
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        assert!(!g.is_door_gated_closed(23, DoorSide::Up));
+        assert!(!g.is_door_gated_closed(4, DoorSide::Down));
+
+        let enc = g.export_meta();
+        assert!(enc.starts_with("cube2,"));
+        let mut g2 = AmberGame::new(48_000, 0);
+        g2.load_meta(&enc);
+        g2.continue_from_save();
+        assert!(g2.world.spikes_unlocked);
+        assert!(!g2.is_door_gated_closed(4, DoorSide::Down));
+        assert!(g2.world.rooms[22].barriers[0].broken);
     }
 }

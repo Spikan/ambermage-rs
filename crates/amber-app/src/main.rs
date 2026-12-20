@@ -160,11 +160,12 @@ fn main() {
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0xA5B3_1987);
 
-    println!("THE CUBE — Subzero Citadel? (seed {seed:016X})");
-    println!("  Arrows/WASD/D-Pad    : Move / Aim");
-    println!("  Z / Space / Cross    : Jump");
-    println!("  X / Shift / Square   : Slide & Ricochet (Your body is the weapon!)");
-    println!("  C / Q / Right-Click  : Hold Frost Spikes (grab walls/ceilings & +2 dmg!)");
+    println!("THE CUBE — Act I: The Ashen Belfry (seed {seed:016X})");
+    println!("  Arrows/WASD/Stick    : Move / Aim");
+    println!("  Z / Space / Cross    : Jump / Wall-Kick");
+    println!("  Tap X / Click        : Instant Ice Tackle (1 dmg)");
+    println!("  Hold X / Click       : Bullet-Time 360 Aimed Launch (2 dmg)");
+    println!("  Hold C / Right-Click : Directional Triangular Frost Spikes (1 side)");
     println!("  UP                   : Read Tablet / Talk / Save / Buy");
     println!("  Enter: Pause Menu    | Tab / P: World Map | M: Music");
 
@@ -176,7 +177,7 @@ fn main() {
     let mut pads = GamepadManager::new();
 
     let mut win = Window::new(
-        "Amber Mage — Arcane Relics",
+        "THE CUBE — Act I: The Ashen Belfry",
         SCREEN_W,
         SCREEN_H,
         WindowOptions {

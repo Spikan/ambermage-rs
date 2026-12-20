@@ -1,4 +1,4 @@
-//! Persistent save data for THE CUBE (`cube1` format).
+//! Persistent save data for THE CUBE — Act 1: The Ashen Belfry (`cube2` format).
 
 use crate::items::ItemId;
 
@@ -9,8 +9,9 @@ pub struct MetaSave {
     pub visited_mask: u32,
     pub taken_rooms_mask: u32,
     pub broken_crystals_mask: u32,
+    pub gates_open: u8,
     pub shop_bought: u8,
-    pub prism_unlocked: bool,
+    pub spikes_unlocked: bool,
     pub bosses_defeated: u8,
     pub items_mask: u32,
     pub gold: u32,
@@ -18,20 +19,21 @@ pub struct MetaSave {
     pub wins: u32,
     pub run_ticks: u32,
     pub biomes_discovered: u8,
-    pub seen_flags: u8, // bit 0=awakened, 1=read tablet, 2=met merchant, 3=boss1 intro, 4=tutorial jump, 5=tutorial slide
+    pub seen_flags: u16,
 }
 
 impl MetaSave {
     pub fn encode(&self) -> String {
         format!(
-            "cube1,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            "cube2,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             if self.has_save { 1 } else { 0 },
             self.shrine_room,
             self.visited_mask,
             self.taken_rooms_mask,
             self.broken_crystals_mask,
+            self.gates_open,
             self.shop_bought,
-            if self.prism_unlocked { 1 } else { 0 },
+            if self.spikes_unlocked { 1 } else { 0 },
             self.bosses_defeated,
             self.items_mask,
             self.gold,
@@ -45,23 +47,24 @@ impl MetaSave {
 
     pub fn decode(s: &str) -> Self {
         let p: Vec<&str> = s.trim().split(',').collect();
-        if p.first() == Some(&"cube1") && p.len() == 16 {
+        if p.first() == Some(&"cube2") && p.len() == 17 {
             return Self {
                 has_save: p[1] == "1",
                 shrine_room: p[2].parse().unwrap_or(0),
                 visited_mask: p[3].parse().unwrap_or(1),
                 taken_rooms_mask: p[4].parse().unwrap_or(0),
                 broken_crystals_mask: p[5].parse().unwrap_or(0),
-                shop_bought: p[6].parse().unwrap_or(0),
-                prism_unlocked: p[7] == "1",
-                bosses_defeated: p[8].parse().unwrap_or(0),
-                items_mask: p[9].parse().unwrap_or(0),
-                gold: p[10].parse().unwrap_or(0),
-                deaths: p[11].parse().unwrap_or(0),
-                wins: p[12].parse().unwrap_or(0),
-                run_ticks: p[13].parse().unwrap_or(0),
-                biomes_discovered: p[14].parse().unwrap_or(0),
-                seen_flags: p[15].parse().unwrap_or(0),
+                gates_open: p[6].parse().unwrap_or(0),
+                shop_bought: p[7].parse().unwrap_or(0),
+                spikes_unlocked: p[8] == "1",
+                bosses_defeated: p[9].parse().unwrap_or(0),
+                items_mask: p[10].parse().unwrap_or(0),
+                gold: p[11].parse().unwrap_or(0),
+                deaths: p[12].parse().unwrap_or(0),
+                wins: p[13].parse().unwrap_or(0),
+                run_ticks: p[14].parse().unwrap_or(0),
+                biomes_discovered: p[15].parse().unwrap_or(0),
+                seen_flags: p[16].parse().unwrap_or(0),
             };
         }
         Self::default()
@@ -74,9 +77,10 @@ impl MetaSave {
     pub fn completion_pct(&self, total_rooms: usize) -> u32 {
         let vis = self.visited_mask.count_ones() as f32 / total_rooms.max(1) as f32;
         let bos = if (self.bosses_defeated & 1) != 0 { 1.0 } else { 0.0 };
-        let pr = if self.prism_unlocked { 1.0 } else { 0.0 };
-        let itm = self.items_count() as f32 / 3.0;
-        ((vis * 40.0 + bos * 25.0 + pr * 20.0 + itm * 15.0).min(100.0)).round() as u32
+        let sp = if self.spikes_unlocked { 1.0 } else { 0.0 };
+        let gt = (self.gates_open.count_ones() as f32 / 2.0).min(1.0);
+        let itm = (self.items_count() as f32 / 4.0).min(1.0);
+        ((vis * 45.0 + bos * 20.0 + sp * 15.0 + gt * 10.0 + itm * 10.0).min(100.0)).round() as u32
     }
 
     pub fn mark_item(&mut self, item: ItemId) {

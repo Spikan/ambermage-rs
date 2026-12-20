@@ -385,6 +385,43 @@ pub fn draw_sprite<F>(
     }
 }
 
+/// Filled integer triangle (great for chunky triangular icicle spikes & gothic roof spires!).
+#[allow(clippy::too_many_arguments)]
+pub fn fill_triangle(
+    fb: &mut [u32],
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+    x2: i32,
+    y2: i32,
+    color: u32,
+) {
+    let min_x = x0.min(x1).min(x2).max(0);
+    let max_x = x0.max(x1).max(x2).min(SCREEN_W as i32 - 1);
+    let min_y = y0.min(y1).min(y2).max(0);
+    let max_y = y0.max(y1).max(y2).min(SCREEN_H as i32 - 1);
+    let edge = |ax: i32, ay: i32, bx: i32, by: i32, px: i32, py: i32| -> i32 {
+        (px - ax) * (by - ay) - (py - ay) * (bx - ax)
+    };
+    let area = edge(x0, y0, x1, y1, x2, y2);
+    if area == 0 {
+        return;
+    }
+    let sign = area.signum();
+    for y in min_y..=max_y {
+        let row = (y as usize) * SCREEN_W;
+        for x in min_x..=max_x {
+            let w0 = edge(x1, y1, x2, y2, x, y) * sign;
+            let w1 = edge(x2, y2, x0, y0, x, y) * sign;
+            let w2 = edge(x0, y0, x1, y1, x, y) * sign;
+            if w0 >= 0 && w1 >= 0 && w2 >= 0 {
+                fb[row + (x as usize)] = color;
+            }
+        }
+    }
+}
+
 /// Smooth radial moody vignette — darker edges, open luminous center (Dead Cells / Hollow Knight!).
 pub fn draw_moody_vignette(fb: &mut [u32], tint: u32, strength: u32) {
     let cx = SCREEN_W as f32 * 0.5;

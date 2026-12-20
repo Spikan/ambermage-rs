@@ -1,4 +1,5 @@
-//! Core simulation state types for THE CUBE (pure-collision ricochet + 45° Ice Prism!).
+//! Core simulation state types for THE CUBE — Act 1: The Ashen Belfry.
+//! Low-skill-floor Quick-Tap Ice Tackle + Hold 360° Aimed Launch + Single-Side Triangular Frost Spikes.
 
 use crate::items::{ItemId, Stats};
 use crate::rooms::EnemyKind;
@@ -16,6 +17,15 @@ pub enum Mode {
     Won,
 }
 
+/// Which single cardinal face of The Cube deploys triangular Frost Spikes!
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpikeFace {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speaker {
     Cube,
@@ -30,7 +40,6 @@ pub struct Dialogue {
     pub page_idx: usize,
     pub char_idx: usize,
     pub char_tick: u8,
-    pub on_finish_boss_intro: bool,
 }
 
 impl Dialogue {
@@ -43,6 +52,7 @@ impl Dialogue {
     }
 }
 
+/// Hanging gothic Tarnished Bell — rings on impact, bounces cleanly & refreshes mid-air launch!
 #[derive(Debug, Clone)]
 pub struct Bumper {
     pub x: f32,
@@ -51,24 +61,33 @@ pub struct Bumper {
     pub hit_flash: u8,
 }
 
+/// Heavy dark Iron-Rime Barrier — shattered only by slamming with active Frost Spikes (no text numbers!).
 #[derive(Debug, Clone)]
-pub struct CrystalWall {
-    pub id: u8, // persistent bit index in MetaSave::broken_crystals_mask
+pub struct RimeBarrier {
+    pub id: u8,
     pub x: f32,
     pub y: f32, // bottom edge
     pub w: f32,
     pub h: f32,
-    pub req_combo: u8,
     pub broken: bool,
     pub shake: u8,
+}
+
+/// Brass Shortcut Lever — hit with Tackle or Launch to permanently open a looping Iron Portcullis!
+#[derive(Debug, Clone)]
+pub struct GateLever {
+    pub x: f32,
+    pub y: f32, // bottom edge
+    pub flag_id: u8,
 }
 
 #[derive(Debug, Clone)]
 pub struct RuneTablet {
     pub x: f32,
-    pub y: f32, // bottom edge
+    pub y: f32,
     pub flag_bit: u8,
-    pub lines: Vec<&'static str>,
+    pub inscription: &'static str,
+    pub cube_lines: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone)]
@@ -81,11 +100,9 @@ pub struct Enemy {
     pub hp: i32,
     pub max_hp: i32,
     pub alive: bool,
+    pub facing_right: bool,
     pub timer: u16,
-    pub is_elite: bool,
-    pub shielded: bool,
     pub telegraph: bool,
-    pub chill: u8,
     pub hurt_flash: u8,
     pub stagger: u8,
 }
@@ -155,12 +172,15 @@ pub struct WorldState {
     pub cur_room: usize,
     pub shrine_room: usize,
     pub shop_bought: u8,
+    pub gates_open: u8,
     pub broken_crystals_mask: u32,
     pub spikes_unlocked: bool,
     pub spikes_out: bool,
+    pub spike_face: SpikeFace,
     pub clinging_wall: i8, // -1=left wall, 1=right wall, 2=ceiling, 0=free
     pub bosses_defeated: u8,
-    pub seen_flags: u8, // 0=awakened, 1=tablet, 2=merchant, 3=boss1 intro, 4=moved, 5=slid, 6=jumped
+    pub seen_flags: u16,
+
     pub px: f32,
     pub py: f32,
     pub cam_x: f32,
@@ -179,30 +199,29 @@ pub struct WorldState {
     pub items: Vec<ItemId>,
     pub stats: Stats,
 
-    // --- Pure-Collision Ricochet & 45° Ice Prism physics! ---
-    pub slide_timer: u8,      // >0 while The Cube is a lethal ricochet projectile!
+    // --- Quick-Tap Ice Tackle vs. Hold 360° Aimed Launch (ZERO combo meter!) ---
+    pub slide_timer: u8,       // >0 while tackling or launching (armored collision body!)
+    pub is_heavy_launch: bool, // false = quick tackle (1 dmg), true = aimed launch (2 dmg)
     pub slide_cd: u8,
-    pub aiming: bool,         // true while holding SLIDE to aim trajectory ray!
-    pub aim_dx: f32,          // normalized 360° or 8-way aim direction
+    pub hold_charge: u8,       // <8f on release = instant Quick-Tap Tackle; >=8f = enters Bullet-Time Aim!
+    pub aiming: bool,
+    pub aim_dx: f32,
     pub aim_dy: f32,
-    pub analog_x: f32,        // continuous analog stick (-1.0..=1.0)
+    pub analog_x: f32,
     pub analog_y: f32,
-    pub aim_ticks: u16,       // bullet-time meter while aiming
-    pub bounce_combo: u8,     // climbs 1 -> 2 -> 3 -> 4+ with every wall/bumper/enemy/prism bounce!
-    pub max_combo: u8,
-    pub combo_decay: u8,
-    pub revector_left: bool,  // 1 crisp mid-slide directional redirect per ground touch!
-    pub squash: f32,          // visual squash/stretch (0 = normal, >0 = tall stretch, <0 = flat squash)
-    pub shade_glint: u8,      // sunglasses flash timer!
-    pub enemy_hit_cd: u8,     // prevents hitting same enemy twice on a single overlap frame
+    pub aim_ticks: u16,
+    pub air_launches_left: u8, // 1 per ground/wall touch; refreshed by Tarnished Bells & Censer Wisps!
+    pub squash: f32,
+    pub shade_glint: u8,
+    pub enemy_hit_cd: u8,
     pub wall_hit_cd: u8,
 
-    // --- Cinematic opening & boss drop-in ---
-    pub fade_alpha: i32,      // 0 = clear, 256 = solid black
-    pub fade_dir: i8,         // -1 fading in, +1 fading out, 0 idle
+    // --- Cinematic fades, boss drop-in & dialogue ---
+    pub fade_alpha: i32,
+    pub fade_dir: i8,
     pub pending_start_new: bool,
     pub pending_continue: bool,
-    pub boss_drop_timer: u8,  // in-arena drop-in entrance (NO arcade VS screen!)
+    pub boss_drop_timer: u8,
     pub dialogue: Option<Dialogue>,
 
     pub enemies: Vec<Enemy>,
