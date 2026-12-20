@@ -2210,12 +2210,13 @@ impl CubeGame {
             self.spawn_burst(ux, uy - 8.0, 0xC99A49, 10);
             self.audio.trigger(Sfx::Shatter);
             for k in 0..coin_mult {
+                let spread = k as f32 - (coin_mult as f32 - 1.0) * 0.5;
                 self.world.pickups.push(Pickup {
                     kind: PickupKind::Coin,
                     x: ux,
-                    y: uy - 6.0,
-                    vx: (k as f32 - 0.5) * 1.1,
-                    vy: -2.5,
+                    y: uy - 10.0,
+                    vx: spread * 1.85,
+                    vy: -4.2,
                     life: 540,
                 });
             }
@@ -2691,20 +2692,26 @@ impl CubeGame {
             let dx = px - pk.x;
             let dy = py - pk.y;
             let d = (dx * dx + dy * dy).sqrt();
-            if d < 58.0 && d > 1.0 {
-                pk.vx += (dx / d) * 0.45;
-                pk.vy += (dy / d) * 0.45;
+            // Let freshly popped coins arc visibly out of boxes/enemies for ~0.33s before magnetizing!
+            let can_collect = pk.life <= 520;
+            if can_collect && d < 58.0 && d > 1.0 {
+                pk.vx += (dx / d) * 0.48;
+                pk.vy += (dy / d) * 0.48;
             } else {
-                pk.vy = (pk.vy + 0.25).min(5.0);
-                pk.vx *= 0.94;
+                pk.vy = (pk.vy + 0.28).min(5.2);
+                pk.vx *= 0.96;
             }
             pk.x += pk.vx;
             pk.y += pk.vy;
             if pk.y >= floor_y {
                 pk.y = floor_y;
-                pk.vy = 0.0;
+                if pk.vy.abs() > 1.2 {
+                    pk.vy = -pk.vy * 0.45;
+                } else {
+                    pk.vy = 0.0;
+                }
             }
-            if (pk.x - px).abs() < 14.0 && (pk.y - py).abs() < 18.0 {
+            if can_collect && (pk.x - px).abs() < 14.0 && (pk.y - py).abs() < 18.0 {
                 gold += 1;
             } else {
                 keep.push(pk);
