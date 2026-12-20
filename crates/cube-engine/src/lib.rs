@@ -310,6 +310,22 @@ mod tests {
         let dlg = g.world.dialogue.as_ref().expect("Ashton must talk when grounded UP is pressed!");
         assert_eq!(dlg.current_speaker(), Speaker::Cube);
         assert!(dlg.page_speakers.contains(&Speaker::Ashton));
+        g.world.dialogue = None;
+
+        // Talking again after a death triggers reactive death banter!
+        let _ = g.step_frame(InputState::default(), false, false);
+        g.world.deaths = 1;
+        let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
+        let dlg2 = g.world.dialogue.as_ref().expect("Ashton must react to player death!");
+        assert!(dlg2.pages[0].contains("melted out there"));
+        g.world.dialogue = None;
+
+        // Talking again after defeating the boss triggers reactive boss banter!
+        let _ = g.step_frame(InputState::default(), false, false);
+        g.world.bosses_defeated = 1;
+        let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
+        let dlg3 = g.world.dialogue.as_ref().expect("Ashton must react to boss kill!");
+        assert!(dlg3.pages[0].contains("furnace knight"));
 
         // Ensure no tablet references phantom statues / crying stone figures
         for r in &g.world.rooms {

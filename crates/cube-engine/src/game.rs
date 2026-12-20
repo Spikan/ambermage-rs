@@ -426,6 +426,7 @@ impl CubeGame {
             mouse_x: 240.0,
             mouse_y: 135.0,
             mouse_visible: false,
+            ashton_seen: 0,
             room_grace: 0,
         }
     }
@@ -1564,20 +1565,78 @@ impl CubeGame {
         }
         if let Some((ax, ay)) = self.world.rooms[cur].ashton {
             if (self.world.px - ax).abs() < 30.0 && (self.world.py - ay).abs() < 34.0 {
-                if cur == 4 {
-                    self.start_scripted_dialogue(vec![
+                let visited_cnt = self.world.rooms.iter().filter(|r| r.visited).count();
+                let saw_kiln = self.world.rooms.get(18).map(|r| r.visited).unwrap_or(false)
+                    || self.world.rooms.get(20).map(|r| r.visited).unwrap_or(false);
+                let seen = self.world.ashton_seen;
+                let script = if cur == 4 && (seen & (1 << 0)) == 0 {
+                    self.world.ashton_seen |= 1 << 0;
+                    vec![
                         (Speaker::Cube, "No way. Ashton? The Cube is a huge fan."),
                         (Speaker::Ashton, "Don't talk to me, Cube."),
                         (Speaker::Cube, "Turning on the Kilns to melt The Cube is a solid prank, uh, yeah?"),
                         (Speaker::Ashton, "I didn't touch the Kilns. Leave me alone."),
-                    ]);
-                } else {
-                    self.start_scripted_dialogue(vec![
+                    ]
+                } else if self.world.bosses_defeated > 0 && (seen & (1 << 2)) == 0 {
+                    self.world.ashton_seen |= 1 << 2;
+                    vec![
+                        (Speaker::Cube, "Friendly update: The Cube took out your furnace knight."),
+                        (Speaker::Ashton, "Not my knight. Never my knight."),
+                        (Speaker::Cube, "Tell the crew the bit is over. The Cube survived."),
+                        (Speaker::Ashton, "There is no crew. Stop talking to me."),
+                    ]
+                } else if self.world.deaths > 0 && (seen & (1 << 1)) == 0 {
+                    self.world.ashton_seen |= 1 << 1;
+                    vec![
+                        (Speaker::Cube, "Um... The Cube melted out there. Good one, Ashton."),
+                        (Speaker::Ashton, "I wasn't even out there! That was literally you."),
+                        (Speaker::Cube, "Classic misdirection. Putting cameras in the ash too?"),
+                        (Speaker::Ashton, "Please go melt somewhere else."),
+                    ]
+                } else if self.world.spikes_unlocked && (seen & (1 << 3)) == 0 {
+                    self.world.ashton_seen |= 1 << 3;
+                    vec![
+                        (Speaker::Cube, "Check it out. Triangular spikes now. Pretty cool, right?"),
+                        (Speaker::Ashton, "Great. Now use them to climb away from me."),
+                    ]
+                } else if saw_kiln && (seen & (1 << 4)) == 0 {
+                    self.world.ashton_seen |= 1 << 4;
+                    vec![
+                        (Speaker::Cube, "Enemy furnace inbound down by the chains. Huge production."),
+                        (Speaker::Ashton, "That's the Kiln Warden. You're going to get yourself killed."),
+                        (Speaker::Cube, "The Cube appreciates the tip. Very method acting."),
+                    ]
+                } else if cur == 11 && (self.world.gates_open & 1) != 0 && (seen & (1 << 6)) == 0 {
+                    self.world.ashton_seen |= 1 << 6;
+                    vec![
+                        (Speaker::Cube, "Gate is open. The Cube is a fan of good level flow."),
+                        (Speaker::Ashton, "Then flow down the shaft and leave me alone."),
+                    ]
+                } else if cur == 11 && (seen & (1 << 5)) == 0 {
+                    self.world.ashton_seen |= 1 << 5;
+                    vec![
                         (Speaker::Cube, "Ashton again. Are you running the iron gate bit right here too?"),
                         (Speaker::Ashton, "It's a shortcut. Hit the lever and go away."),
                         (Speaker::Cube, "So aloof. So mysterious. Classic Ashton."),
-                    ]);
-                }
+                    ]
+                } else if visited_cnt >= 10 && (seen & (1 << 7)) == 0 {
+                    self.world.ashton_seen |= 1 << 7;
+                    vec![
+                        (Speaker::Cube, "The Cube has mapped half this tower. Still no prize crew."),
+                        (Speaker::Ashton, "Because nobody invited you here, Cube."),
+                    ]
+                } else if self.world.deaths >= 2 {
+                    vec![
+                        (Speaker::Cube, "Back at the font again. You keep raising the stakes."),
+                        (Speaker::Ashton, "I am literally standing in one spot."),
+                    ]
+                } else {
+                    vec![
+                        (Speaker::Cube, "Still chilling with The Cube? Respect."),
+                        (Speaker::Ashton, "Leave."),
+                    ]
+                };
+                self.start_scripted_dialogue(script);
                 self.audio.trigger(Sfx::UiConfirm);
                 return;
             }

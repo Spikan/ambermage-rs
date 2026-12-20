@@ -456,5 +456,6 @@ pub struct WorldState {
     pub mouse_x: f32,
     pub mouse_y: f32,
     pub mouse_visible: bool,
+    pub ashton_seen: u8,
     pub room_grace: u8,
 }

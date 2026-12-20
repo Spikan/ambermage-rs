@@ -162,9 +162,12 @@ impl ChiptuneEngine {
     fn trigger_param(&mut self, kind: Sfx, param: u8) {
         if let Some(clip_id) = self.sfx_wav_map[kind as usize] {
             let vol = match kind {
-                Sfx::Skate | Sfx::UiMove | Sfx::VoiceMid | Sfx::VoiceUp => 0.42,
-                Sfx::Land | Sfx::Pickup => 0.52,
-                _ => 0.68,
+                Sfx::Skate => 0.34,
+                Sfx::Land => 0.44,
+                Sfx::Dash => 0.62,
+                Sfx::UiMove | Sfx::VoiceMid | Sfx::VoiceUp => 0.40,
+                Sfx::Pickup => 0.50,
+                _ => 0.72,
             };
             self.wavs.play(clip_id, self.sample_rate, vol);
             return;
@@ -178,48 +181,48 @@ impl ChiptuneEngine {
                     let notes = [69u8, 71, 74, 76, 78, 81, 83, 86, 88];
                     let k = notes[(param as usize).min(notes.len() - 1)];
                     self.emit_midi_program(4, 14);
-                    self.emit_midi_note(4, k, 96, 48);
+                    self.emit_midi_note(4, k, 104, 38);
                     return;
                 }
                 Sfx::Jump => {
                     // Subtle wooden marimba hop (preset 12)
                     self.emit_midi_program(5, 12);
-                    self.emit_midi_note(5, 67, 68, 6);
+                    self.emit_midi_note(5, 67, 76, 5);
                     return;
                 }
                 Sfx::Pickup => {
                     // Crisp glockenspiel / music box coin sparkle (preset 9)
                     self.emit_midi_program(5, 9);
-                    self.emit_midi_note(5, 86, 76, 10);
+                    self.emit_midi_note(5, 86, 84, 9);
                     return;
                 }
                 Sfx::UiMove => {
                     self.emit_midi_program(5, 12);
-                    self.emit_midi_note(5, 76, 50, 3);
+                    self.emit_midi_note(5, 76, 54, 3);
                     return;
                 }
                 Sfx::UiConfirm => {
                     self.emit_midi_program(5, 10);
-                    self.emit_midi_note(5, 74, 72, 12);
-                    self.emit_midi_note(5, 81, 70, 14);
+                    self.emit_midi_note(5, 74, 74, 11);
+                    self.emit_midi_note(5, 81, 72, 13);
                     return;
                 }
                 Sfx::UiCancel => {
                     self.emit_midi_program(5, 12);
-                    self.emit_midi_note(5, 62, 58, 8);
+                    self.emit_midi_note(5, 62, 60, 7);
                     return;
                 }
                 Sfx::ItemGet => {
                     self.emit_midi_program(4, 14);
                     for (i, &k) in [62u8, 66, 69, 74, 78].iter().enumerate() {
-                        self.emit_midi_note(4, k, 88, 30 + (i as u16) * 4);
+                        self.emit_midi_note(4, k, 88, 28 + (i as u16) * 4);
                     }
                     return;
                 }
                 Sfx::BossWin => {
                     self.emit_midi_program(4, 14);
                     for &k in &[50u8, 57, 62, 66, 69, 74] {
-                        self.emit_midi_note(4, k, 92, 60);
+                        self.emit_midi_note(4, k, 90, 56);
                     }
                     return;
                 }
@@ -230,7 +233,7 @@ impl ChiptuneEngine {
                 }
                 Sfx::VoiceUp => {
                     self.emit_midi_program(5, 12);
-                    self.emit_midi_note(5, 67, 46, 3);
+                    self.emit_midi_note(5, 67, 48, 3);
                     return;
                 }
                 _ => {}
@@ -557,25 +560,25 @@ impl ChiptuneEngine {
                 self.emit_midi_program(2, arp_prog);
                 self.emit_midi_program(3, 48); // String Ensemble 1 (lush SNES/Undertale pad!)
                 if bass[s] > 0 {
-                    self.emit_midi_note(0, bass[s] as u8, 92, (frames_per_step as u16) * 2);
+                    self.emit_midi_note(0, bass[s] as u8, 60, (frames_per_step as u16) * 2);
                 }
                 if lead[s] > 0 {
-                    self.emit_midi_note(1, lead[s] as u8, 84, (frames_per_step as u16) * 2);
+                    self.emit_midi_note(1, lead[s] as u8, 52, (frames_per_step as u16) * 2);
                 }
                 if arp[s] > 0 {
-                    self.emit_midi_note(2, arp[s] as u8, 56, frames_per_step as u16);
+                    self.emit_midi_note(2, arp[s] as u8, 36, frames_per_step as u16);
                 }
                 if s % 8 == 0 && bass[s] > 0 {
-                    self.emit_midi_note(3, (bass[s] + 12) as u8, 58, (frames_per_step as u16) * 8);
-                    self.emit_midi_note(3, (bass[s] + 19) as u8, 50, (frames_per_step as u16) * 8);
+                    self.emit_midi_note(3, (bass[s] + 12) as u8, 34, (frames_per_step as u16) * 8);
+                    self.emit_midi_note(3, (bass[s] + 19) as u8, 28, (frames_per_step as u16) * 8);
                 }
                 if has_drums {
                     if s % 4 == 0 {
-                        self.emit_midi_note(9, 36, 94, 4); // Kick
+                        self.emit_midi_note(9, 36, 62, 4); // Kick
                     } else if s % 4 == 2 {
-                        self.emit_midi_note(9, 38, 82, 4); // Snare
+                        self.emit_midi_note(9, 38, 50, 4); // Snare
                     } else {
-                        self.emit_midi_note(9, 42, 48, 2); // Closed Hat
+                        self.emit_midi_note(9, 42, 30, 2); // Closed Hat
                     }
                 }
             } else {

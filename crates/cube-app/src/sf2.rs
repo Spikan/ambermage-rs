@@ -49,8 +49,8 @@ impl Sf2Synth {
         self.synth.render(&mut self.left, &mut self.right);
         for i in 0..n_frames {
             let o = i * 2;
-            let l = (self.left[i] * 0.85).clamp(-1.0, 1.0);
-            let r = (self.right[i] * 0.85).clamp(-1.0, 1.0);
+            let l = (self.left[i] * 0.72).clamp(-1.0, 1.0);
+            let r = (self.right[i] * 0.72).clamp(-1.0, 1.0);
             dst[o] = (dst[o] as i32 + (l * 32767.0) as i32).clamp(-32767, 32767) as i16;
             dst[o + 1] = (dst[o + 1] as i32 + (r * 32767.0) as i32).clamp(-32767, 32767) as i16;
         }
