@@ -161,7 +161,7 @@
   </div>
 
   <div class="stage">
-    <canvas id="game" width="960" height="540"></canvas>
+    <canvas id="game" width="480" height="270"></canvas>
   </div>
 
   <div class="topbar">
@@ -210,9 +210,9 @@
     const keys = new Set();
     let touchMask = 0, touchSlide = false, touchPrism = false, mapPulse = 0, menuPulse = 0;
     let canvasAimActive = false, canvasAimPtr = null, swipeStartX = 0, swipeStartY = 0;
-    let canvasAimX = 0, canvasAimY = 0, mouseAimActive = false, mouseCanvasX = 480, mouseCanvasY = 270;
+    let canvasAimX = 0, canvasAimY = 0, mouseAimActive = false, mouseCanvasX = 240, mouseCanvasY = 135;
     let mouseSlideHeld = false, mousePrismHeld = false;
-    let lastPlayerSX = () => 480, lastPlayerSY = () => 270;
+    let lastPlayerSX = () => 240, lastPlayerSY = () => 135;
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => {
       ensureAudio.unlock();

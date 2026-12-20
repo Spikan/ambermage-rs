@@ -1,11 +1,11 @@
 //! High-resolution `960×540` canvas constants + proportional mixed-case (`A–Z`, `a–z`)
 //! gothic serif/sans pixel-ink typeface for THE CUBE.
 
-pub const SCREEN_W: usize = 960;
-pub const SCREEN_H: usize = 540;
+pub const SCREEN_W: usize = 480;
+pub const SCREEN_H: usize = 270;
 pub const WORLD_W: f32 = 480.0;
 pub const WORLD_H: f32 = 270.0;
-pub const RENDER_SCALE: f32 = 2.0;
+pub const RENDER_SCALE: f32 = 1.0;
 
 #[inline]
 pub fn put_px(fb: &mut [u32], x: i32, y: i32, color: u32) {

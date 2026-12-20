@@ -212,7 +212,7 @@ fn main() {
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0xA5B3_1987);
 
-    println!("THE CUBE — Act I: The Ashen Belfry [960×540] (seed {seed:016X})");
+    println!("THE CUBE — Act I: The Ashen Belfry [480×270] (seed {seed:016X})");
     println!("  Arrows/WASD/Stick    : Move (Double-Tap Left/Right to Ice-Skate!)");
     println!("  Z / Space / Cross    : Jump / Momentum Long-Jump / Wall-Kick");
     println!("  Tap X / Left-Click   : Instant Ice Tackle (1 dmg)");
@@ -233,7 +233,7 @@ fn main() {
         SCREEN_W,
         SCREEN_H,
         WindowOptions {
-            scale: Scale::X1,
+            scale: Scale::X2,
             resize: true,
             ..WindowOptions::default()
         },

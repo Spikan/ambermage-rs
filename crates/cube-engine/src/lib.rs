@@ -262,4 +262,55 @@ mod tests {
         assert_eq!(g2.world.stats.max_hp, 8);
         assert!(g2.world.rooms[22].barriers[0].broken);
     }
+
+    #[test]
+    fn stele_ignores_up_while_airborne_or_hurt_and_ashton_cameo_works() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+
+        // Place directly on Room 1's stele while airborne -> UP must NOT trigger!
+        g.enter_room(1, 152.0, 224.0, None);
+        g.world.on_ground = false;
+        g.world.vy = -3.0;
+        let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
+        assert!(g.world.dialogue.is_none(), "Stele must NOT open while jumping!");
+
+        // Grounded + hurt knockback -> UP must NOT trigger!
+        let _ = g.step_frame(InputState::default(), false, false);
+        g.world.py = 240.0;
+        g.world.on_ground = true;
+        g.world.vy = 0.0;
+        g.world.hurt_timer = 20;
+        let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
+        assert!(g.world.dialogue.is_none(), "Stele must NOT open during hurt knockback!");
+
+        // Grounded + calm -> UP opens stele cleanly!
+        let _ = g.step_frame(InputState::default(), false, false);
+        g.world.hurt_timer = 0;
+        let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
+        assert!(g.world.dialogue.is_some());
+        g.world.dialogue = None;
+
+        // Ashton cameo in Room 4 (`CRYO SANCTUARY`) trades Cube <-> Ashton banter!
+        let _ = g.step_frame(InputState::default(), false, false);
+        g.enter_room(4, 388.0, 240.0, None);
+        g.world.on_ground = true;
+        g.world.vy = 0.0;
+        g.world.hurt_timer = 0;
+        let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
+        let dlg = g.world.dialogue.as_ref().expect("Ashton must talk when grounded UP is pressed!");
+        assert_eq!(dlg.current_speaker(), Speaker::Cube);
+        assert!(dlg.page_speakers.contains(&Speaker::Ashton));
+
+        // Ensure no tablet references phantom statues / crying stone figures
+        for r in &g.world.rooms {
+            for t in &r.tablets {
+                for l in &t.cube_lines {
+                    assert!(!l.contains("statue person") && !l.contains("crying stone"));
+                }
+            }
+        }
+    }
 }

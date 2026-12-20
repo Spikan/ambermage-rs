@@ -445,6 +445,21 @@ impl CubeGame {
     fn start_dialogue(&mut self, speaker: Speaker, pages: Vec<String>) {
         self.world.dialogue = Some(Dialogue {
             speaker,
+            page_speakers: Vec::new(),
+            pages,
+            page_idx: 0,
+            char_idx: 0,
+            char_tick: 0,
+        });
+    }
+
+    fn start_scripted_dialogue(&mut self, lines: Vec<(Speaker, &str)>) {
+        let first_speaker = lines.first().map(|l| l.0).unwrap_or(Speaker::Cube);
+        let page_speakers = lines.iter().map(|l| l.0).collect();
+        let pages = lines.into_iter().map(|l| l.1.to_string()).collect();
+        self.world.dialogue = Some(Dialogue {
+            speaker: first_speaker,
+            page_speakers,
             pages,
             page_idx: 0,
             char_idx: 0,
@@ -569,16 +584,17 @@ impl CubeGame {
         // Active dialogue box
         if let Some(ref mut dlg) = self.world.dialogue {
             self.world.tick = self.world.tick.wrapping_add(1);
-            let is_stele_page = dlg.speaker == Speaker::Tablet && dlg.page_idx == 0;
+            let cur_speaker = dlg.current_speaker();
+            let is_stele_page = cur_speaker == Speaker::Tablet && dlg.page_idx == 0;
             let full_len = dlg.current_text().chars().count();
             if dlg.char_idx < full_len {
                 dlg.char_tick += 1;
                 if dlg.char_tick >= 2 {
                     dlg.char_tick = 0;
                     if let Some(ch) = dlg.current_text().chars().nth(dlg.char_idx) {
-                        if !is_stele_page && ch == '?' {
+                        if cur_speaker == Speaker::Cube && ch == '?' {
                             self.audio.trigger_voice(true);
-                        } else if ch.is_alphanumeric() && dlg.char_idx % 2 == 0 {
+                        } else if !is_stele_page && ch.is_alphanumeric() && dlg.char_idx % 2 == 0 {
                             self.audio.trigger_voice(false);
                         }
                     }
@@ -847,9 +863,9 @@ impl CubeGame {
                 self.start_dialogue(
                     Speaker::Cube,
                     vec![
-                        "Um... excuse The Cube? Giant chained armor person?".into(),
+                        "Um... did Ashton hire a giant chained knight just to prank The Cube?".into(),
                         "Are you a boy or a girl? The Cube can't really tell with the helmet, uh, yeah?".into(),
-                        "Oh, we are fighting right now? Okay, The Cube is sliding!".into(),
+                        "Okay, nice production value, Ashton! The Cube is sliding anyway!".into(),
                     ],
                 );
             }
@@ -1183,7 +1199,15 @@ impl CubeGame {
             self.check_doors(down_now);
         }
 
-        if up_edge {
+        // Only allow UP interactions while standing calmly on the ground — never from jump/knockback momentum!
+        if up_edge
+            && self.world.on_ground
+            && !self.world.aiming
+            && !self.world.skating
+            && self.world.slide_timer == 0
+            && self.world.hurt_timer == 0
+            && self.world.vy.abs() < 0.25
+        {
             self.try_interact();
         }
 
@@ -1371,13 +1395,33 @@ impl CubeGame {
             self.audio.trigger(Sfx::UiConfirm);
             return;
         }
+        if let Some((ax, ay)) = self.world.rooms[cur].ashton {
+            if (self.world.px - ax).abs() < 30.0 && (self.world.py - ay).abs() < 34.0 {
+                if cur == 4 {
+                    self.start_scripted_dialogue(vec![
+                        (Speaker::Cube, "Um... oh my gosh, is that Ashton? Wait, are you a boy or a girl?"),
+                        (Speaker::Ashton, "Don't talk to me, Cube. Leave me alone."),
+                        (Speaker::Cube, "Haha, classic Ashton! Turning on the Three Kilns to melt The Cube is genius, uh, yeah?"),
+                        (Speaker::Ashton, "I didn't touch the Kilns. You are genuinely exhausting."),
+                    ]);
+                } else {
+                    self.start_scripted_dialogue(vec![
+                        (Speaker::Cube, "Whoa, Ashton again? Did you set up the iron gate prank right here too?"),
+                        (Speaker::Ashton, "That's a load-bearing shortcut. Hit the lever and walk away."),
+                        (Speaker::Cube, "Such a celebrity. So mysterious. The Cube is a huge fan, uh, yeah?"),
+                    ]);
+                }
+                self.audio.trigger(Sfx::UiConfirm);
+                return;
+            }
+        }
         if let Some((mx, my)) = self.world.rooms[cur].merchant {
             if (self.world.px - mx).abs() < 28.0 && (self.world.py - my).abs() < 34.0 {
                 self.start_dialogue(
                     Speaker::Cube,
                     vec![
                         "Um... hello purple cloak person? Are you a boy or a girl?".into(),
-                        "The Cube can't really tell sometimes, uh, yeah? Cozy candles though?".into(),
+                        "The Cube can't really tell sometimes, uh, yeah? Did Ashton send you?".into(),
                         "Do you take shiny gold circles? The Cube found some in boxes?".into(),
                     ],
                 );

@@ -29,6 +29,7 @@ pub enum SpikeFace {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speaker {
     Cube,
+    Ashton,
     Merchant,
     Tablet,
 }
@@ -36,6 +37,7 @@ pub enum Speaker {
 #[derive(Debug, Clone)]
 pub struct Dialogue {
     pub speaker: Speaker,
+    pub page_speakers: Vec<Speaker>,
     pub pages: Vec<String>,
     pub page_idx: usize,
     pub char_idx: usize,
@@ -45,6 +47,13 @@ pub struct Dialogue {
 impl Dialogue {
     pub fn current_text(&self) -> &str {
         self.pages.get(self.page_idx).map(|s| s.as_str()).unwrap_or("")
+    }
+
+    pub fn current_speaker(&self) -> Speaker {
+        self.page_speakers
+            .get(self.page_idx)
+            .copied()
+            .unwrap_or(self.speaker)
     }
 
     pub fn is_page_done(&self) -> bool {

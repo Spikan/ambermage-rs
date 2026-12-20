@@ -1,20 +1,17 @@
-//! 8 bespoke physical Relics designed specifically for THE CUBE's pure-collision,
-//! ice-skating, bell-bouncing, projectile-parrying, and frost-spike gameplay!
-//! Zero legacy wizard projectiles or dead stats.
+//! 8 bespoke physical Relics designed for THE CUBE (`480×270` crisp 10×10 icons).
 
-use crate::font::{fill_rect, put_px};
-use crate::gfx::{draw_line, draw_ring, fill_circle, fill_triangle, radial_glow};
+use crate::font::{fill_rect, put_px, stroke_rect};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ItemId {
-    RimeHeart,        // +2 Max HP & full heal
-    QuicksilverGlaze, // +20% Double-Tap Skate & Launch velocity
-    IroncladRime,     // +2 Frost Armor pips (auto-regenerates to 2 at Cryo Fonts!)
-    BellClapper,      // Bouncing off Tarnished Bells or Censer Wisps emits a 2-dmg sonic ring
-    GlacierCore,      // +1 Tackle & Launch collision damage
-    MirrorShades,     // Parrying projectiles deals 2x damage (4) & restores +1 Frost Armor
-    GildedFrost,      // 2x Gold from Ash Coffers & defeated foes
-    SpireKeystone,    // Act I Summit Relic: +1 collision damage & swift skate
+    RimeHeart,
+    QuicksilverGlaze,
+    IroncladRime,
+    BellClapper,
+    GlacierCore,
+    MirrorShades,
+    GildedFrost,
+    SpireKeystone,
 }
 
 impl ItemId {
@@ -44,14 +41,14 @@ impl ItemId {
 
     pub fn desc(self) -> &'static str {
         match self {
-            ItemId::RimeHeart => "+2 Max Frost Vessel & full restore",
-            ItemId::QuicksilverGlaze => "Faster Ice-Skate glide & Aimed Launch",
-            ItemId::IroncladRime => "+2 Frost Armor (reforms at Sanctuary)",
-            ItemId::BellClapper => "Bell & Wisp bounces unleash sonic wave",
-            ItemId::GlacierCore => "+1 impact damage on Tackle & Launch",
-            ItemId::MirrorShades => "Reflected bolts deal 4 dmg & mend armor",
-            ItemId::GildedFrost => "Doubles gold from coffers & fallen foes",
-            ItemId::SpireKeystone => "Act I Keystone: +1 damage & swift skate",
+            ItemId::RimeHeart => "+2 Max Frost Vessel & heal",
+            ItemId::QuicksilverGlaze => "Faster Ice-Skate & Launch",
+            ItemId::IroncladRime => "+2 Frost Armor at Font",
+            ItemId::BellClapper => "Bell/Wisp bounces pulse wave",
+            ItemId::GlacierCore => "+1 Tackle & Launch dmg",
+            ItemId::MirrorShades => "Parry: 4 dmg & +1 Armor",
+            ItemId::GildedFrost => "2x Gold from coffers & foes",
+            ItemId::SpireKeystone => "Act I Keystone: +1 dmg & speed",
         }
     }
 
@@ -116,64 +113,41 @@ impl Stats {
     }
 }
 
-/// Draw a crisp 20×20 hi-res illustrated gothic relic medallion at `(x, y)` (top-left).
 pub fn draw_item_icon(fb: &mut [u32], x: i32, y: i32, id: ItemId) {
     let col = id.color();
-    let (cx, cy) = (x + 10, y + 10);
-    radial_glow(fb, cx, cy, 14, col, 64);
-    fill_circle(fb, cx, cy, 10, 0x0A0812);
-    fill_circle(fb, cx, cy, 8, 0x181729);
-    draw_ring(fb, cx, cy, 9, 1, col, 210);
+    fill_rect(fb, x, y, 10, 10, 0x101321);
+    stroke_rect(fb, x, y, 10, 10, col);
     match id {
         ItemId::RimeHeart => {
-            fill_circle(fb, cx - 2, cy - 1, 3, col);
-            fill_circle(fb, cx + 2, cy - 1, 3, col);
-            fill_triangle(fb, cx - 5, cy, cx + 5, cy, cx, cy + 6, col);
-            put_px(fb, cx - 2, cy - 2, 0xFFFFFF);
-        }
-        ItemId::QuicksilverGlaze => {
-            draw_line(fb, cx - 5, cy + 3, cx + 5, cy - 3, 2, col);
-            draw_line(fb, cx - 3, cy + 5, cx + 5, cy + 1, 1, 0xFFFFFF);
-        }
-        ItemId::IroncladRime => {
-            fill_rect(fb, cx - 4, cy - 5, 8, 7, col);
-            fill_triangle(fb, cx - 4, cy + 2, cx + 4, cy + 2, cx, cy + 6, col);
-            fill_rect(fb, cx - 1, cy - 4, 2, 8, 0xFFFFFF);
-        }
-        ItemId::BellClapper => {
-            fill_circle(fb, cx, cy - 1, 4, col);
-            fill_rect(fb, cx - 5, cy + 1, 10, 2, col);
-            fill_circle(fb, cx, cy + 5, 2, 0x7CF3FF);
-        }
-        ItemId::GlacierCore => {
-            fill_triangle(fb, cx, cy - 6, cx - 5, cy + 3, cx + 5, cy + 3, col);
-            fill_triangle(fb, cx, cy + 6, cx - 4, cy - 2, cx + 4, cy - 2, 0xFFFFFF);
+            fill_rect(fb, x + 2, y + 3, 6, 3, col);
+            fill_rect(fb, x + 3, y + 6, 4, 1, col);
+            put_px(fb, x + 4, y + 7, col);
+            put_px(fb, x + 3, y + 3, 0xFFFFFF);
         }
         ItemId::MirrorShades => {
-            fill_rect(fb, cx - 6, cy - 2, 5, 4, 0x08060E);
-            fill_rect(fb, cx + 1, cy - 2, 5, 4, 0x08060E);
-            fill_rect(fb, cx - 6, cy - 2, 12, 1, col);
-            draw_line(fb, cx - 5, cy, cx - 3, cy - 1, 1, 0xFFFFFF);
-            draw_line(fb, cx + 2, cy, cx + 4, cy - 1, 1, 0xFFFFFF);
-        }
-        ItemId::GildedFrost => {
-            fill_circle(fb, cx, cy, 5, col);
-            fill_circle(fb, cx, cy, 2, 0xFFF7C2);
+            fill_rect(fb, x + 1, y + 4, 3, 2, 0x0A0812);
+            fill_rect(fb, x + 6, y + 4, 3, 2, 0x0A0812);
+            fill_rect(fb, x + 1, y + 3, 8, 1, col);
         }
         ItemId::SpireKeystone => {
-            fill_triangle(fb, cx, cy - 6, cx - 5, cy + 4, cx + 5, cy + 4, col);
-            fill_circle(fb, cx, cy + 1, 2, 0xFFFFFF);
+            fill_rect(fb, x + 4, y + 2, 2, 6, col);
+            fill_rect(fb, x + 2, y + 4, 6, 3, col);
+            put_px(fb, x + 4, y + 4, 0xFFFFFF);
+        }
+        _ => {
+            fill_rect(fb, x + 3, y + 3, 4, 4, col);
+            put_px(fb, x + 3, y + 3, 0xFFFFFF);
         }
     }
 }
 
-/// Crisp 960×540 gothic silver-gold coin emblem at `(cx, cy)`.
 pub fn draw_coin_icon(fb: &mut [u32], cx: i32, cy: i32, tick: u32) {
-    let phase = (tick / 7) % 4;
-    let rx = if phase == 2 { 3 } else { 6 };
-    fill_circle(fb, cx, cy, rx + 1, 0x0B0812);
-    fill_rect(fb, cx - rx + 1, cy - 5, (rx - 1).max(1) * 2, 10, 0xE6B44C);
-    if rx > 3 {
-        fill_rect(fb, cx - 1, cy - 3, 2, 6, 0xFFF5B8);
+    let narrow = (tick / 8) % 4 == 2;
+    let w = if narrow { 3 } else { 7 };
+    fill_rect(fb, cx - w / 2 - 1, cy - 4, w + 2, 9, 0x1A1008);
+    fill_rect(fb, cx - w / 2, cy - 3, w, 7, 0xFFC933);
+    if !narrow {
+        fill_rect(fb, cx - 1, cy - 2, 2, 5, 0xFFF5A8);
+        put_px(fb, cx, cy, 0xE68A17);
     }
 }
