@@ -54,6 +54,17 @@ impl AmberGame {
         g
     }
 
+    pub fn set_analog_aim(&mut self, ax: f32, ay: f32) {
+        let mag = (ax * ax + ay * ay).sqrt();
+        if mag > 0.22 {
+            self.world.analog_x = ax / mag;
+            self.world.analog_y = ay / mag;
+        } else {
+            self.world.analog_x = 0.0;
+            self.world.analog_y = 0.0;
+        }
+    }
+
     pub fn load_meta(&mut self, encoded: &str) {
         self.meta = MetaSave::decode(encoded);
     }
@@ -201,6 +212,8 @@ impl AmberGame {
             aiming: false,
             aim_dx: 1.0,
             aim_dy: 0.0,
+            analog_x: 0.0,
+            analog_y: 0.0,
             aim_ticks: 0,
             bounce_combo: 0,
             max_combo: 0,
@@ -766,10 +779,19 @@ impl AmberGame {
         // --- HOLD SLIDE TO AIM (bullet-time + bending ray!) -> RELEASE TO LAUNCH! ---
         let mut launch_now = false;
         let slide_release = !slide_now && self.world.aiming;
+        let cur_aim = || Self::resolve_aim_dir(
+            self.world.analog_x,
+            self.world.analog_y,
+            left_now,
+            right_now,
+            up_now,
+            down_now,
+            self.world.facing_right,
+        );
         if slide_edge && self.world.slide_cd == 0 && !self.world.aiming {
             self.world.aiming = true;
             self.world.aim_ticks = 0;
-            let (ax, ay) = Self::read_aim_dir(left_now, right_now, up_now, down_now, self.world.facing_right);
+            let (ax, ay) = cur_aim();
             self.world.aim_dx = ax;
             self.world.aim_dy = ay;
             self.world.squash = -0.25;
@@ -778,13 +800,12 @@ impl AmberGame {
         }
         if self.world.aiming {
             self.world.aim_ticks = self.world.aim_ticks.saturating_add(1);
-            let (ax, ay) = Self::read_aim_dir(left_now, right_now, up_now, down_now, self.world.facing_right);
+            let (ax, ay) = cur_aim();
             self.world.aim_dx = ax;
             self.world.aim_dy = ay;
             if ax > 0.1 { self.world.facing_right = true; }
             else if ax < -0.1 { self.world.facing_right = false; }
-            // Auto-launch if held past 75 frames (~1.25s) so bullet-time never stalls forever
-            if slide_release || self.world.aim_ticks >= 75 {
+            if slide_release || self.world.aim_ticks >= 90 {
                 self.world.aiming = false;
                 launch_now = true;
             }
@@ -812,11 +833,12 @@ impl AmberGame {
             self.audio.trigger(Sfx::Dash);
         }
 
+        // --- Synchronized 0.25x bullet-time while aiming (Cube falls at SAME rate as enemies!) ---
+        let slow_step = !self.world.aiming || (self.world.tick % 4) == 0;
+
         // --- Horizontal Movement (smooth friction + braking + jump-cancel!) ---
         if self.world.aiming {
-            // Soft focus slow while lining up your shot
-            self.world.vx *= 0.65;
-            if self.world.on_ground { self.world.vy = 0.0; } else { self.world.vy *= 0.7; }
+            // Preserve horizontal/vertical drift at exact 0.25x slow-mo rate!
         } else if self.world.slide_timer > 0 {
             self.world.slide_timer -= 1;
             self.world.combo_decay = 44;
@@ -869,21 +891,25 @@ impl AmberGame {
         }
         if !self.world.aiming && (self.world.slide_timer == 0 || self.world.vy.abs() > 0.25 || !self.world.on_ground) {
             self.world.vy = (self.world.vy + GRAVITY * if self.world.slide_timer > 0 { 0.58 } else { 1.0 }).min(MAX_FALL);
+        } else if self.world.aiming && slow_step && !self.world.on_ground {
+            self.world.vy = (self.world.vy + GRAVITY).min(MAX_FALL);
         }
 
-        // --- Move + Elastic Ricochet Collisions ---
-        let was_ground = self.world.on_ground;
-        let fall_v = self.world.vy;
-        self.world.px += self.world.vx;
-        self.resolve_x();
-        let prev_y = self.world.py;
-        self.world.py += self.world.vy;
-        self.world.on_ground = false;
-        self.resolve_y(prev_y, down_now);
-        if !was_ground && self.world.on_ground && fall_v > 2.2 {
-            self.world.squash = -0.32;
-            self.spawn_dust(self.world.px, self.world.py, 0.0, 4);
-            self.audio.trigger(Sfx::Land);
+        // --- Move + Elastic Ricochet Collisions (exact 0.25x tick cadence while aiming!) ---
+        if slow_step {
+            let was_ground = self.world.on_ground;
+            let fall_v = self.world.vy;
+            self.world.px += self.world.vx;
+            self.resolve_x();
+            let prev_y = self.world.py;
+            self.world.py += self.world.vy;
+            self.world.on_ground = false;
+            self.resolve_y(prev_y, down_now);
+            if !was_ground && self.world.on_ground && fall_v > 2.2 {
+                self.world.squash = -0.32;
+                self.spawn_dust(self.world.px, self.world.py, 0.0, 4);
+                self.audio.trigger(Sfx::Land);
+            }
         }
 
         self.update_prism_collision();
@@ -900,7 +926,7 @@ impl AmberGame {
             self.try_interact();
         }
 
-        if !self.world.aiming || (self.world.tick % 4) == 0 {
+        if slow_step {
             self.update_enemies();
             self.update_projectiles();
         }
@@ -1071,8 +1097,20 @@ impl AmberGame {
         });
     }
 
-    /// Clean normalized 8-way aim direction for predictable launch shots!
-    fn read_aim_dir(left: bool, right: bool, up: bool, down: bool, facing_right: bool) -> (f32, f32) {
+    /// True 360° analog stick aim when deflected past deadzone; crisp 8-way D-Pad/keyboard fallback!
+    fn resolve_aim_dir(
+        analog_x: f32,
+        analog_y: f32,
+        left: bool,
+        right: bool,
+        up: bool,
+        down: bool,
+        facing_right: bool,
+    ) -> (f32, f32) {
+        let amag = (analog_x * analog_x + analog_y * analog_y).sqrt();
+        if amag > 0.22 {
+            return (analog_x / amag, analog_y / amag);
+        }
         let mut dx: f32 = if right && !left { 1.0 } else if left && !right { -1.0 } else { 0.0 };
         let dy: f32 = if up && !down { -1.0 } else if down && !up { 1.0 } else { 0.0 };
         if dx == 0.0 && dy == 0.0 {
@@ -1082,83 +1120,148 @@ impl AmberGame {
         (dx / len, dy / len)
     }
 
-    /// Shared deterministic trajectory simulator: draws exact preview dots INCLUDING 1 wall/bumper/prism bounce!
+    /// Exact 1-frame trajectory simulator matching `step_frame`, `resolve_x`, `resolve_y`,
+    /// `update_prism_collision`, and `update_bumpers` pixel-for-pixel!
     pub fn simulate_aim_preview(&self) -> (Vec<(f32, f32, bool)>, Option<(f32, f32)>) {
         let mut pts = Vec::with_capacity(28);
         let mut bounce_pt = None;
         let boost = if self.world.items.contains(&ItemId::SwiftMantle) { 0.8 } else { 0.0 };
         let spd = SLIDE_SPD + boost;
-        let mut x = self.world.px;
-        let mut y = self.world.py - 12.0;
+        let mut px = self.world.px;
+        let mut py = self.world.py;
         let mut vx = self.world.aim_dx * spd;
         let mut vy = self.world.aim_dy * spd;
-        if self.world.on_ground && vy > 0.0 { vy = 0.0; }
+        let mut on_ground = self.world.on_ground;
+        if on_ground && vy > 0.0 { vy = 0.0; }
         let mut bounced = false;
         let cur = self.world.cur_room;
         let bumpers = &self.world.rooms[cur].bumpers;
 
-        for step in 1..=26 {
-            let nx = x + vx * 1.4;
-            let ny = y + vy * 1.4;
+        for frame in 1..=36u8 {
+            // Exact same friction & gravity as real slide!
+            if on_ground { vx *= 0.985; }
+            if vy.abs() > 0.25 || !on_ground {
+                vy = (vy + GRAVITY * 0.58).min(MAX_FALL);
+            }
 
-            // 1. Check 45° Ice Prism reflection!
+            // Horizontal move + exact wall box check (`resolve_x` parity)
+            px += vx;
+            let top_r = ((py - CUBE_H + 2.0) / 16.0).floor() as i32;
+            let bot_r = ((py - 2.0) / 16.0).floor() as i32;
+            if vx > 0.0 {
+                let right = ((px + HALF_W) / 16.0).floor() as i32;
+                if (top_r..=bot_r).any(|ty| self.tile_at(right, ty) == RoomTile::Solid) {
+                    px = right as f32 * 16.0 - HALF_W;
+                    if !bounced {
+                        vx = -(vx.abs() * 0.88).max(3.6);
+                        bounced = true;
+                        bounce_pt = Some((px + HALF_W, py - 12.0));
+                    } else {
+                        break;
+                    }
+                }
+            } else if vx < 0.0 {
+                let left = ((px - HALF_W) / 16.0).floor() as i32;
+                if (top_r..=bot_r).any(|ty| self.tile_at(left, ty) == RoomTile::Solid) {
+                    px = (left + 1) as f32 * 16.0 + HALF_W;
+                    if !bounced {
+                        vx = (vx.abs() * 0.88).max(3.6);
+                        bounced = true;
+                        bounce_pt = Some((px - HALF_W, py - 12.0));
+                    } else {
+                        break;
+                    }
+                }
+            }
+
+            // Vertical move + exact floor/platform/ceiling check (`resolve_y` parity)
+            let prev_y = py;
+            py += vy;
+            on_ground = false;
+            let l_tx = ((px - HALF_W + 2.0) / 16.0).floor() as i32;
+            let r_tx = ((px + HALF_W - 2.0) / 16.0).floor() as i32;
+            if vy >= 0.0 {
+                let bot = (py / 16.0).floor() as i32;
+                for tx in l_tx..=r_tx {
+                    let t = self.tile_at(tx, bot);
+                    let hit_plat = t == RoomTile::Platform && prev_y <= bot as f32 * 16.0 + 4.0;
+                    if t == RoomTile::Solid || hit_plat {
+                        py = bot as f32 * 16.0;
+                        if vy > 4.2 {
+                            vy = -vy * 0.85;
+                            if !bounced {
+                                bounced = true;
+                                bounce_pt = Some((px, py));
+                            }
+                        } else {
+                            vy = 0.0;
+                            on_ground = true;
+                        }
+                        break;
+                    } else if t == RoomTile::Spike {
+                        py = bot as f32 * 16.0;
+                        vy = -6.2;
+                        if !bounced {
+                            bounced = true;
+                            bounce_pt = Some((px, py));
+                        }
+                        break;
+                    }
+                }
+            } else {
+                let top = ((py - CUBE_H) / 16.0).floor() as i32;
+                if (l_tx..=r_tx).any(|tx| self.tile_at(tx, top) == RoomTile::Solid) {
+                    py = (top + 1) as f32 * 16.0 + CUBE_H;
+                    if vy < -3.5 {
+                        vy = -vy * 0.85;
+                        if !bounced {
+                            bounced = true;
+                            bounce_pt = Some((px, py - CUBE_H));
+                        }
+                    } else {
+                        vy = 0.0;
+                    }
+                }
+            }
+
+            // 45° Ice Prism reflection (exact `update_prism_collision` parity!)
+            let cy = py - 12.0;
             if !bounced {
                 if let Some(ref pr) = self.world.prism {
-                    if (nx - pr.x).abs() < 24.0 && (ny - pr.y).abs() < 24.0 {
-                        let (mut rvx, mut rvy) = if pr.slope >= 0 { (-vy, -vx) } else { (vy, vx) };
-                        let s = rvx.hypot(rvy).max(0.01);
-                        rvx = (rvx / s) * 7.6;
-                        rvy = (rvy / s) * 7.6;
-                        if rvy < 0.0 && rvx.abs() < 1.2 { rvy = -8.2; }
-                        vx = rvx;
-                        vy = rvy;
-                        x = pr.x;
-                        y = pr.y;
+                    if (px - pr.x).abs() < 24.0 && (cy - pr.y).abs() < 24.0 {
+                        let (mut nvx, mut nvy) = if pr.slope >= 0 { (-vy, -vx) } else { (vy, vx) };
+                        if nvx.hypot(nvy) < 7.2 {
+                            let s = nvx.hypot(nvy).max(0.01);
+                            nvx = (nvx / s) * 7.6;
+                            nvy = (nvy / s) * 7.6;
+                        }
+                        if nvy < 0.0 && nvx.abs() < 0.8 { nvy = nvy.min(-8.2); }
+                        vx = nvx;
+                        vy = nvy;
                         bounced = true;
                         bounce_pt = Some((pr.x, pr.y));
-                        pts.push((x, y, true));
+                        pts.push((pr.x, pr.y, true));
                         continue;
                     }
                 }
             }
 
-            // 2. Check Crystal Bumper 8-way snapped bounce!
+            // Crystal Bumper 8-way snapped bounce (exact `update_bumpers` parity!)
             if !bounced {
-                if let Some(b) = bumpers.iter().find(|b| (nx - b.x).hypot(ny - b.y) < b.r + 10.0) {
-                    let ang = (ny - b.y).atan2(nx - b.x);
+                if let Some(b) = bumpers.iter().find(|b| (px - b.x).hypot(cy - b.y) < b.r + 11.0) {
+                    let ang = (cy - b.y).atan2(px - b.x);
                     let snap = (ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
                     vx = snap.cos() * 6.8;
                     vy = snap.sin() * 6.8;
-                    x = b.x + snap.cos() * (b.r + 11.0);
-                    y = b.y + snap.sin() * (b.r + 11.0);
                     bounced = true;
                     bounce_pt = Some((b.x, b.y));
-                    pts.push((x, y, true));
+                    pts.push((b.x, b.y, true));
                     continue;
                 }
             }
 
-            // 3. Check solid wall bounce!
-            let hit_x = self.tile_at(((nx + vx.signum() * HALF_W) / 16.0).floor() as i32, (y / 16.0).floor() as i32) == RoomTile::Solid;
-            let hit_y = self.tile_at((x / 16.0).floor() as i32, ((ny + vy.signum() * 10.0) / 16.0).floor() as i32) == RoomTile::Solid;
-            if hit_x || hit_y {
-                if !bounced {
-                    if hit_x { vx = -vx * 0.88; }
-                    if hit_y { vy = -vy * 0.85; }
-                    bounced = true;
-                    bounce_pt = Some((x, y));
-                } else {
-                    break;
-                }
-            } else {
-                x = nx;
-                y = ny;
-            }
-            if step % 2 == 0 {
-                pts.push((x, y, bounced));
-            }
-            if vy.abs() > 0.2 || !self.world.on_ground {
-                vy = (vy + GRAVITY * 0.58 * 1.4).min(MAX_FALL);
+            if frame % 2 == 0 {
+                pts.push((px, py - 12.0, bounced));
             }
         }
         (pts, bounce_pt)

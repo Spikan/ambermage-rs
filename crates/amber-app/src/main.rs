@@ -212,6 +212,7 @@ fn main() {
 
         let (kb_mask, kb_dash, kb_spell, kb_slash) = read_keyboard(&win);
         let pad = pads.poll();
+        game.set_analog_aim(pad.aim_x, pad.aim_y);
         let input = InputState { p1: kb_mask | pad.nes_mask, p2: 0 };
         let stereo = game.step_frame(
             input,

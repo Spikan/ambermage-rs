@@ -41,6 +41,8 @@ mod imp {
     #[derive(Default, Clone, Copy)]
     struct RawButtons {
         nes_mask: u8,
+        aim_x: f32,
+        aim_y: f32,
         rapid_fire: bool,
         lb: bool,
         rb: bool,
@@ -177,6 +179,8 @@ mod imp {
         if sx > STICK_DEADZONE { nes |= btn::RIGHT; }
         if sy < -STICK_DEADZONE { nes |= btn::UP; }
         if sy > STICK_DEADZONE { nes |= btn::DOWN; }
+        let aim_x = (sx as f32 / 127.0).clamp(-1.0, 1.0);
+        let aim_y = (sy as f32 / 127.0).clamp(-1.0, 1.0);
 
         // D-pad hat (low nibble: 0=N, 1=NE, 2=E, 3=SE, 4=S, 5=SW, 6=W, 7=NW, 8=neutral)
         match b_face & 0x0F {
@@ -207,6 +211,8 @@ mod imp {
 
         Some(RawButtons {
             nes_mask: nes,
+            aim_x,
+            aim_y,
             rapid_fire,
             lb,
             rb,
@@ -311,6 +317,8 @@ mod imp {
             }
 
             out.nes_mask = st.nes_mask;
+            out.aim_x = st.aim_x;
+            out.aim_y = st.aim_y;
             out.rapid_fire = st.rapid_fire;
             out.rewind = st.l2;
 

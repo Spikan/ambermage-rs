@@ -276,16 +276,24 @@ impl AmberGame {
             put_px(fb, x - 1, y - 1, 0xFFFFFF);
         }
 
-        // 12. Live dotted AIM TRAJECTORY ray (bends off walls, bumpers & 45° Ice Prisms!)
+        // 12. Bullet-time midnight dim overlay while aiming (makes Cube, ray & targets POP!)
         if self.world.aiming && self.world.mode == Mode::Playing {
+            fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06081A, 128);
+            // Re-draw interactive bounce targets above dim layer so bank shots read clearly!
+            for b in &room.bumpers {
+                draw_bumper(fb, b.x as i32 + ox, b.y as i32 + oy, b.r as i32, b.hit_flash, self.world.tick);
+            }
+            if let Some(ref pr) = self.world.prism {
+                draw_placed_prism(fb, pr.x as i32 + ox, pr.y as i32 + oy, pr.slope, pr.flash, self.world.tick);
+            }
             let (pts, bounce_pt) = self.simulate_aim_preview();
             for (i, &(px, py, post)) in pts.iter().enumerate() {
                 let col = if post { 0xFFD23F } else { 0x9DEFFF };
                 let r = if i % 2 == 0 { 2 } else { 1 };
-                fill_circle_alpha(fb, px as i32 + ox, py as i32 + oy, r, col, if post { 235 } else { 210 });
+                fill_circle_alpha(fb, px as i32 + ox, py as i32 + oy, r, col, if post { 245 } else { 220 });
             }
             if let Some((bx, by)) = bounce_pt {
-                draw_ring(fb, bx as i32 + ox, by as i32 + oy, 7, 1, 0xFFD23F, 220);
+                draw_ring(fb, bx as i32 + ox, by as i32 + oy, 7, 1, 0xFFD23F, 240);
             }
         }
 

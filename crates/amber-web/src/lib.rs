@@ -80,6 +80,15 @@ pub extern "C" fn restart(seed_lo: u32, seed_hi: u32) {
 }
 
 #[no_mangle]
+pub extern "C" fn set_aim(ax: f32, ay: f32) {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            st.game.set_analog_aim(ax, ay);
+        }
+    });
+}
+
+#[no_mangle]
 pub extern "C" fn step(
     p1_mask: u8,
     dash: u8,

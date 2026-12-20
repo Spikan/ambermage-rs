@@ -351,12 +351,14 @@
       if (keys.has('Tab') || keys.has('KeyP') || mapPulse > 0) { m |= BTN.SELECT; if (mapPulse > 0) mapPulse--; }
       let slide = touchSlide || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK') || keys.has('KeyX') || keys.has('KeyJ');
       let prism = touchPrism || keys.has('KeyC') || keys.has('KeyQ') || keys.has('KeyE');
+      let aimX = 0, aimY = 0;
 
       // Standard Browser Gamepad API (PS5 DualSense / Xbox!)
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       for (const gp of pads) {
         if (!gp) continue;
         const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+        if (Math.hypot(ax, ay) > 0.22) { aimX = ax; aimY = ay; }
         if (gp.buttons[14]?.pressed || ax < -0.35) m |= BTN.LEFT;
         if (gp.buttons[15]?.pressed || ax > 0.35) m |= BTN.RIGHT;
         if (gp.buttons[12]?.pressed || ay < -0.35) m |= BTN.UP;
@@ -367,7 +369,7 @@
         if (gp.buttons[9]?.pressed) m |= BTN.START;
         if (gp.buttons[8]?.pressed) m |= BTN.SELECT;
       }
-      return { mask: m, dash: slide, spell: prism, slash: false };
+      return { mask: m, dash: slide, spell: prism, slash: false, aimX, aimY };
     }
 
     let wasmRestart = null;
@@ -439,7 +441,8 @@
         acc += dt;
         while (acc >= FRAME_MS) {
           acc -= FRAME_MS;
-          const { mask, dash, spell, slash } = readInputs();
+          const { mask, dash, spell, slash, aimX, aimY } = readInputs();
+          if (ex.set_aim) ex.set_aim(aimX, aimY);
           ex.step(mask, dash ? 1 : 0, spell ? 1 : 0, slash ? 1 : 0, musicEnabled ? 1 : 0, showDebug ? 1 : 0, stereoWarm ? 1 : 0);
           persistMetaIfDirty();
           if (ex.should_quit && ex.should_quit()) {

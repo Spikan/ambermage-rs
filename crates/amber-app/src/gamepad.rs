@@ -16,6 +16,8 @@ pub struct GamepadActions {
     pub slide_held: bool,
     pub quick_save: bool,
     pub quick_load: bool,
+    pub aim_x: f32,
+    pub aim_y: f32,
 }
 
 pub struct GamepadManager {
@@ -114,6 +116,10 @@ impl GamepadManager {
             if gp.is_pressed(Button::DPadRight) || lx > STICK_DEADZONE || dx > STICK_DEADZONE {
                 out.nes_mask |= btn::RIGHT;
             }
+            if (lx * lx + ly * ly).sqrt() > 0.22 {
+                out.aim_x = lx;
+                out.aim_y = -ly; // gilrs Y+ is UP; engine screen Y+ is DOWN
+            }
 
             // Mega Man Legacy Collection layout:
             //   South (A/Cross)  & East (B/Circle) = Jump (NES A)
@@ -169,6 +175,10 @@ impl GamepadManager {
         out.slide_held |= ds.slide_held;
         out.quick_save |= ds.quick_save;
         out.quick_load |= ds.quick_load;
+        if (ds.aim_x * ds.aim_x + ds.aim_y * ds.aim_y) > 0.048 {
+            out.aim_x = ds.aim_x;
+            out.aim_y = ds.aim_y;
+        }
 
         out
     }

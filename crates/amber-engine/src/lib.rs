@@ -157,4 +157,31 @@ mod tests {
         let _ = g2.step_frame(InputState { p1: btn::START, p2: 0 }, false, false, false);
         assert_eq!(g2.world.mode, Mode::ConfirmOverwrite);
     }
+
+    #[test]
+    fn aim_preview_matches_real_360_analog_trajectory_pixel_for_pixel() {
+        let mut g = AmberGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fade_dir = 0;
+        g.world.fade_alpha = 0;
+        g.world.px = 120.0;
+        g.world.py = 200.0;
+        g.world.on_ground = false;
+        g.world.vy = 0.0;
+        // 30-degree upward-right analog angle (non-cardinal!)
+        g.set_analog_aim(0.866, -0.5);
+        let _ = g.step_frame(InputState::default(), true, false, false);
+        assert!(g.world.aiming);
+        assert!((g.world.aim_dx - 0.866).abs() < 0.01 && (g.world.aim_dy + 0.5).abs() < 0.01);
+
+        let (pts, _) = g.simulate_aim_preview();
+        // Release SLIDE to launch, step 8 real frames, compare against 4th preview dot (frame 8)!
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        for _ in 0..7 {
+            let _ = g.step_frame(InputState::default(), false, false, false);
+        }
+        let (pred_x, pred_y, _) = pts[3]; // frame 8 (pts recorded every 2 frames: 2,4,6,8)
+        assert!((g.world.px - pred_x).abs() < 1.5, "px={} vs pred_x={}", g.world.px, pred_x);
+        assert!(((g.world.py - 12.0) - pred_y).abs() < 1.5, "py={} vs pred_y={}", g.world.py - 12.0, pred_y);
+    }
 }
