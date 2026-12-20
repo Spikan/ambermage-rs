@@ -47,7 +47,7 @@ impl InputDevice {
 
     pub fn nav_vertical(self) -> &'static str {
         match self {
-            Self::KeyboardMouse => "Up/Down",
+            Self::KeyboardMouse => "Up/Down/Wheel",
             Self::Xbox | Self::PlayStation => "D-Pad",
             Self::Touch => "Up/Down",
         }
@@ -450,5 +450,8 @@ pub struct WorldState {
     pub overwrite_cursor: u8,
     pub tutorial_tick: u16,
     pub input_device: InputDevice,
+    pub pending_wheel: i8, // -1 = up, +1 = down (consumed by menu navigation)
+    pub pending_menu_confirm: bool,
+    pub pending_menu_cancel: bool,
     pub room_grace: u8,
 }

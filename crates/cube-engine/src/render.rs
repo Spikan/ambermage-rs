@@ -1185,10 +1185,10 @@ impl CubeGame {
                 InputDevice::KeyboardMouse => (
                     "Move / Double-Tap Skate  Arrows / WASD",
                     "Jump / Long-Jump         Z / Space",
-                    "Ice Tackle (1 dmg)       Tap X / Left-Click",
-                    "Aimed Launch (2 dmg)     Hold X / Click, release",
-                    "Frost Spikes (1 side)    Hold C / Right-Click",
-                    "Interact: Up    Map: Tab    Pause: Enter",
+                    "Ice Tackle (1 dmg)       Tap X / L-Click",
+                    "Aimed Launch (2 dmg)     Hold X / L-Click (aim)",
+                    "Frost Spikes (1 side)    Hold C / R-Click",
+                    "Menus: Wheel / L-Click / R-Click   Map: Tab",
                 ),
                 InputDevice::Xbox => (
                     "Move / Double-Tap Skate  Left Stick / D-Pad",
@@ -1253,7 +1253,11 @@ impl CubeGame {
             draw_text_centered(fb, 240, y, lbl, if sel { 0xFFFFFF } else { 0xB8C6DB }, 1);
         }
         let dev = self.world.input_device;
-        let footer = format!("{} Back   {} Map   {} Confirm", dev.back(), dev.map(), dev.confirm());
+        let footer = if dev == InputDevice::KeyboardMouse {
+            "X/R-Click Back   Tab Map   Z/L-Click Select".to_string()
+        } else {
+            format!("{} Back   {} Map   {} Confirm", dev.back(), dev.map(), dev.confirm())
+        };
         draw_text_centered(fb, 240, 206, &footer, 0x9C94B8, 1);
     }
 
@@ -1284,7 +1288,11 @@ impl CubeGame {
             }
         }
         let dev = self.world.input_device;
-        let footer = format!("{}/{} Back   {} Map", dev.back(), dev.pause(), dev.map());
+        let footer = if dev == InputDevice::KeyboardMouse {
+            "X/R-Click Back   Tab Map".to_string()
+        } else {
+            format!("{}/{} Back   {} Map", dev.back(), dev.pause(), dev.map())
+        };
         draw_text_centered(fb, 240, 232, &footer, 0x9C94B8, 1);
     }
 }

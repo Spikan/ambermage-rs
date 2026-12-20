@@ -117,6 +117,43 @@ pub extern "C" fn set_input_device(id: u8) {
 }
 
 #[no_mangle]
+pub extern "C" fn mouse_scroll(dy: i32) {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            st.game.mouse_scroll(if dy < 0 { -1 } else if dy > 0 { 1 } else { 0 });
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn mouse_menu_move(sx: f32, sy: f32) {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            st.game.mouse_menu_move(sx, sy);
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn mouse_menu_click(sx: f32, sy: f32, right_click: u8) {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            st.game.mouse_menu_click(sx, sy, right_click != 0);
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn is_in_menu() -> u32 {
+    STATE.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|st| if st.game.world.mode != cube_engine::Mode::Playing { 1 } else { 0 })
+            .unwrap_or(0)
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn step(
     buttons_mask: u8,
     slide_held: u8,

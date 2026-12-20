@@ -398,4 +398,45 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn mouse_wheel_hover_and_clicks_navigate_menus_cleanly() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.world.mode = Mode::Title;
+        g.world.fade_alpha = 0;
+        g.world.fade_dir = 0;
+        g.world.title_cursor = 0;
+
+        // Scroll wheel down moves title cursor 0 -> 1
+        g.mouse_scroll(1);
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert_eq!(g.world.title_cursor, 1);
+
+        // Scroll wheel up moves title cursor 1 -> 0
+        g.mouse_scroll(-1);
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert_eq!(g.world.title_cursor, 0);
+
+        // Hover over "Controls" (index 1 when no save -> y = 160)
+        g.mouse_menu_move(112.0, 160.0);
+        assert_eq!(g.world.title_cursor, 1);
+
+        // Left-click "Controls" opens Controls overlay; right-click closes it
+        g.mouse_menu_click(112.0, 160.0, false);
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert!(g.world.show_controls);
+        g.mouse_menu_click(112.0, 160.0, true);
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert!(!g.world.show_controls);
+
+        // Pause menu scroll + right-click resumes Playing
+        g.world.mode = Mode::PauseMenu;
+        g.world.pause_cursor = 0;
+        g.mouse_scroll(1);
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert_eq!(g.world.pause_cursor, 1);
+        g.mouse_menu_click(240.0, 120.0, true);
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert_eq!(g.world.mode, Mode::Playing);
+    }
 }

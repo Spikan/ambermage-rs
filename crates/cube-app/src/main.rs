@@ -245,6 +245,8 @@ fn main() {
     let mut next_frame = Instant::now();
     let mut muted = false;
     let mut prev_mouse: Option<(f32, f32)> = None;
+    let mut prev_m_left = false;
+    let mut prev_m_right = false;
     let mut mouse_aim_active = false;
 
     while win.is_open() && !win.is_key_down(Key::Escape) && !game.should_quit {
@@ -270,14 +272,33 @@ fn main() {
         let (mut aim_x, mut aim_y) = (pad.aim_x, pad.aim_y);
         let mouse_slide = win.get_mouse_down(MouseButton::Left);
         let mouse_spikes = win.get_mouse_down(MouseButton::Right);
+        let m_left_edge = mouse_slide && !prev_m_left;
+        let m_right_edge = mouse_spikes && !prev_m_right;
+        prev_m_left = mouse_slide;
+        prev_m_right = mouse_spikes;
         let mpos = win.get_mouse_pos(MouseMode::Clamp);
+        let in_menu = game.world.mode != cube_engine::Mode::Playing;
+        if let Some((_sx, sy)) = win.get_scroll_wheel() {
+            if sy.abs() > 0.01 {
+                game.mouse_scroll(if sy > 0.0 { -1 } else { 1 });
+            }
+        }
         if let Some((mx, my)) = mpos {
-            if mouse_slide || mouse_spikes {
-                mouse_aim_active = true;
-            } else if let Some((pmx, pmy)) = prev_mouse {
-                if (mx - pmx).abs() > 1.0 || (my - pmy).abs() > 1.0 {
-                    mouse_aim_active = true;
+            let moved = prev_mouse
+                .map(|(pmx, pmy)| (mx - pmx).abs() > 1.0 || (my - pmy).abs() > 1.0)
+                .unwrap_or(false);
+            if in_menu {
+                if moved {
+                    game.mouse_menu_move(mx, my);
                 }
+                if m_left_edge {
+                    game.mouse_menu_click(mx, my, false);
+                } else if m_right_edge {
+                    game.mouse_menu_click(mx, my, true);
+                }
+            }
+            if mouse_slide || mouse_spikes || moved {
+                mouse_aim_active = true;
             }
             prev_mouse = Some((mx, my));
         }
@@ -311,10 +332,12 @@ fn main() {
         let input = InputState {
             buttons: kb_mask | pad.buttons,
         };
+        let play_mouse_slide = !in_menu && mouse_slide;
+        let play_mouse_spikes = !in_menu && mouse_spikes;
         let stereo = game.step_frame(
             input,
-            kb_slide || mouse_slide || pad.slide_held,
-            kb_spikes || mouse_spikes || pad.spikes_held,
+            kb_slide || play_mouse_slide || pad.slide_held,
+            kb_spikes || play_mouse_spikes || pad.spikes_held,
         );
         if !muted {
             audio.push_stereo(&stereo);

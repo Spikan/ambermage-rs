@@ -91,6 +91,118 @@ impl CubeGame {
         self.world.input_device = device;
     }
 
+    /// Queue a menu scroll wheel tick (`dy < 0` moves up, `dy > 0` moves down).
+    pub fn mouse_scroll(&mut self, dy: i8) {
+        if dy != 0 {
+            self.world.input_device = InputDevice::KeyboardMouse;
+            self.world.pending_wheel = if dy < 0 { -1 } else { 1 };
+        }
+    }
+
+    /// Hover menu items at `480×270` logical canvas coordinates.
+    pub fn mouse_menu_move(&mut self, sx: f32, sy: f32) {
+        match self.world.mode {
+            Mode::Title if !self.world.show_controls => {
+                if (42.0..=182.0).contains(&sx) {
+                    let item_count = if self.meta.has_save { 4u8 } else { 3u8 };
+                    for i in 0..item_count {
+                        let y = 142.0 + i as f32 * 18.0;
+                        if sy >= y - 4.0 && sy <= y + 12.0 {
+                            if self.world.title_cursor != i {
+                                self.world.title_cursor = i;
+                                self.audio.trigger(Sfx::UiMove);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            Mode::ConfirmOverwrite => {
+                if (128.0..=352.0).contains(&sx) {
+                    for i in 0..2u8 {
+                        let y = 128.0 + i as f32 * 18.0;
+                        if sy >= y - 4.0 && sy <= y + 12.0 {
+                            if self.world.overwrite_cursor != i {
+                                self.world.overwrite_cursor = i;
+                                self.audio.trigger(Sfx::UiMove);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            Mode::PauseMenu => {
+                if (134.0..=346.0).contains(&sx) {
+                    for i in 0..6u8 {
+                        let y = 98.0 + i as f32 * 18.0;
+                        if sy >= y - 4.0 && sy <= y + 12.0 {
+                            if self.world.pause_cursor != i {
+                                self.world.pause_cursor = i;
+                                self.audio.trigger(Sfx::UiMove);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Click menu items at `480×270` logical coordinates (`right_click` acts as Back/Cancel).
+    pub fn mouse_menu_click(&mut self, sx: f32, sy: f32, right_click: bool) {
+        self.world.input_device = InputDevice::KeyboardMouse;
+        if right_click {
+            self.world.pending_menu_cancel = true;
+            return;
+        }
+        match self.world.mode {
+            Mode::Title => {
+                if self.world.show_controls {
+                    self.world.pending_menu_cancel = true;
+                } else if (42.0..=182.0).contains(&sx) {
+                    let item_count = if self.meta.has_save { 4u8 } else { 3u8 };
+                    for i in 0..item_count {
+                        let y = 142.0 + i as f32 * 18.0;
+                        if sy >= y - 4.0 && sy <= y + 12.0 {
+                            self.world.title_cursor = i;
+                            self.world.pending_menu_confirm = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            Mode::ConfirmOverwrite => {
+                if (128.0..=352.0).contains(&sx) {
+                    for i in 0..2u8 {
+                        let y = 128.0 + i as f32 * 18.0;
+                        if sy >= y - 4.0 && sy <= y + 12.0 {
+                            self.world.overwrite_cursor = i;
+                            self.world.pending_menu_confirm = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            Mode::PauseMenu => {
+                if (134.0..=346.0).contains(&sx) {
+                    for i in 0..6u8 {
+                        let y = 98.0 + i as f32 * 18.0;
+                        if sy >= y - 4.0 && sy <= y + 12.0 {
+                            self.world.pause_cursor = i;
+                            self.world.pending_menu_confirm = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            Mode::StatsView | Mode::Paused | Mode::Dead | Mode::Won | Mode::DashTutorial => {
+                self.world.pending_menu_confirm = true;
+            }
+            Mode::Playing => {}
+        }
+    }
+
     pub fn load_meta(&mut self, encoded: &str) {
         self.meta = MetaSave::decode(encoded);
     }
@@ -298,6 +410,9 @@ impl CubeGame {
             overwrite_cursor: 0,
             tutorial_tick: 0,
             input_device: InputDevice::default(),
+            pending_wheel: 0,
+            pending_menu_confirm: false,
+            pending_menu_cancel: false,
             room_grace: 0,
         }
     }
@@ -628,6 +743,17 @@ impl CubeGame {
         }
 
         // Menus
+        let wheel = self.world.pending_wheel;
+        self.world.pending_wheel = 0;
+        let m_confirm = self.world.pending_menu_confirm;
+        self.world.pending_menu_confirm = false;
+        let m_cancel = self.world.pending_menu_cancel;
+        self.world.pending_menu_cancel = false;
+        let up_edge = up_edge || wheel < 0;
+        let down_edge = down_edge || wheel > 0;
+        let menu_ok = jump_edge || pause_edge || m_confirm;
+        let menu_back = slide_edge || m_cancel;
+
         match self.world.mode {
             Mode::Title => {
                 self.world.tick = self.world.tick.wrapping_add(1);
@@ -638,6 +764,8 @@ impl CubeGame {
                         || map_edge
                         || up_edge
                         || down_edge
+                        || m_confirm
+                        || m_cancel
                     {
                         self.world.show_controls = false;
                         self.audio.trigger(Sfx::UiCancel);
@@ -655,7 +783,7 @@ impl CubeGame {
                 } else if down_edge {
                     self.world.title_cursor = (self.world.title_cursor + 1) % item_count;
                     self.audio.trigger(Sfx::UiMove);
-                } else if (jump_edge || pause_edge) && self.world.fade_dir == 0 {
+                } else if menu_ok && self.world.fade_dir == 0 {
                     let choice = if self.meta.has_save {
                         self.world.title_cursor
                     } else {
@@ -693,7 +821,7 @@ impl CubeGame {
             Mode::DashTutorial => {
                 self.world.tick = self.world.tick.wrapping_add(1);
                 self.world.tutorial_tick = self.world.tutorial_tick.saturating_add(1);
-                if (jump_edge || slide_edge || pause_edge) && self.world.tutorial_tick > 18 {
+                if (jump_edge || slide_edge || pause_edge || m_confirm) && self.world.tutorial_tick > 18 {
                     self.world.mode = Mode::Playing;
                     self.world.biomes_discovered = 1;
                     self.world.biome_card = Some((1, 165));
@@ -710,10 +838,10 @@ impl CubeGame {
                 if up_edge || down_edge {
                     self.world.overwrite_cursor ^= 1;
                     self.audio.trigger(Sfx::UiMove);
-                } else if slide_edge {
+                } else if menu_back {
                     self.world.mode = Mode::Title;
                     self.audio.trigger(Sfx::UiCancel);
-                } else if jump_edge || pause_edge {
+                } else if menu_ok {
                     if self.world.overwrite_cursor == 0 {
                         self.world.pending_start_new = true;
                         self.world.fade_dir = 1;
@@ -728,7 +856,7 @@ impl CubeGame {
             Mode::PauseMenu => {
                 self.world.tick = self.world.tick.wrapping_add(1);
                 const N: u8 = 6;
-                if slide_edge {
+                if menu_back {
                     self.world.mode = Mode::Playing;
                     self.audio.trigger(Sfx::UiCancel);
                 } else if map_edge {
@@ -740,7 +868,7 @@ impl CubeGame {
                 } else if down_edge {
                     self.world.pause_cursor = (self.world.pause_cursor + 1) % N;
                     self.audio.trigger(Sfx::UiMove);
-                } else if jump_edge || pause_edge {
+                } else if menu_ok {
                     self.audio.trigger(Sfx::UiConfirm);
                     match self.world.pause_cursor {
                         0 => self.world.mode = Mode::Playing,
@@ -765,7 +893,7 @@ impl CubeGame {
             }
             Mode::StatsView => {
                 self.world.tick = self.world.tick.wrapping_add(1);
-                if slide_edge || jump_edge || pause_edge {
+                if menu_back || menu_ok {
                     self.world.mode = Mode::PauseMenu;
                     self.audio.trigger(Sfx::UiCancel);
                 } else if map_edge {
@@ -779,7 +907,7 @@ impl CubeGame {
                 if map_edge {
                     self.world.mode = Mode::Playing;
                     self.audio.trigger(Sfx::UiCancel);
-                } else if slide_edge || pause_edge {
+                } else if menu_back || menu_ok {
                     self.world.mode = Mode::PauseMenu;
                     self.audio.trigger(Sfx::UiCancel);
                 }
@@ -788,7 +916,7 @@ impl CubeGame {
             Mode::Dead => {
                 self.world.tick = self.world.tick.wrapping_add(1);
                 self.update_particles();
-                if jump_edge || pause_edge {
+                if menu_ok {
                     let sh = self.world.shrine_room;
                     let (sx, sy) = self.world.rooms[sh].shrine.unwrap_or((74.0, 240.0));
                     self.world.mode = Mode::Playing;
@@ -810,7 +938,7 @@ impl CubeGame {
                     self.world.pending_start_new = true;
                     self.world.fade_dir = 1;
                     self.audio.trigger(Sfx::UiConfirm);
-                } else if jump_edge || pause_edge {
+                } else if menu_ok {
                     self.world.mode = Mode::Playing;
                     self.audio.trigger(Sfx::UiConfirm);
                 }
