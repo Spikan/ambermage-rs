@@ -57,18 +57,21 @@ fn draw_gear(fb: &mut [u32], cx: i32, cy: i32, r: i32, angle: f32, col: u32, hi:
     }
 }
 
-/// Layered parallax backdrop unique to each of the 5 biomes.
+/// Layered parallax backdrop unique to each of the 5 biomes (both horizontal & vertical!).
+#[allow(clippy::too_many_arguments)]
 pub fn draw_biome_backdrop(
     fb: &mut [u32],
     b: Biome,
     kind: RoomKind,
     tick: u32,
-    player_x: f32,
+    cam_x: f32,
+    cam_y: f32,
     sx_off: i32,
     sy_off: i32,
 ) {
-    let par = -(((player_x - 240.0) * 0.08).round() as i32) + sx_off;
-    let par_far = -(((player_x - 240.0) * 0.04).round() as i32) + sx_off;
+    let par = -((cam_x * 0.16).round() as i32) + sx_off;
+    let par_far = -((cam_x * 0.08).round() as i32) + sx_off;
+    let par_y = -((cam_y * 0.12).round() as i32) + sy_off;
 
     // 1. Rich vertical sky/interior gradient with subtle banded depth
     for y in 0..SCREEN_H {
@@ -96,7 +99,7 @@ pub fn draw_biome_backdrop(
         _ => 0x2C264A,
     };
     for row in 2..15i32 {
-        let y = row * 16 + sy_off;
+        let y = (row * 16 + par_y).rem_euclid(SCREEN_H as i32);
         fill_rect_alpha(fb, 0, y, SCREEN_W as i32, 1, 0x050308, 60);
         let x_shift = if row % 2 == 0 { 0 } else { 16 };
         for col_x in (0..SCREEN_W as i32 + 32).step_by(32) {

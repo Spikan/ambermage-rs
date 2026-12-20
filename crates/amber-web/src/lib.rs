@@ -84,7 +84,7 @@ pub extern "C" fn step(
     p1_mask: u8,
     dash: u8,
     spell: u8,
-    rewind: u8,
+    slash: u8,
     music_enabled: u8,
     show_debug: u8,
     stereo_warm: u8,
@@ -95,13 +95,12 @@ pub extern "C" fn step(
             st.game.audio.stereo_warm = stereo_warm != 0;
             st.game.show_debug = show_debug != 0;
 
-            let stereo = if rewind != 0 {
-                st.game.rewind_frame();
-                let biome = st.game.world.rooms[st.game.world.cur_room].biome;
-                st.game.audio.step_frame_stereo_floor(false, false, biome)
-            } else {
-                st.game.step_frame(InputState { p1: p1_mask, p2: 0 }, dash != 0, spell != 0)
-            };
+            let stereo = st.game.step_frame(
+                InputState { p1: p1_mask, p2: 0 },
+                dash != 0,
+                spell != 0,
+                slash != 0,
+            );
 
             fill_audio(&stereo, &mut st.audio_l, &mut st.audio_r);
             st.game.render();

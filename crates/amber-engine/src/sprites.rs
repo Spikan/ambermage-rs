@@ -529,6 +529,14 @@ pub fn draw_special_door(
     }
 }
 
+pub fn draw_nova_flask_icon(fb: &mut [u32], x: i32, y: i32) {
+    fill_rect(fb, x, y, 10, 10, 0x101321);
+    stroke_rect(fb, x, y, 10, 10, 0xFFD23F);
+    fill_rect(fb, x + 3, y + 1, 4, 2, 0xFFF7B8);
+    fill_rect(fb, x + 2, y + 3, 6, 5, 0xFFB042);
+    fill_rect(fb, x + 3, y + 4, 3, 3, 0xFFF2A6);
+}
+
 pub fn draw_pedestal(
     fb: &mut [u32],
     cx: i32,
@@ -538,28 +546,27 @@ pub fn draw_pedestal(
     gold: u32,
     tick: u32,
 ) {
-    let is_altar = matches!(kind, PedestalKind::AltarDeal(_));
     fill_rect(fb, cx - 10, by - 12, 20, 12, OUTLINE);
-    fill_rect(fb, cx - 9, by - 11, 18, 10, if is_altar { 0x6E1B2B } else { 0x4E4663 });
-    fill_rect(fb, cx - 11, by - 13, 22, 3, if is_altar { 0xFF6B6B } else { 0x9C94B8 });
+    fill_rect(fb, cx - 9, by - 11, 18, 10, 0x4E4663);
+    fill_rect(fb, cx - 11, by - 13, 22, 3, 0x9C94B8);
 
     let bob = ((tick as f32 * 0.1).sin() * 3.0) as i32;
     let iy = by - 30 + bob;
     let glow = match kind {
-        PedestalKind::Relic(it) | PedestalKind::AltarDeal(it) => it.color(),
+        PedestalKind::Relic(it) => it.color(),
         PedestalKind::HeartPotion => 0xFF5A8A,
         PedestalKind::SoulOrb => 0x5CEBFF,
+        PedestalKind::NovaFlask => 0xFFD23F,
     };
     fill_rect_alpha(fb, cx - 8, iy - 3, 16, 16, glow, 75);
     match kind {
-        PedestalKind::Relic(it) | PedestalKind::AltarDeal(it) => draw_item_icon(fb, cx - 5, iy, it),
+        PedestalKind::Relic(it) => draw_item_icon(fb, cx - 5, iy, it),
         PedestalKind::HeartPotion => draw_heart_potion_icon(fb, cx - 5, iy),
         PedestalKind::SoulOrb => draw_soul_orb_icon(fb, cx - 5, iy),
+        PedestalKind::NovaFlask => draw_nova_flask_icon(fb, cx - 5, iy),
     }
 
-    if is_altar {
-        draw_text_shadow(fb, cx - 12, by - 44, "2 HP", 0xFF5A5A, 1);
-    } else if price > 0 {
+    if price > 0 {
         let pcol = if gold >= price { 0xFFD23F } else { 0xFF6B6B };
         let txt = format!("{price}G");
         draw_text_shadow(fb, cx - (txt.len() as i32 * 3), by - 44, &txt, pcol, 1);

@@ -4,17 +4,22 @@ pub mod audio;
 pub mod font;
 pub mod game;
 pub mod items;
+pub mod render;
 pub mod rooms;
+pub mod save;
 pub mod sprites;
 pub mod traits;
+pub mod types;
 pub mod world;
 
 pub use audio::{ChiptuneEngine, Sfx};
 pub use font::{SCREEN_H, SCREEN_W};
-pub use game::{AmberGame, MageClass, MetaSave, Mode};
-pub use items::{ItemId, Stats, Synergy};
+pub use game::AmberGame;
+pub use items::{ItemId, Stats};
 pub use rooms::{floor_biome, Biome, PedestalKind, RoomKind};
+pub use save::MetaSave;
 pub use traits::{btn, InputState};
+pub use types::{Mode, SlashDir};
 pub use world::{build_world, DoorSide, GateKind, WorldRoom};
 
 #[cfg(test)]
@@ -125,12 +130,12 @@ mod tests {
         assert_eq!(g.world.gates_open, 0);
 
         // Wrong element must NOT open Citadel Frost Gate
-        g.world.projectiles.push(game::Projectile {
+        g.world.projectiles.push(types::Projectile {
             x: 18.0, y: 208.0, vx: -5.0, vy: 0.0, damage: 1, size: 4, color: 0xFFB042,
-            friendly: true, bounces: 0, pierce: 0, sawblade: false, frost: false, spark: false,
-            cluster: 0, homing: 0, charged: false, life: 20, hit_ids: Vec::new(),
+            friendly: true, bounces: 0, pierce: 0, frost: false, spark: false,
+            charged: false, life: 20, hit_ids: Vec::new(),
         });
-        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState::default(), false, false, false);
         assert_eq!(g.world.gates_open & 1, 0);
 
         // 2. Defeat Boss 1 (Citadel Keep — Iron Sentinel) -> grants FROST PRISM!
@@ -139,7 +144,7 @@ mod tests {
         g.world.rooms[keep].cleared = false;
         g.world.boss_intro = 0;
         g.world.enemies.clear();
-        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState::default(), false, false, false);
         assert!(g.world.items.contains(&ItemId::FrostPrism), "Boss 1 must reward FROST PRISM!");
         assert!(g.world.bosses_defeated & 1 != 0);
 
@@ -149,7 +154,7 @@ mod tests {
         g.world.rooms[tide].cleared = false;
         g.world.boss_intro = 0;
         g.world.enemies.clear();
-        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState::default(), false, false, false);
         assert!(g.world.items.contains(&ItemId::ChainSpark), "Boss 2 must reward CHAIN SPARK!");
         assert_eq!(g.world.seals_count(), 1);
 
@@ -159,7 +164,7 @@ mod tests {
         g.world.rooms[clock].cleared = false;
         g.world.boss_intro = 0;
         g.world.enemies.clear();
-        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState::default(), false, false, false);
         assert!(g.world.items.contains(&ItemId::SunfireCore), "Boss 3 must reward SUNFIRE CORE!");
         assert_eq!(g.world.seals_count(), 2);
 
@@ -169,7 +174,7 @@ mod tests {
         g.world.rooms[cinder].cleared = false;
         g.world.boss_intro = 0;
         g.world.enemies.clear();
-        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState::default(), false, false, false);
         assert!(g.world.items.contains(&ItemId::PrismSplit), "Boss 4 must reward PRISM SPLIT!");
         assert_eq!(g.world.seals_count(), 3);
 
@@ -179,7 +184,7 @@ mod tests {
         g.world.room_grace = 0;
         g.world.px = 240.0;
         g.world.py = 20.0;
-        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false);
+        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false, false);
         assert_eq!(g.world.rooms[g.world.cur_room].name, "SPIRE ASCENT");
     }
 
@@ -190,9 +195,9 @@ mod tests {
         g.grant_item(ItemId::WindBoots);
         g.world.hp = 1;
 
-        g.world.px = 240.0;
+        g.world.px = 148.0;
         g.world.py = 240.0;
-        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false);
+        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false, false);
         assert_eq!(g.world.hp, g.world.stats.max_hp);
         let enc = g.export_meta();
 
@@ -205,7 +210,7 @@ mod tests {
         // Death respawns cleanly at Shrine keeping relics!
         g2.world.mode = Mode::Dead;
         g2.world.prev_a = false;
-        let _ = g2.step_frame(InputState { p1: btn::A, p2: 0 }, false, false);
+        let _ = g2.step_frame(InputState { p1: btn::A, p2: 0 }, false, false, false);
         assert_eq!(g2.world.mode, Mode::Playing);
         assert_eq!(g2.world.cur_room, g2.world.shrine_room);
         assert_eq!(g2.world.items, vec![ItemId::WindBoots]);
@@ -225,27 +230,27 @@ mod tests {
         g.world.room_grace = 0;
         g.world.px = 640.0;
         g.world.py = 240.0;
-        let _ = g.step_frame(InputState::default(), false, false);
+        let _ = g.step_frame(InputState::default(), false, false, false);
         assert!(g.world.cam_x > 0.0);
 
         g.world.px = 2.0;
-        let _ = g.step_frame(InputState { p1: btn::LEFT, p2: 0 }, false, false);
+        let _ = g.step_frame(InputState { p1: btn::LEFT, p2: 0 }, false, false, false);
         assert_eq!(g.world.rooms[g.world.cur_room].name, "CITADEL GATE");
-        for _ in 0..14 { let _ = g.step_frame(InputState::default(), false, false); }
+        for _ in 0..14 { let _ = g.step_frame(InputState::default(), false, false, false); }
 
         // START opens Pause Menu -> DOWN twice -> RELICS & STATS -> SELECT -> World Map
         g.world.prev_start = false;
-        let _ = g.step_frame(InputState { p1: btn::START, p2: 0 }, false, false);
+        let _ = g.step_frame(InputState { p1: btn::START, p2: 0 }, false, false, false);
         assert_eq!(g.world.mode, Mode::PauseMenu);
-        let _ = g.step_frame(InputState::default(), false, false);
-        let _ = g.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false);
-        let _ = g.step_frame(InputState::default(), false, false);
-        let _ = g.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false);
-        let _ = g.step_frame(InputState::default(), false, false);
-        let _ = g.step_frame(InputState { p1: btn::START, p2: 0 }, false, false);
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        let _ = g.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false, false);
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        let _ = g.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false, false);
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        let _ = g.step_frame(InputState { p1: btn::START, p2: 0 }, false, false, false);
         assert_eq!(g.world.mode, Mode::StatsView);
-        let _ = g.step_frame(InputState::default(), false, false);
-        let _ = g.step_frame(InputState { p1: btn::SELECT, p2: 0 }, false, false);
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        let _ = g.step_frame(InputState { p1: btn::SELECT, p2: 0 }, false, false, false);
         assert_eq!(g.world.mode, Mode::Paused);
 
         // Entering Flooded Descent (Sunken Crypt) triggers Biome 2 Discovery Card & persists!
@@ -256,7 +261,7 @@ mod tests {
         g.world.room_grace = 0;
         g.world.px = 2.0;
         g.world.py = 240.0;
-        let _ = g.step_frame(InputState { p1: btn::LEFT, p2: 0 }, false, false);
+        let _ = g.step_frame(InputState { p1: btn::LEFT, p2: 0 }, false, false, false);
         assert_eq!(g.world.rooms[g.world.cur_room].name, "FLOODED DESCENT");
         assert_eq!(g.world.biome_card.map(|(b, _)| b), Some(2));
         let enc = g.export_meta();
@@ -267,11 +272,11 @@ mod tests {
         // Title Screen EXIT option sets should_quit = true!
         let mut g3 = AmberGame::new(48_000, 0);
         assert!(!g3.should_quit);
-        let _ = g3.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false);
-        let _ = g3.step_frame(InputState::default(), false, false);
-        let _ = g3.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false);
-        let _ = g3.step_frame(InputState::default(), false, false);
-        let _ = g3.step_frame(InputState { p1: btn::START, p2: 0 }, false, false);
+        let _ = g3.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false, false);
+        let _ = g3.step_frame(InputState::default(), false, false, false);
+        let _ = g3.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false, false);
+        let _ = g3.step_frame(InputState::default(), false, false, false);
+        let _ = g3.step_frame(InputState { p1: btn::START, p2: 0 }, false, false, false);
         assert!(g3.should_quit, "Selecting EXIT on Title Screen must set should_quit!");
 
         // HardHat on elevated platform in East Cloister must NEVER walk off & fly!
@@ -280,20 +285,107 @@ mod tests {
         let east = g4.world.rooms.iter().position(|r| r.name == "EAST CLOISTER").unwrap();
         g4.world.cur_room = east;
         g4.world.rooms[east].cleared = false;
-        g4.world.enemies = vec![game::Enemy {
+        g4.world.enemies = vec![types::Enemy {
             kind: rooms::EnemyKind::HardHat,
             x: 464.0, y: 160.0, vx: 0.0, vy: 0.0, hp: 6, max_hp: 6,
-            alive: true, timer: 50, spawn_in: 0, is_elite: false,
+            alive: true, timer: 50, is_elite: false,
             shielded: false, telegraph: false, chill: 0, hurt_flash: 0,
         }];
         g4.world.px = 200.0;
         g4.world.py = 240.0;
         g4.world.cam_x = 200.0;
         for _ in 0..90 {
-            let _ = g4.step_frame(InputState::default(), false, false);
+            let _ = g4.step_frame(InputState::default(), false, false, false);
         }
         let hh = &g4.world.enemies[0];
         assert!(hh.x >= 400.0 && hh.x <= 528.0, "HardHat walked off platform to x={}", hh.x);
         assert!((hh.y - 160.0).abs() < 1.0, "HardHat floated to y={}", hh.y);
+    }
+
+    #[test]
+    fn staff_slash_pogo_cuts_bullets_and_builds_nova_soul() {
+        let mut g = AmberGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.px = 220.0;
+        g.world.py = 180.0;
+        g.world.on_ground = false;
+        g.world.vy = 2.0;
+        g.world.air_jumps_left = 0;
+        g.world.spell_charges = 0;
+        g.world.nova_soul = 0;
+        g.world.enemies = vec![types::Enemy {
+            kind: rooms::EnemyKind::HopSlime,
+            x: 220.0, y: 204.0, vx: 0.0, vy: 0.0, hp: 10, max_hp: 10,
+            alive: true, timer: 10, is_elite: false,
+            shielded: false, telegraph: false, chill: 0, hurt_flash: 0,
+        }];
+        g.world.projectiles = vec![types::Projectile {
+            x: 220.0, y: 196.0, vx: -1.0, vy: 0.0, damage: 1, size: 4, color: 0xFF5577,
+            friendly: false, bounces: 0, pierce: 0, frost: false, spark: false,
+            charged: false, life: 60, hit_ids: Vec::new(),
+        }];
+
+        // Downward slash pogo-bounces off Slime, cuts incoming bullet, and builds nova_soul!
+        let _ = g.step_frame(InputState { p1: btn::DOWN, p2: 0 }, false, false, true);
+        assert!(g.world.vy < -5.0, "Downward slash must pogo bounce, got vy={}", g.world.vy);
+        assert!(g.world.enemies[0].hp < 10, "Slash must damage enemy!");
+        assert!(g.world.projectiles.is_empty(), "Slash must cut incoming enemy bullet!");
+        assert!(g.world.nova_soul >= 2, "Slash hit + bullet cut must charge nova_soul, got {}", g.world.nova_soul);
+    }
+
+    #[test]
+    fn merchant_purchase_and_mv2_save_round_trip() {
+        let mut g = AmberGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.gold = 35;
+        // Buy one-time VitalChalice (28G, shop_bit 0) in CITADEL GATE at (410, 240)
+        g.world.px = 410.0;
+        g.world.py = 240.0;
+        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false, false);
+        assert_eq!(g.world.gold, 7);
+        assert!(g.world.items.contains(&ItemId::VitalChalice));
+        assert_ne!(g.world.shop_bought & 1, 0);
+
+        let enc = g.export_meta();
+        assert!(enc.starts_with("mv2,"));
+        let mut g2 = AmberGame::new(48_000, 0);
+        g2.load_meta(&enc);
+        g2.continue_from_save();
+        assert_eq!(g2.world.shop_bought & 1, 1);
+        assert!(g2.world.items.contains(&ItemId::VitalChalice));
+        let chalice = g2.world.rooms[0].pedestals.iter().find(|p| p.shop_bit == Some(0)).unwrap();
+        assert!(chalice.taken, "Purchased shop relic must stay taken after reload!");
+    }
+
+    #[test]
+    fn bench_style_respawn_keeps_cleared_room_until_shrine_rest() {
+        let mut g = AmberGame::new(48_000, 0);
+        g.restart(0, true);
+        let east = g.world.rooms.iter().position(|r| r.name == "EAST CLOISTER").unwrap();
+        g.world.cur_room = east;
+        g.world.rooms[east].cleared = true;
+        g.world.enemies.clear();
+
+        // Leave and re-enter East Cloister -> stays cleared!
+        g.world.room_grace = 0;
+        g.world.px = 2.0;
+        g.world.py = 240.0;
+        let _ = g.step_frame(InputState { p1: btn::LEFT, p2: 0 }, false, false, false);
+        assert_eq!(g.world.rooms[g.world.cur_room].name, "CITADEL GATE");
+        for _ in 0..14 { let _ = g.step_frame(InputState::default(), false, false, false); }
+        g.world.room_grace = 0;
+        g.world.px = 478.0;
+        g.world.py = 240.0;
+        let _ = g.step_frame(InputState { p1: btn::RIGHT, p2: 0 }, false, false, false);
+        for _ in 0..14 { let _ = g.step_frame(InputState::default(), false, false, false); }
+        assert_eq!(g.world.rooms[g.world.cur_room].name, "EAST CLOISTER");
+        assert!(g.world.rooms[east].cleared, "Cleared normal room must stay cleared before shrine rest!");
+
+        // Return to Shrine in Citadel Gate and rest -> regular rooms respawn!
+        g.world.cur_room = 0;
+        g.world.px = 148.0;
+        g.world.py = 240.0;
+        let _ = g.step_frame(InputState { p1: btn::UP, p2: 0 }, false, false, false);
+        assert!(!g.world.rooms[east].cleared, "Resting at Shrine must respawn regular rooms!");
     }
 }

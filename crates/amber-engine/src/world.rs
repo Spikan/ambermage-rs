@@ -95,6 +95,7 @@ pub struct WorldRoom {
     pub pedestals: Vec<Pedestal>,
     pub urns: Vec<Urn>,
     pub shrine: Option<(f32, f32)>,
+    pub merchant: Option<(f32, f32)>,
     pub gates: Vec<RoomGate>,
     pub torches: Vec<(i32, i32)>,
     /// Unique persistent boss bit `0..=4` (`4` = Final Boss Solar Sovereign victory!).
@@ -306,6 +307,7 @@ pub fn build_world() -> Vec<WorldRoom> {
             Urn { x: (rw - 4) as f32 * 16.0, y: (rh - 2) as f32 * 16.0, broken: false },
         ];
         let mut shrine = None;
+        let mut merchant = None;
         let mut gates = Vec::new();
         let mut torches = vec![(84, 152), (396, 152)];
         let mut boss_id = None;
@@ -316,8 +318,25 @@ pub fn build_world() -> Vec<WorldRoom> {
         match (sp.gx, sp.gy) {
             // ── 1. DUSK CITADEL ────────────────────────────────────────────
             (0, 0) => {
-                // Citadel Gate: central Hub Shrine! Open RIGHT -> Boss 1; FROST LEFT -> Crypt; SOLAR DOWN -> Secret; UP -> 3-Seal Gate!
-                shrine = Some((240.0, 240.0));
+                // Citadel Gate: Hub Shrine + Hollow Knight-style Merchant stall (clear of the Solar grate!)
+                shrine = Some((148.0, 240.0));
+                merchant = Some((336.0, 240.0));
+                pedestals.push(Pedestal {
+                    kind: PedestalKind::SoulOrb,
+                    x: 374.0,
+                    y: 240.0,
+                    price: 12,
+                    taken: false,
+                    shop_bit: None,
+                });
+                pedestals.push(Pedestal {
+                    kind: PedestalKind::Relic(ItemId::VitalChalice),
+                    x: 410.0,
+                    y: 240.0,
+                    price: 28,
+                    taken: false,
+                    shop_bit: Some(0),
+                });
                 fill(&mut tiles, 4, 11, 8, 11, RoomTile::Platform);
                 fill(&mut tiles, 21, 11, 25, 11, RoomTile::Platform);
                 fill(&mut tiles, 12, 8, 17, 8, RoomTile::Platform);
@@ -343,6 +362,7 @@ pub fn build_world() -> Vec<WorldRoom> {
                     y: 240.0,
                     price: 0,
                     taken: false,
+                    shop_bit: None,
                 });
                 pedestals.push(Pedestal {
                     kind: PedestalKind::Relic(ItemId::VitalChalice),
@@ -350,6 +370,7 @@ pub fn build_world() -> Vec<WorldRoom> {
                     y: 240.0,
                     price: 0,
                     taken: false,
+                    shop_bit: None,
                 });
                 spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 240.0, y: 240.0, is_elite: true });
             }
@@ -389,6 +410,7 @@ pub fn build_world() -> Vec<WorldRoom> {
                     y: 240.0,
                     price: 0,
                     taken: false,
+                    shop_bit: None,
                 });
                 gates.push(RoomGate { side: DoorSide::Right, kind: GateKind::Solar, flag_id: 5 });
                 torches = vec![(100, 140), (380, 140)];
@@ -446,6 +468,7 @@ pub fn build_world() -> Vec<WorldRoom> {
                     y: 240.0,
                     price: 0,
                     taken: false,
+                    shop_bit: None,
                 });
                 spawns.push(EnemySpawn { kind: EnemyKind::HopSlime, x: 160.0, y: 240.0, is_elite: true });
                 spawns.push(EnemySpawn { kind: EnemyKind::FlutterWisp, x: 320.0, y: 92.0, is_elite: false });
@@ -487,8 +510,25 @@ pub fn build_world() -> Vec<WorldRoom> {
                 torches = vec![(140, 140), (360, 130), (600, 130), (820, 140)];
             }
             (1, 2) => {
-                // Relay Atrium (Clockwork Save Shrine!)
-                shrine = Some((240.0, 240.0));
+                // Relay Atrium (Clockwork Save Shrine + travelling Merchant!)
+                shrine = Some((156.0, 240.0));
+                merchant = Some((316.0, 240.0));
+                pedestals.push(Pedestal {
+                    kind: PedestalKind::NovaFlask,
+                    x: 356.0,
+                    y: 240.0,
+                    price: 16,
+                    taken: false,
+                    shop_bit: None,
+                });
+                pedestals.push(Pedestal {
+                    kind: PedestalKind::Relic(ItemId::SwiftMantle),
+                    x: 396.0,
+                    y: 240.0,
+                    price: 34,
+                    taken: false,
+                    shop_bit: Some(1),
+                });
                 fill(&mut tiles, 5, 12, 9, 12, RoomTile::Platform);
                 fill(&mut tiles, 20, 12, 24, 12, RoomTile::Platform);
                 torches = vec![(100, 140), (380, 140)];
@@ -504,6 +544,7 @@ pub fn build_world() -> Vec<WorldRoom> {
                     y: 8.0 * 16.0,
                     price: 0,
                     taken: false,
+                    shop_bit: None,
                 });
                 spawns.push(EnemySpawn { kind: EnemyKind::Gargoyle, x: 112.0, y: 11.0 * 16.0, is_elite: true });
                 spawns.push(EnemySpawn { kind: EnemyKind::HardHat, x: 340.0, y: 240.0, is_elite: false });
@@ -614,6 +655,7 @@ pub fn build_world() -> Vec<WorldRoom> {
             pedestals,
             urns,
             shrine,
+            merchant,
             gates,
             torches,
             boss_id,

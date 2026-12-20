@@ -1,6 +1,6 @@
 //! Native Windows desktop runner for Amber Mage (100% original, ROM-free).
 //! Crisp 480x270 16:9 pixel canvas, 60 Hz fixed loop, live cpal stereo chiptune audio,
-//! PS5 DualSense native HID + gilrs gamepad support, live rewind, and F8 stats overlay.
+//! PS5 DualSense native HID + gilrs gamepad support, aimed Staff Slash/Pogo, and F8 stats overlay.
 
 mod dualsense;
 mod gamepad;
@@ -136,7 +136,7 @@ impl AudioOutput {
     }
 }
 
-fn read_keyboard(win: &Window) -> (u8, bool, bool) {
+fn read_keyboard(win: &Window) -> (u8, bool, bool, bool) {
     let mut m = 0u8;
     if win.is_key_down(Key::Left) || win.is_key_down(Key::A) { m |= btn::LEFT; }
     if win.is_key_down(Key::Right) || win.is_key_down(Key::D) { m |= btn::RIGHT; }
@@ -148,7 +148,8 @@ fn read_keyboard(win: &Window) -> (u8, bool, bool) {
     if win.is_key_down(Key::Tab) || win.is_key_down(Key::P) { m |= btn::SELECT; }
     let dash = win.is_key_down(Key::LeftShift) || win.is_key_down(Key::RightShift) || win.is_key_down(Key::K);
     let spell = win.is_key_down(Key::Q) || win.is_key_down(Key::E);
-    (m, dash, spell)
+    let slash = win.is_key_down(Key::C) || win.is_key_down(Key::L);
+    (m, dash, spell, slash)
 }
 
 const SAVE_FILE: &str = "ambermage_mv_save.txt";
@@ -159,14 +160,14 @@ fn main() {
         .map(|d| d.as_nanos() as u64)
         .unwrap_or(0xA5B3_1987);
 
-    println!("Amber Mage — Arcane Relics Roguelike (seed {seed:016X})");
+    println!("Amber Mage — Arcane Citadel (seed {seed:016X})");
     println!("  Arrows/WASD/D-Pad : Move (stop-on-a-dime Mega Man feel!)");
     println!("  Z / Space / Cross : Jump (coyote + buffer + variable height)");
     println!("  X / J / Square    : Cast (hold to charge with Sunfire Core!)");
+    println!("  C / L / Triangle  : Staff Slash (cuts bullets; Down = Pogo!)");
     println!("  Shift / K / R1    : Arcade Dash (brief i-frames + afterimages)");
-    println!("  Q / E / L1        : Solar Nova Active Spell (purges bullets + slows time)");
-    println!("  Backspace / L2    : Live Rewind (up to 10s)");
-    println!("  F6: Stereo/Mono   | F8: Hitbox & Relic Stats | M: Music | R: New Run");
+    println!("  Q / E / L1        : Solar Nova (recharges via Soul hits!)");
+    println!("  Enter: Pause Menu | Tab / P: World Map | F6: Stereo | F8: Box | M: Music");
 
     let audio = AudioOutput::open();
     let mut game = AmberGame::new(audio.sample_rate, seed);
@@ -210,20 +211,16 @@ fn main() {
             game.restart(ns, true);
         }
 
-        let (kb_mask, kb_dash, kb_spell) = read_keyboard(&win);
+        let (kb_mask, kb_dash, kb_spell, kb_slash) = read_keyboard(&win);
         let pad = pads.poll();
-        let rewinding = win.is_key_down(Key::Backspace) || pad.rewind;
-
-        if rewinding {
-            game.rewind_frame();
-            let biome = game.world.rooms[game.world.cur_room].biome;
-            let silence = game.audio.step_frame_stereo_floor(false, false, biome);
-            if !muted { audio.push_stereo(&silence); }
-        } else {
-            let input = InputState { p1: kb_mask | pad.nes_mask, p2: 0 };
-            let stereo = game.step_frame(input, kb_dash || pad.weapon_next, kb_spell || pad.weapon_prev);
-            if !muted { audio.push_stereo(&stereo); }
-        }
+        let input = InputState { p1: kb_mask | pad.nes_mask, p2: 0 };
+        let stereo = game.step_frame(
+            input,
+            kb_dash || pad.weapon_next,
+            kb_spell || pad.weapon_prev,
+            kb_slash || pad.rapid_fire,
+        );
+        if !muted { audio.push_stereo(&stereo); }
 
         if game.take_meta_dirty() {
             let _ = std::fs::write(SAVE_FILE, game.export_meta());
