@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cube_engine::{btn, CubeGame, InputState, SCREEN_H, SCREEN_W};
+use cube_engine::{btn, CubeGame, InputDevice, InputState, SCREEN_H, SCREEN_W};
 use gamepad::GamepadManager;
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
 
@@ -297,6 +297,16 @@ fn main() {
             }
         }
         game.set_analog_aim(aim_x, aim_y);
+
+        if pad.active {
+            game.set_input_device(if pad.is_playstation {
+                InputDevice::PlayStation
+            } else {
+                InputDevice::Xbox
+            });
+        } else if kb_mask != 0 || kb_slide || kb_spikes || mouse_slide || mouse_spikes {
+            game.set_input_device(InputDevice::KeyboardMouse);
+        }
 
         let input = InputState {
             buttons: kb_mask | pad.buttons,

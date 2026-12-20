@@ -382,8 +382,15 @@
     bindTouchBtn('btn-slide', (v) => { touchSlide = v; });
     bindTouchBtn('btn-prism', (v) => { touchPrism = v; });
 
+    let activeInputDevice = isTouchDevice ? 3 : 0; // 0=KB/M, 1=Xbox, 2=PlayStation, 3=Touch
+    function isPlayStationPad(gp) {
+      const s = (gp.id || '').toLowerCase();
+      return s.includes('playstation') || s.includes('dualsense') || s.includes('dualshock') || s.includes('054c') || s.includes('sony');
+    }
+
     function readInputs() {
       let m = touchMask;
+      const kbActive = keys.size > 0;
       if (keys.has('ArrowLeft') || keys.has('KeyA')) m |= BTN.LEFT;
       if (keys.has('ArrowRight') || keys.has('KeyD')) m |= BTN.RIGHT;
       if (keys.has('ArrowUp') || keys.has('KeyW')) m |= BTN.UP;
@@ -395,6 +402,12 @@
       let slide = touchSlide || mouseSlideHeld || canvasAimActive || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK') || keys.has('KeyX') || keys.has('KeyJ');
       let prism = touchPrism || mousePrismHeld || keys.has('KeyC') || keys.has('KeyQ') || keys.has('KeyE');
       let aimX = 0, aimY = 0;
+
+      if (touchMask !== 0 || touchSlide || touchPrism || canvasAimActive) {
+        activeInputDevice = 3;
+      } else if (kbActive || mouseSlideHeld || mousePrismHeld) {
+        activeInputDevice = 0;
+      }
 
       const kbDirs = (m & (BTN.LEFT | BTN.RIGHT | BTN.UP | BTN.DOWN)) !== 0;
       if (kbDirs && !mouseSlideHeld && !mousePrismHeld) {
@@ -416,18 +429,20 @@
       for (const gp of pads) {
         if (!gp) continue;
         const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
-        if (Math.hypot(ax, ay) > 0.22) { aimX = ax; aimY = ay; mouseAimActive = false; }
-        if (gp.buttons[14]?.pressed || ax < -0.35) m |= BTN.LEFT;
-        if (gp.buttons[15]?.pressed || ax > 0.35) m |= BTN.RIGHT;
-        if (gp.buttons[12]?.pressed || ay < -0.35) m |= BTN.UP;
-        if (gp.buttons[13]?.pressed || ay > 0.35) m |= BTN.DOWN;
-        if (gp.buttons[0]?.pressed || gp.buttons[1]?.pressed) m |= BTN.A;
-        if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed) slide = true;
-        if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed) prism = true;
-        if (gp.buttons[9]?.pressed) m |= BTN.START;
-        if (gp.buttons[8]?.pressed) m |= BTN.SELECT;
+        let gpUsed = false;
+        if (Math.hypot(ax, ay) > 0.22) { aimX = ax; aimY = ay; mouseAimActive = false; gpUsed = true; }
+        if (gp.buttons[14]?.pressed || ax < -0.35) { m |= BTN.LEFT; gpUsed = true; }
+        if (gp.buttons[15]?.pressed || ax > 0.35) { m |= BTN.RIGHT; gpUsed = true; }
+        if (gp.buttons[12]?.pressed || ay < -0.35) { m |= BTN.UP; gpUsed = true; }
+        if (gp.buttons[13]?.pressed || ay > 0.35) { m |= BTN.DOWN; gpUsed = true; }
+        if (gp.buttons[0]?.pressed || gp.buttons[1]?.pressed) { m |= BTN.A; gpUsed = true; }
+        if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed) { slide = true; gpUsed = true; }
+        if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed) { prism = true; gpUsed = true; }
+        if (gp.buttons[9]?.pressed) { m |= BTN.START; gpUsed = true; }
+        if (gp.buttons[8]?.pressed) { m |= BTN.SELECT; gpUsed = true; }
+        if (gpUsed) activeInputDevice = isPlayStationPad(gp) ? 2 : 1;
       }
-      return { mask: m, slide, spikes: prism, aimX, aimY };
+      return { mask: m, slide, spikes: prism, aimX, aimY, device: activeInputDevice };
     }
 
     let wasmRestart = null;
@@ -501,7 +516,8 @@
         acc += dt;
         while (acc >= FRAME_MS) {
           acc -= FRAME_MS;
-          const { mask, slide, spikes, aimX, aimY } = readInputs();
+          const { mask, slide, spikes, aimX, aimY, device } = readInputs();
+          if (ex.set_input_device) ex.set_input_device(device);
           if (ex.set_aim) ex.set_aim(aimX, aimY);
           ex.step(mask, slide ? 1 : 0, spikes ? 1 : 0, musicEnabled ? 1 : 0, stereoWarm ? 1 : 0);
           persistMetaIfDirty();

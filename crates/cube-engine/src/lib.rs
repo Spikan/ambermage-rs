@@ -20,7 +20,7 @@ pub use items::{ItemId, Stats};
 pub use rooms::{floor_biome, Biome, PedestalKind, RoomKind};
 pub use save::MetaSave;
 pub use traits::{btn, InputState};
-pub use types::{Mode, Speaker, SpikeFace};
+pub use types::{InputDevice, Mode, Speaker, SpikeFace};
 pub use world::{build_world, DoorSide, RoomGate, WorldRoom};
 
 #[cfg(test)]
@@ -353,5 +353,49 @@ mod tests {
         }
         let _ = g.step_frame(InputState { buttons: btn::JUMP }, false, false);
         assert_eq!(g.world.mode, Mode::Playing, "Pressing Jump after frame 18 must start Act I!");
+    }
+
+    #[test]
+    fn input_device_switches_prompts_cleanly_across_modes() {
+        let mut g = CubeGame::new(48_000, 0);
+        assert_eq!(g.world.input_device, InputDevice::KeyboardMouse);
+        assert_eq!(g.world.input_device.jump(), "Z");
+        assert_eq!(g.world.input_device.dash(), "X");
+
+        g.set_input_device(InputDevice::PlayStation);
+        assert_eq!(g.world.input_device.jump(), "Cross");
+        assert_eq!(g.world.input_device.dash(), "Square");
+        assert_eq!(g.world.input_device.spikes(), "L1");
+        assert_eq!(g.world.input_device.map(), "Share");
+        assert_eq!(g.world.input_device.pause(), "Options");
+
+        g.set_input_device(InputDevice::Xbox);
+        assert_eq!(g.world.input_device.jump(), "A");
+        assert_eq!(g.world.input_device.back(), "B");
+        assert_eq!(g.world.input_device.spikes(), "LB");
+        assert_eq!(g.world.input_device.map(), "View");
+        assert_eq!(g.world.input_device.pause(), "Menu");
+
+        g.set_input_device(InputDevice::Touch);
+        assert_eq!(g.world.input_device.tutorial_tap_chip(), "SWIPE");
+        assert_eq!(g.world.input_device.tutorial_begin_prompt(), "Tap Jump to begin");
+
+        // Smoke-render every prompt-bearing screen under each device
+        for id in 0..4u8 {
+            g.set_input_device(InputDevice::from_id(id));
+            for mode in [
+                Mode::Title,
+                Mode::DashTutorial,
+                Mode::Playing,
+                Mode::PauseMenu,
+                Mode::StatsView,
+                Mode::Dead,
+                Mode::Won,
+            ] {
+                g.world.mode = mode;
+                g.world.show_controls = mode == Mode::Title;
+                g.render();
+            }
+        }
     }
 }

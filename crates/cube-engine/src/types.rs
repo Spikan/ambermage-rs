@@ -18,6 +18,189 @@ pub enum Mode {
     Won,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InputDevice {
+    #[default]
+    KeyboardMouse,
+    Xbox,
+    PlayStation,
+    Touch,
+}
+
+impl InputDevice {
+    pub fn from_id(id: u8) -> Self {
+        match id {
+            1 => Self::Xbox,
+            2 => Self::PlayStation,
+            3 => Self::Touch,
+            _ => Self::KeyboardMouse,
+        }
+    }
+
+    pub fn up(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Up",
+            Self::Xbox | Self::PlayStation => "D-Up",
+            Self::Touch => "Up",
+        }
+    }
+
+    pub fn nav_vertical(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Up/Down",
+            Self::Xbox | Self::PlayStation => "D-Pad",
+            Self::Touch => "Up/Down",
+        }
+    }
+
+    pub fn jump(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Z",
+            Self::Xbox => "A",
+            Self::PlayStation => "Cross",
+            Self::Touch => "Jump",
+        }
+    }
+
+    pub fn jump_wide(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Z / Space",
+            Self::Xbox => "A",
+            Self::PlayStation => "Cross",
+            Self::Touch => "Jump",
+        }
+    }
+
+    pub fn dash(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "X",
+            Self::Xbox => "X",
+            Self::PlayStation => "Square",
+            Self::Touch => "Dash",
+        }
+    }
+
+    pub fn back(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "X",
+            Self::Xbox => "B",
+            Self::PlayStation => "Circle",
+            Self::Touch => "Back",
+        }
+    }
+
+    pub fn confirm(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Z",
+            Self::Xbox => "A",
+            Self::PlayStation => "Cross",
+            Self::Touch => "Tap",
+        }
+    }
+
+    pub fn confirm_pair(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Enter/Z",
+            Self::Xbox => "Menu/A",
+            Self::PlayStation => "Opt/Cross",
+            Self::Touch => "Jump",
+        }
+    }
+
+    pub fn map(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Tab",
+            Self::Xbox => "View",
+            Self::PlayStation => "Share",
+            Self::Touch => "Map",
+        }
+    }
+
+    pub fn pause(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Enter",
+            Self::Xbox => "Menu",
+            Self::PlayStation => "Options",
+            Self::Touch => "Menu",
+        }
+    }
+
+    pub fn spikes(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "C",
+            Self::Xbox => "LB",
+            Self::PlayStation => "L1",
+            Self::Touch => "Spikes",
+        }
+    }
+
+    pub fn skate_dirs(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "L/R",
+            Self::Xbox | Self::PlayStation => "Stick",
+            Self::Touch => "Pad",
+        }
+    }
+
+    pub fn tutorial_tap_chip(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse | Self::Xbox => "TAP X",
+            Self::PlayStation => "TAP SQ",
+            Self::Touch => "SWIPE",
+        }
+    }
+
+    pub fn tutorial_hold_chip(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse | Self::Xbox => "HOLD X",
+            Self::PlayStation => "HOLD SQ",
+            Self::Touch => "HOLD",
+        }
+    }
+
+    pub fn tutorial_skate_chip(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse | Self::Xbox | Self::PlayStation => "L/R x2",
+            Self::Touch => "PAD x2",
+        }
+    }
+
+    pub fn tutorial_tap_hint(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Quick tap X or Left-Click to dash through enemies.",
+            Self::Xbox => "Quick tap X or RT to dash through enemies.",
+            Self::PlayStation => "Quick tap Square or R1 to dash through enemies.",
+            Self::Touch => "Swipe quickly on screen to dash through enemies.",
+        }
+    }
+
+    pub fn tutorial_hold_hint(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Hold X or Left-Click to slow time, aim, and release.",
+            Self::Xbox => "Hold X or RT to slow time, aim, and release.",
+            Self::PlayStation => "Hold Square or R1 to slow time, aim, and release.",
+            Self::Touch => "Drag on screen to slow time, aim, and release.",
+        }
+    }
+
+    pub fn tutorial_skate_hint(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Double-tap Left or Right to glide and jump farther.",
+            Self::Xbox | Self::PlayStation => "Double-tap stick Left/Right to glide and jump farther.",
+            Self::Touch => "Double-tap D-pad Left/Right to glide and jump farther.",
+        }
+    }
+
+    pub fn tutorial_begin_prompt(self) -> &'static str {
+        match self {
+            Self::KeyboardMouse => "Z / Enter / Click to begin",
+            Self::Xbox => "A / Menu to begin",
+            Self::PlayStation => "Cross / Options to begin",
+            Self::Touch => "Tap Jump to begin",
+        }
+    }
+}
+
 /// Which single cardinal face of The Cube deploys triangular Frost Spikes!
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpikeFace {
@@ -266,5 +449,6 @@ pub struct WorldState {
     pub pause_cursor: u8,
     pub overwrite_cursor: u8,
     pub tutorial_tick: u16,
+    pub input_device: InputDevice,
     pub room_grace: u8,
 }

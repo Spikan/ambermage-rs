@@ -304,12 +304,18 @@ mod imp {
                 return GamepadActions::default();
             }
 
+            let active = st.buttons != 0
+                || st.slide_held
+                || st.spikes_held
+                || (st.aim_x * st.aim_x + st.aim_y * st.aim_y) > 0.048;
             GamepadActions {
                 buttons: st.buttons,
                 slide_held: st.slide_held,
                 spikes_held: st.spikes_held,
                 aim_x: st.aim_x,
                 aim_y: st.aim_y,
+                active,
+                is_playstation: true,
             }
         }
     }

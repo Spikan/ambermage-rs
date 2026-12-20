@@ -16,8 +16,8 @@ use crate::rooms::{EnemyKind, PedestalKind, RoomKind, RoomTile, TILE};
 use crate::save::MetaSave;
 use crate::traits::{btn, InputState};
 use crate::types::{
-    DamagePop, Dialogue, Enemy, Mode, Particle, Pickup, PickupKind, Projectile, Speaker, SpikeFace,
-    Transition, WorldState,
+    DamagePop, Dialogue, Enemy, InputDevice, Mode, Particle, Pickup, PickupKind, Projectile,
+    Speaker, SpikeFace, Transition, WorldState,
 };
 use crate::world::{build_world, DoorSide};
 
@@ -85,6 +85,10 @@ impl CubeGame {
             self.world.analog_x = 0.0;
             self.world.analog_y = 0.0;
         }
+    }
+
+    pub fn set_input_device(&mut self, device: InputDevice) {
+        self.world.input_device = device;
     }
 
     pub fn load_meta(&mut self, encoded: &str) {
@@ -293,6 +297,7 @@ impl CubeGame {
             pause_cursor: 0,
             overwrite_cursor: 0,
             tutorial_tick: 0,
+            input_device: InputDevice::default(),
             room_grace: 0,
         }
     }

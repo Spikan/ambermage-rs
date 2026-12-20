@@ -13,6 +13,19 @@ pub struct GamepadActions {
     pub spikes_held: bool,
     pub aim_x: f32,
     pub aim_y: f32,
+    pub active: bool,
+    pub is_playstation: bool,
+}
+
+fn is_playstation_name(name: &str) -> bool {
+    let l = name.to_ascii_lowercase();
+    l.contains("playstation")
+        || l.contains("dualsense")
+        || l.contains("dualshock")
+        || l.contains("sony")
+        || l.contains("ps4")
+        || l.contains("ps5")
+        || l.contains("wireless controller")
 }
 
 pub struct GamepadManager {
@@ -66,51 +79,84 @@ impl GamepadManager {
                 let dx = gp.value(Axis::DPadX);
                 let dy = gp.value(Axis::DPadY);
 
+                let mut gp_used = false;
+                let mut gp_aim_x = 0.0f32;
+                let mut gp_aim_y = 0.0f32;
+                let mut gp_btns = 0u8;
+                let mut gp_slide = false;
+                let mut gp_spikes = false;
+
                 if gp.is_pressed(Button::DPadUp) || ly > STICK_DEADZONE || dy > STICK_DEADZONE {
-                    out.buttons |= btn::UP;
+                    gp_btns |= btn::UP;
                 }
                 if gp.is_pressed(Button::DPadDown) || ly < -STICK_DEADZONE || dy < -STICK_DEADZONE {
-                    out.buttons |= btn::DOWN;
+                    gp_btns |= btn::DOWN;
                 }
                 if gp.is_pressed(Button::DPadLeft) || lx < -STICK_DEADZONE || dx < -STICK_DEADZONE {
-                    out.buttons |= btn::LEFT;
+                    gp_btns |= btn::LEFT;
                 }
                 if gp.is_pressed(Button::DPadRight) || lx > STICK_DEADZONE || dx > STICK_DEADZONE {
-                    out.buttons |= btn::RIGHT;
+                    gp_btns |= btn::RIGHT;
                 }
                 if (lx * lx + ly * ly).sqrt() > 0.22 {
-                    out.aim_x = lx;
-                    out.aim_y = -ly;
+                    gp_aim_x = lx;
+                    gp_aim_y = -ly;
+                    gp_used = true;
                 }
 
                 if gp.is_pressed(Button::South) || gp.is_pressed(Button::East) {
-                    out.buttons |= btn::JUMP;
+                    gp_btns |= btn::JUMP;
                 }
                 if gp.is_pressed(Button::West) || gp.is_pressed(Button::RightTrigger) {
-                    out.buttons |= btn::SLIDE;
-                    out.slide_held = true;
+                    gp_btns |= btn::SLIDE;
+                    gp_slide = true;
                 }
                 if gp.is_pressed(Button::North)
                     || gp.is_pressed(Button::LeftTrigger)
                     || gp.is_pressed(Button::LeftTrigger2)
                 {
-                    out.spikes_held = true;
+                    gp_spikes = true;
                 }
                 if gp.is_pressed(Button::Start) {
-                    out.buttons |= btn::PAUSE;
+                    gp_btns |= btn::PAUSE;
                 }
                 if gp.is_pressed(Button::Select) {
-                    out.buttons |= btn::MAP;
+                    gp_btns |= btn::MAP;
+                }
+
+                if gp_btns != 0 || gp_slide || gp_spikes {
+                    gp_used = true;
+                }
+                out.buttons |= gp_btns;
+                out.slide_held |= gp_slide;
+                out.spikes_held |= gp_spikes;
+                if gp_aim_x != 0.0 || gp_aim_y != 0.0 {
+                    out.aim_x = gp_aim_x;
+                    out.aim_y = gp_aim_y;
+                }
+                if gp_used {
+                    out.active = true;
+                    if is_playstation_name(gp.name()) {
+                        out.is_playstation = true;
+                    }
                 }
             }
         }
 
+        let ds_active = ds.buttons != 0
+            || ds.slide_held
+            || ds.spikes_held
+            || (ds.aim_x * ds.aim_x + ds.aim_y * ds.aim_y) > 0.048;
         out.buttons |= ds.buttons;
         out.slide_held |= ds.slide_held;
         out.spikes_held |= ds.spikes_held;
         if (ds.aim_x * ds.aim_x + ds.aim_y * ds.aim_y) > 0.048 {
             out.aim_x = ds.aim_x;
             out.aim_y = ds.aim_y;
+        }
+        if ds_active {
+            out.active = true;
+            out.is_playstation = true;
         }
         out
     }

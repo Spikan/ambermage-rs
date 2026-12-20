@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use cube_engine::{CubeGame, InputState, SCREEN_H, SCREEN_W};
+use cube_engine::{CubeGame, InputDevice, InputState, SCREEN_H, SCREEN_W};
 
 struct WebState {
     game: CubeGame,
@@ -103,6 +103,15 @@ pub extern "C" fn set_aim(ax: f32, ay: f32) {
     STATE.with(|s| {
         if let Some(ref mut st) = *s.borrow_mut() {
             st.game.set_analog_aim(ax, ay);
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn set_input_device(id: u8) {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            st.game.set_input_device(InputDevice::from_id(id));
         }
     });
 }
