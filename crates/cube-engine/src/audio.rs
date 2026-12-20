@@ -66,6 +66,7 @@ pub struct ChiptuneEngine {
     sfx_wav_map: [Option<usize>; SFX_COUNT],
     midi_out: Vec<MidiEvent>,
     midi_active: Vec<ActiveMidiNote>,
+    midi_queue: Vec<(u8, u8, u8, u16, u16)>, // (ch, key, vel, dur_frames, delay_frames)
     midi_presets: [u8; 16],
     step_tick: u32,
     step_idx: usize,
@@ -85,6 +86,7 @@ impl ChiptuneEngine {
             sfx_wav_map: [None; SFX_COUNT],
             midi_out: Vec::with_capacity(32),
             midi_active: Vec::with_capacity(24),
+            midi_queue: Vec::with_capacity(16),
             midi_presets: [255; 16],
             step_tick: 0,
             step_idx: 0,
@@ -185,15 +187,17 @@ impl ChiptuneEngine {
                     return;
                 }
                 Sfx::Jump => {
-                    // Subtle wooden marimba hop (preset 12)
-                    self.emit_midi_program(5, 12);
-                    self.emit_midi_note(5, 67, 76, 5);
+                    // Springy rising 2-note lift (C4 -> G4) instead of a flat single bonk!
+                    self.emit_midi_program(5, 12); // Marimba
+                    self.emit_midi_note(5, 60, 58, 3);
+                    self.midi_queue.push((5, 67, 68, 5, 2));
                     return;
                 }
                 Sfx::Pickup => {
-                    // Crisp glockenspiel / music box coin sparkle (preset 9)
-                    self.emit_midi_program(5, 9);
-                    self.emit_midi_note(5, 86, 84, 9);
+                    // Classic bright 2-note coin sparkle (B5 -> E6)!
+                    self.emit_midi_program(5, 9); // Glockenspiel
+                    self.emit_midi_note(5, 83, 76, 4);
+                    self.midi_queue.push((5, 88, 86, 10, 3));
                     return;
                 }
                 Sfx::UiMove => {
@@ -203,8 +207,8 @@ impl ChiptuneEngine {
                 }
                 Sfx::UiConfirm => {
                     self.emit_midi_program(5, 10);
-                    self.emit_midi_note(5, 74, 74, 11);
-                    self.emit_midi_note(5, 81, 72, 13);
+                    self.emit_midi_note(5, 74, 72, 6);
+                    self.midi_queue.push((5, 81, 76, 12, 3));
                     return;
                 }
                 Sfx::UiCancel => {
@@ -215,7 +219,11 @@ impl ChiptuneEngine {
                 Sfx::ItemGet => {
                     self.emit_midi_program(4, 14);
                     for (i, &k) in [62u8, 66, 69, 74, 78].iter().enumerate() {
-                        self.emit_midi_note(4, k, 88, 28 + (i as u16) * 4);
+                        if i == 0 {
+                            self.emit_midi_note(4, k, 88, 28);
+                        } else {
+                            self.midi_queue.push((4, k, 88, 30, (i as u16) * 4));
+                        }
                     }
                     return;
                 }
@@ -409,8 +417,18 @@ impl ChiptuneEngine {
             }
         }
 
-        // Expire finished SoundFont MIDI notes cleanly so nothing ever hangs!
+        // Expire finished SoundFont MIDI notes & fire staggered arpeggio events
         if self.external_sf2 {
+            let mut k = 0;
+            while k < self.midi_queue.len() {
+                if self.midi_queue[k].4 == 0 {
+                    let (ch, key, vel, dur, _) = self.midi_queue.swap_remove(k);
+                    self.emit_midi_note(ch, key, vel, dur);
+                } else {
+                    self.midi_queue[k].4 -= 1;
+                    k += 1;
+                }
+            }
             let mut j = 0;
             while j < self.midi_active.len() {
                 if self.midi_active[j].frames_left <= 1 {
