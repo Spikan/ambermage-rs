@@ -100,7 +100,7 @@ mod tests {
     }
 
     #[test]
-    fn prism_redirects_horizontal_slide_vertically_and_boss1_unlocks_prism() {
+    fn frost_spikes_unlock_stick_to_walls_stop_ray_and_deal_bonus_damage() {
         let mut g = AmberGame::new(48_000, 0);
         g.restart(0, true);
         g.world.fade_dir = 0;
@@ -111,36 +111,59 @@ mod tests {
         g.world.boss_drop_timer = 0;
         g.world.enemies.clear();
         let _ = g.step_frame(InputState::default(), false, false, false);
-        assert!(g.world.prism_unlocked, "Defeating Boss 1 must unlock 45° Ice Prism!");
+        assert!(g.world.spikes_unlocked, "Defeating Boss 1 must unlock Frost Spikes!");
         g.world.dialogue = None;
 
-        // Place '/' prism ahead of player, slide RIGHT straight into it -> shoots UP!
-        g.world.px = 200.0;
-        g.world.py = 240.0;
-        g.world.slide_timer = 18;
-        g.world.vx = 7.0;
-        g.world.vy = 0.0;
-        g.world.prism = Some(types::PlacedPrism { x: 206.0, y: 228.0, slope: 1, flash: 0, cooldown: 0 });
+        // Toggle Frost Spikes ON with C/prism button
+        let _ = g.step_frame(InputState::default(), false, true, false);
+        assert!(g.world.spikes_out);
         let _ = g.step_frame(InputState::default(), false, false, false);
-        assert!(g.world.vy < -6.0, "45° '/' prism must launch Cube straight UP, got vy={}", g.world.vy);
 
-        // Aim preview ray pointing RIGHT into '/' prism must bend UP (post-bounce points above prism)!
+        // Aim straight right into wall with Spikes ON -> preview stops cleanly at wall (stick)!
+        g.world.px = 420.0;
+        g.world.py = 180.0;
+        g.world.on_ground = false;
         g.world.aiming = true;
         g.world.aim_dx = 1.0;
         g.world.aim_dy = 0.0;
-        g.world.px = 150.0;
-        g.world.py = 240.0;
-        g.world.prism = Some(types::PlacedPrism { x: 206.0, y: 228.0, slope: 1, flash: 0, cooldown: 0 });
         let (pts, bpt) = g.simulate_aim_preview();
-        assert!(bpt.is_some(), "Aim preview must detect prism reflection point!");
-        assert!(pts.iter().any(|&(_, y, post)| post && y < 180.0), "Reflected aim preview must point straight UP!");
+        assert!(bpt.is_some());
+        assert!(pts.last().map(|p| p.2).unwrap_or(false));
+
+        // Launching into right wall anchors The Cube (`clinging_wall == 1`, `vy == 0`)!
+        g.world.aiming = false;
+        g.world.slide_timer = 15;
+        g.world.vx = 6.5;
+        g.world.vy = 0.0;
+        for _ in 0..8 {
+            let _ = g.step_frame(InputState::default(), false, false, false);
+            if g.world.clinging_wall != 0 { break; }
+        }
+        assert_eq!(g.world.clinging_wall, 1, "Spiky Cube must stick to vertical wall!");
+        assert_eq!(g.world.vy, 0.0);
+
+        // Spiky collision deals +2 extra damage and pierces shielded HardHat at 1x!
+        g.world.clinging_wall = 0;
+        g.world.px = 200.0;
+        g.world.py = 240.0;
+        g.world.bounce_combo = 1;
+        g.world.slide_timer = 10;
+        g.world.enemy_hit_cd = 0;
+        g.world.enemies = vec![types::Enemy {
+            kind: rooms::EnemyKind::HardHat,
+            x: 204.0, y: 240.0, vx: 0.0, vy: 0.0, hp: 5, max_hp: 5,
+            alive: true, timer: 10, is_elite: false, shielded: true, telegraph: false,
+            chill: 0, hurt_flash: 0, stagger: 0,
+        }];
+        let _ = g.step_frame(InputState::default(), false, false, false);
+        assert_eq!(g.world.enemies[0].hp, 2, "Spiky Cube must deal 1+2=3 dmg through HardHat shield!");
     }
 
     #[test]
     fn cube1_save_round_trip_and_overwrite_confirmation() {
         let mut g = AmberGame::new(48_000, 0);
         g.restart(0, true);
-        g.world.prism_unlocked = true;
+        g.world.spikes_unlocked = true;
         g.world.gold = 33;
         g.world.shop_bought = 1;
         g.sync_save();

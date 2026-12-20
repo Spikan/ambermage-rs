@@ -9,8 +9,8 @@ use crate::rooms::{EnemyKind, PedestalKind, RoomKind, RoomTile, TILE};
 use crate::save::MetaSave;
 use crate::traits::{btn, InputState};
 use crate::types::{
-    DamagePop, Dialogue, Enemy, Mode, Particle, Pickup, PickupKind, PlacedPrism, Projectile,
-    Speaker, Transition, WorldState,
+    DamagePop, Dialogue, Enemy, Mode, Particle, Pickup, PickupKind, Projectile, Speaker,
+    Transition, WorldState,
 };
 use crate::world::build_world;
 
@@ -111,7 +111,7 @@ impl AmberGame {
         w.shrine_room = (self.meta.shrine_room as usize).min(w.rooms.len().saturating_sub(1));
         w.shop_bought = self.meta.shop_bought;
         w.broken_crystals_mask = self.meta.broken_crystals_mask;
-        w.prism_unlocked = self.meta.prism_unlocked;
+        w.spikes_unlocked = self.meta.prism_unlocked;
         w.bosses_defeated = self.meta.bosses_defeated;
         w.gold = self.meta.gold;
         w.deaths = self.meta.deaths;
@@ -158,7 +158,7 @@ impl AmberGame {
         self.meta.shrine_room = self.world.shrine_room as u32;
         self.meta.shop_bought = self.world.shop_bought;
         self.meta.broken_crystals_mask = self.world.broken_crystals_mask;
-        self.meta.prism_unlocked = self.world.prism_unlocked;
+        self.meta.prism_unlocked = self.world.spikes_unlocked;
         self.meta.bosses_defeated = self.world.bosses_defeated;
         self.meta.gold = self.world.gold;
         self.meta.deaths = self.world.deaths;
@@ -195,7 +195,9 @@ impl AmberGame {
             shrine_room: 0,
             shop_bought: 0,
             broken_crystals_mask: 0,
-            prism_unlocked: false,
+            spikes_unlocked: false,
+            spikes_out: false,
+            clinging_wall: 0,
             bosses_defeated: 0,
             seen_flags: 0,
             px: 74.0,
@@ -227,7 +229,6 @@ impl AmberGame {
             max_combo: 0,
             combo_decay: 0,
             revector_left: true,
-            prism: None,
             squash: 0.0,
             shade_glint: 0,
             enemy_hit_cd: 0,
@@ -301,7 +302,7 @@ impl AmberGame {
         self.world.afterimages.clear();
         self.world.shockwaves.clear();
         self.world.enemies.clear();
-        self.world.prism = None;
+        self.world.clinging_wall = 0;
         self.world.revector_left = true;
         self.update_camera();
 
@@ -739,49 +740,20 @@ impl AmberGame {
 
         if left_now || right_now { self.world.seen_flags |= 1 << 4; }
 
-        // --- PRISM / RE-VECTOR Button (C / Q / Triangle / L1) ---
-        if prism_edge {
-            if self.world.slide_timer > 0 && self.world.revector_left {
-                // Mid-slide directional RE-VECTOR!
-                self.world.revector_left = false;
-                let spd = self.world.vx.hypot(self.world.vy).max(SLIDE_SPD + 0.6);
-                let (dx, dy) = if up_now {
-                    (0.0, -1.0)
-                } else if down_now {
-                    (0.0, 1.0)
-                } else if left_now {
-                    (-1.0, 0.0)
-                } else if right_now {
-                    (1.0, 0.0)
-                } else {
-                    (0.0, -1.0)
-                };
-                self.world.vx = dx * spd;
-                self.world.vy = dy * spd;
-                self.world.slide_timer = SLIDE_FRAMES;
-                self.world.shade_glint = 14;
-                self.world.squash = if dy.abs() > 0.5 { 0.45 } else { -0.35 };
-                self.world.bounce_combo = (self.world.bounce_combo + 1).min(9);
-                self.world.max_combo = self.world.max_combo.max(self.world.bounce_combo);
-                self.world.shockwaves.push((self.world.px, self.world.py - 12.0, 12, 0x7CF3FF));
-                self.spawn_burst(self.world.px, self.world.py - 12.0, 0xA8F8FF, 10);
-                self.audio.trigger(Sfx::ReVector);
-            } else if self.world.prism_unlocked {
-                // Smart 45° Ice Prism: placed 48px ahead (generous runway!), auto-angled to shoot straight UP!
-                let dir = if self.world.facing_right { 1.0 } else { -1.0 };
-                let slope = if self.world.facing_right { 1 } else { -1 };
-                let rx = (self.world.px + dir * 48.0).clamp(32.0, self.world.rooms[self.world.cur_room].w as f32 * 16.0 - 32.0);
-                let ry = (self.world.py - 14.0).clamp(32.0, self.world.rooms[self.world.cur_room].h as f32 * 16.0 - 36.0);
-                self.world.prism = Some(PlacedPrism {
-                    x: rx,
-                    y: ry,
-                    slope,
-                    flash: 12,
-                    cooldown: 0,
-                });
-                self.spawn_burst(rx, ry, 0x9DEFFF, 8);
-                self.audio.trigger(Sfx::PrismPlace);
+        // --- FROST SPIKES TOGGLE (C / Q / Right-Click / Triangle / L1) ---
+        if prism_edge && self.world.spikes_unlocked {
+            self.world.spikes_out = !self.world.spikes_out;
+            if !self.world.spikes_out {
+                self.world.clinging_wall = 0;
             }
+            self.world.shade_glint = 10;
+            self.spawn_burst(
+                self.world.px,
+                self.world.py - 12.0,
+                if self.world.spikes_out { 0xB8F8FF } else { 0x4E8AA6 },
+                if self.world.spikes_out { 10 } else { 5 },
+            );
+            self.audio.trigger(if self.world.spikes_out { Sfx::PrismPlace } else { Sfx::UiCancel });
         }
 
         // --- HOLD SLIDE TO AIM (bullet-time + bending ray!) -> RELEASE TO LAUNCH! ---
@@ -821,6 +793,7 @@ impl AmberGame {
 
         if launch_now {
             self.world.seen_flags |= 1 << 5;
+            self.world.clinging_wall = 0;
             let boost = if self.world.items.contains(&ItemId::SwiftMantle) { 0.8 } else { 0.0 };
             let spd = SLIDE_SPD + boost;
             self.world.slide_timer = SLIDE_FRAMES;
@@ -844,8 +817,11 @@ impl AmberGame {
         // --- Synchronized 0.25x bullet-time while aiming (Cube falls at SAME rate as enemies!) ---
         let slow_step = !self.world.aiming || (self.world.tick % 4) == 0;
 
-        // --- Horizontal Movement (smooth friction + braking + jump-cancel!) ---
-        if self.world.aiming {
+        // --- Horizontal Movement (clinging wall anchor, smooth friction, braking & jump-cancel!) ---
+        if self.world.clinging_wall != 0 && !self.world.aiming && self.world.slide_timer == 0 {
+            self.world.vx = 0.0;
+            self.world.vy = 0.0;
+        } else if self.world.aiming {
             // Preserve horizontal/vertical drift at exact 0.25x slow-mo rate!
         } else if self.world.slide_timer > 0 {
             self.world.slide_timer -= 1;
@@ -878,10 +854,18 @@ impl AmberGame {
             self.world.vx *= 0.94;
         }
 
-        // --- Jump (clean jump-cancel out of slide carrying horizontal momentum!) ---
-        if self.world.jump_buf > 0 && self.world.coyote > 0 {
+        // --- Jump (clean jump-cancel out of slide OR wall-kick off clinging wall!) ---
+        if self.world.jump_buf > 0 && (self.world.coyote > 0 || self.world.clinging_wall != 0) {
             self.world.seen_flags |= 1 << 6;
             self.world.aiming = false;
+            if self.world.clinging_wall == -1 {
+                self.world.vx = WALK_SPD + 1.8;
+                self.world.facing_right = true;
+            } else if self.world.clinging_wall == 1 {
+                self.world.vx = -(WALK_SPD + 1.8);
+                self.world.facing_right = false;
+            }
+            self.world.clinging_wall = 0;
             self.world.vy = JUMP_VEL;
             self.world.on_ground = false;
             self.world.coyote = 0;
@@ -897,14 +881,16 @@ impl AmberGame {
         if !a_now && self.world.vy < -2.6 && self.world.slide_timer == 0 {
             self.world.vy *= 0.80;
         }
-        if !self.world.aiming && (self.world.slide_timer == 0 || self.world.vy.abs() > 0.25 || !self.world.on_ground) {
+        if self.world.clinging_wall != 0 {
+            self.world.vy = 0.0;
+        } else if !self.world.aiming && (self.world.slide_timer == 0 || self.world.vy.abs() > 0.25 || !self.world.on_ground) {
             self.world.vy = (self.world.vy + GRAVITY * if self.world.slide_timer > 0 { 0.58 } else { 1.0 }).min(MAX_FALL);
         } else if self.world.aiming && slow_step && !self.world.on_ground {
             self.world.vy = (self.world.vy + GRAVITY).min(MAX_FALL);
         }
 
-        // --- Move + Elastic Ricochet Collisions (exact 0.25x tick cadence while aiming!) ---
-        if slow_step {
+        // --- Move + Elastic Ricochet / Wall-Cling Collisions ---
+        if slow_step && self.world.clinging_wall == 0 {
             let was_ground = self.world.on_ground;
             let fall_v = self.world.vy;
             self.world.px += self.world.vx;
@@ -920,7 +906,6 @@ impl AmberGame {
             }
         }
 
-        self.update_prism_collision();
         self.update_bumpers();
         self.update_crystals();
         self.update_camera();
@@ -950,15 +935,15 @@ impl AmberGame {
             self.world.rooms[cur].cleared = true;
             if let Some(bid) = self.world.rooms[cur].boss_id {
                 self.world.bosses_defeated |= 1u8 << bid;
-                if bid == 0 && !self.world.prism_unlocked {
-                    self.world.prism_unlocked = true;
-                    self.world.banner = Some(("45° ICE PRISM UNLOCKED!".into(), "PRESS C/Q: PLACE MIRROR · BOUNCE UP!".into(), 0x7CF3FF, 200));
+                if bid == 0 && !self.world.spikes_unlocked {
+                    self.world.spikes_unlocked = true;
+                    self.world.banner = Some(("FROST SPIKES UNLOCKED!".into(), "C / RIGHT-CLICK: GRAB WALLS & +2 DMG!".into(), 0x7CF3FF, 200));
                     self.audio.trigger(Sfx::BossWin);
                     self.start_dialogue(
                         Speaker::Cube,
                         vec![
-                            "Oh? They dropped a shiny diagonal mirror?",
-                            "Guess I can bounce straight up now? Neat?",
+                            "Oh? Icicle spikes? To grab walls and hurt stuff?",
+                            "Press C to toggle them? Pretty metal?",
                         ],
                         false,
                     );
@@ -1060,7 +1045,9 @@ impl AmberGame {
             for ty in top..=bot {
                 if self.tile_at(right, ty) == RoomTile::Solid {
                     self.world.px = right as f32 * 16.0 - HALF_W;
-                    if self.world.slide_timer > 0 && self.world.wall_hit_cd == 0 {
+                    if self.world.spikes_out && !self.world.on_ground {
+                        self.stick_to_wall(1);
+                    } else if self.world.slide_timer > 0 && self.world.wall_hit_cd == 0 {
                         self.ricochet_x(-1.0);
                     } else {
                         self.world.vx = 0.0;
@@ -1073,7 +1060,9 @@ impl AmberGame {
             for ty in top..=bot {
                 if self.tile_at(left, ty) == RoomTile::Solid {
                     self.world.px = (left + 1) as f32 * 16.0 + HALF_W;
-                    if self.world.slide_timer > 0 && self.world.wall_hit_cd == 0 {
+                    if self.world.spikes_out && !self.world.on_ground {
+                        self.stick_to_wall(-1);
+                    } else if self.world.slide_timer > 0 && self.world.wall_hit_cd == 0 {
                         self.ricochet_x(1.0);
                     } else {
                         self.world.vx = 0.0;
@@ -1082,6 +1071,23 @@ impl AmberGame {
                 }
             }
         }
+    }
+
+    fn stick_to_wall(&mut self, wall: i8) {
+        self.world.clinging_wall = wall;
+        self.world.vx = 0.0;
+        self.world.vy = 0.0;
+        self.world.slide_timer = 0;
+        self.world.revector_left = true;
+        self.world.shade_glint = 10;
+        self.world.squash = -0.2;
+        self.spawn_burst(
+            if wall == 2 { self.world.px } else { self.world.px + wall as f32 * HALF_W },
+            if wall == 2 { self.world.py - CUBE_H } else { self.world.py - 12.0 },
+            0xB8F8FF,
+            8,
+        );
+        self.audio.trigger(Sfx::Deflect);
     }
 
     fn ricochet_x(&mut self, dir: f32) {
@@ -1160,7 +1166,11 @@ impl AmberGame {
                 let right = ((px + HALF_W) / 16.0).floor() as i32;
                 if (top_r..=bot_r).any(|ty| self.tile_at(right, ty) == RoomTile::Solid) {
                     px = right as f32 * 16.0 - HALF_W;
-                    if !bounced {
+                    if self.world.spikes_out {
+                        bounce_pt = Some((px + HALF_W, py - 12.0));
+                        pts.push((px, py - 12.0, true));
+                        break;
+                    } else if !bounced {
                         vx = -(vx.abs() * 0.88).max(3.6);
                         bounced = true;
                         bounce_pt = Some((px + HALF_W, py - 12.0));
@@ -1172,7 +1182,11 @@ impl AmberGame {
                 let left = ((px - HALF_W) / 16.0).floor() as i32;
                 if (top_r..=bot_r).any(|ty| self.tile_at(left, ty) == RoomTile::Solid) {
                     px = (left + 1) as f32 * 16.0 + HALF_W;
-                    if !bounced {
+                    if self.world.spikes_out {
+                        bounce_pt = Some((px - HALF_W, py - 12.0));
+                        pts.push((px, py - 12.0, true));
+                        break;
+                    } else if !bounced {
                         vx = (vx.abs() * 0.88).max(3.6);
                         bounced = true;
                         bounce_pt = Some((px - HALF_W, py - 12.0));
@@ -1220,7 +1234,11 @@ impl AmberGame {
                 let top = ((py - CUBE_H) / 16.0).floor() as i32;
                 if (l_tx..=r_tx).any(|tx| self.tile_at(tx, top) == RoomTile::Solid) {
                     py = (top + 1) as f32 * 16.0 + CUBE_H;
-                    if vy < -3.5 {
+                    if self.world.spikes_out {
+                        bounce_pt = Some((px, py - CUBE_H));
+                        pts.push((px, py - 12.0, true));
+                        break;
+                    } else if vy < -3.5 {
                         vy = -vy * 0.85;
                         if !bounced {
                             bounced = true;
@@ -1232,29 +1250,8 @@ impl AmberGame {
                 }
             }
 
-            // 45° Ice Prism reflection (exact `update_prism_collision` parity!)
-            let cy = py - 12.0;
-            if !bounced {
-                if let Some(ref pr) = self.world.prism {
-                    if (px - pr.x).abs() < 24.0 && (cy - pr.y).abs() < 24.0 {
-                        let (mut nvx, mut nvy) = if pr.slope >= 0 { (-vy, -vx) } else { (vy, vx) };
-                        if nvx.hypot(nvy) < 7.2 {
-                            let s = nvx.hypot(nvy).max(0.01);
-                            nvx = (nvx / s) * 7.6;
-                            nvy = (nvy / s) * 7.6;
-                        }
-                        if nvy < 0.0 && nvx.abs() < 0.8 { nvy = nvy.min(-8.2); }
-                        vx = nvx;
-                        vy = nvy;
-                        bounced = true;
-                        bounce_pt = Some((pr.x, pr.y));
-                        pts.push((pr.x, pr.y, true));
-                        continue;
-                    }
-                }
-            }
-
             // Crystal Bumper 8-way snapped bounce (exact `update_bumpers` parity!)
+            let cy = py - 12.0;
             if !bounced {
                 if let Some(b) = bumpers.iter().find(|b| (px - b.x).hypot(cy - b.y) < b.r + 11.0) {
                     let ang = (cy - b.y).atan2(px - b.x);
@@ -1312,7 +1309,9 @@ impl AmberGame {
             for tx in left..=right {
                 if self.tile_at(tx, top) == RoomTile::Solid {
                     self.world.py = (top + 1) as f32 * 16.0 + CUBE_H;
-                    if self.world.slide_timer > 0 && self.world.vy < -3.5 {
+                    if self.world.spikes_out {
+                        self.stick_to_wall(2);
+                    } else if self.world.slide_timer > 0 && self.world.vy < -3.5 {
                         self.world.vy = -self.world.vy * 0.85;
                         self.world.bounce_combo = (self.world.bounce_combo + 1).min(9);
                         self.audio.trigger_bounce(self.world.bounce_combo);
@@ -1322,47 +1321,6 @@ impl AmberGame {
                     break;
                 }
             }
-        }
-    }
-
-    fn update_prism_collision(&mut self) {
-        let mut hit = None;
-        let cy = self.world.py - 12.0;
-        let sliding = self.world.slide_timer > 0;
-        if let Some(ref mut pr) = self.world.prism {
-            if pr.flash > 0 { pr.flash -= 1; }
-            if pr.cooldown > 0 {
-                pr.cooldown -= 1;
-            } else if sliding && (self.world.px - pr.x).abs() < 24.0 && (cy - pr.y).abs() < 24.0 {
-                pr.flash = 16;
-                pr.cooldown = 10;
-                hit = Some((pr.x, pr.y, pr.slope));
-            }
-        }
-        if let Some((px, py, slope)) = hit {
-            let (ovx, ovy) = (self.world.vx, self.world.vy);
-            // 45° mirror reflection: '/' swaps (vx,vy) -> (-vy,-vx); '\' swaps -> (vy,vx)!
-            let (mut nvx, mut nvy) = if slope >= 0 { (-ovy, -ovx) } else { (ovy, ovx) };
-            if nvx.hypot(nvy) < 7.2 {
-                let s = nvx.hypot(nvy).max(0.01);
-                nvx = (nvx / s) * 7.6;
-                nvy = (nvy / s) * 7.6;
-            }
-            if nvy < 0.0 && nvx.abs() < 0.8 { nvy = nvy.min(-8.2); }
-            self.world.vx = nvx;
-            self.world.vy = nvy;
-            self.world.facing_right = nvx >= 0.0;
-            self.world.slide_timer = SLIDE_FRAMES + 4;
-            self.world.revector_left = true;
-            self.world.bounce_combo = (self.world.bounce_combo + 1).min(9);
-            self.world.max_combo = self.world.max_combo.max(self.world.bounce_combo);
-            self.world.combo_decay = 52;
-            self.world.shade_glint = 14;
-            self.world.hitstop = 3;
-            self.world.shake = 4;
-            self.world.shockwaves.push((px, py, 14, 0x9DEFFF));
-            self.spawn_burst(px, py, 0xFFFFFF, 10);
-            self.audio.trigger(Sfx::ReVector);
         }
     }
 
@@ -1420,8 +1378,8 @@ impl AmberGame {
             let overlap_x = self.world.px + HALF_W > left && self.world.px - HALF_W < right;
             let overlap_y = self.world.py > top && cy - 10.0 < c.y;
             if overlap_x && overlap_y {
-                let combo = self.world.bounce_combo;
-                if self.world.slide_timer > 0 && combo >= c.req_combo {
+                let eff_combo = self.world.bounce_combo + if self.world.spikes_out { 1 } else { 0 };
+                if self.world.slide_timer > 0 && eff_combo >= c.req_combo {
                     c.broken = true;
                     shattered.push((c.id, c.x, c.y - c.h * 0.5));
                 } else {
@@ -1595,9 +1553,10 @@ impl AmberGame {
             };
             let ey_mid = if e.kind == EnemyKind::FlutterWisp { e.y } else { e.y - eh * 0.5 };
             if (px - e.x).abs() < HALF_W + ehw && ((py - 12.0) - ey_mid).abs() < 12.0 + eh * 0.5 {
-                if sliding {
+                if sliding || self.world.spikes_out {
                     if self.world.enemy_hit_cd == 0 {
-                        hit_idx = Some((ei, e.x, ey_mid, combo));
+                        let dmg = if self.world.spikes_out { combo + 2 } else { combo };
+                        hit_idx = Some((ei, e.x, ey_mid, dmg));
                         bounced_dir = if px < e.x { -1.0 } else { 1.0 };
                     }
                 } else {
@@ -1631,10 +1590,10 @@ impl AmberGame {
         if let Some(e) = self.world.enemies.get_mut(ei) {
             if !e.alive { return; }
             is_boss = e.kind == EnemyKind::IronSentinel;
-            let eff = if e.shielded && dmg < 2 { 0 } else { dmg };
+            let eff = if e.shielded && dmg < 2 && !self.world.spikes_out { 0 } else { dmg };
             e.hp -= eff;
             e.hurt_flash = 6;
-            if is_boss && dmg >= 2 { e.stagger = 22; }
+            if is_boss && (dmg >= 2 || self.world.spikes_out) { e.stagger = 22; }
             if eff == 0 {
                 self.audio.trigger(Sfx::Deflect);
                 self.world.dmg_pops.push(DamagePop { x: ex, y: ey - 16.0, text: "2x!".into(), color: 0xFFE26A, life: 28 });

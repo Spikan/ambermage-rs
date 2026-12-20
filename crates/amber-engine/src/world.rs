@@ -241,8 +241,8 @@ pub fn build_world() -> Vec<WorldRoom> {
             y: 240.0,
             flag_bit: 2,
             lines: vec![
-                "Tall shaft up there? Way too high to jump?",
-                "Maybe the big armor person east has a prism?",
+                "Tall shaft up there? Way too smooth to climb?",
+                "Maybe the armor person east drops spikes?",
             ],
         }],
         pedestals: vec![
@@ -392,8 +392,8 @@ pub fn build_world() -> Vec<WorldRoom> {
             y: 416.0,
             flag_bit: 3,
             lines: vec![
-                "Press C to drop a prism ahead of you?",
-                "Hold X to see the path bounce straight up?",
+                "Press C or Right-Click to pop Frost Spikes?",
+                "Stick to walls, then aim right up to the top?",
             ],
         }],
         pedestals: vec![Pedestal {

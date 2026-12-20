@@ -17,8 +17,8 @@ use crate::items::{draw_coin_icon, draw_item_icon};
 use crate::rooms::{floor_biome, EnemyKind, PedestalKind, RoomKind, TILE};
 use crate::sprites::{
     draw_bumper, draw_crystal_wall, draw_cube_portrait, draw_door_emblem, draw_gargoyle,
-    draw_hardhat, draw_iron_sentinel, draw_merchant, draw_pedestal, draw_placed_prism,
-    draw_rune_tablet, draw_save_shrine, draw_slime, draw_the_cube, draw_urn, draw_wisp,
+    draw_hardhat, draw_iron_sentinel, draw_merchant, draw_pedestal, draw_rune_tablet,
+    draw_save_shrine, draw_slime, draw_the_cube, draw_urn, draw_wisp,
 };
 use crate::types::{Mode, Speaker};
 use crate::world::{DoorSide, WorldRoom};
@@ -195,11 +195,11 @@ impl AmberGame {
                 draw_text_shadow(fb, 256 + ox, 162 + oy, "HOLD X: AIM · RELEASE!", 0xFFE27A, 1);
             }
         }
-        if room.id == 2 && !self.world.prism_unlocked && self.world.dialogue.is_none() {
-            draw_text_shadow(fb, 206 + ox, 54 + oy, "NEED PRISM", 0x7CF3FF, 1);
+        if room.id == 2 && !self.world.spikes_unlocked && self.world.dialogue.is_none() {
+            draw_text_shadow(fb, 204 + ox, 54 + oy, "NEED SPIKES", 0x7CF3FF, 1);
         }
 
-        // 7. Crystal Bumpers, Cracked Crystal Walls, Placed 45° Ice Prism!
+        // 7. Crystal Bumpers & Cracked Crystal Walls
         for b in &room.bumpers {
             draw_bumper(fb, b.x as i32 + ox, b.y as i32 + oy, b.r as i32, b.hit_flash, self.world.tick);
         }
@@ -207,9 +207,6 @@ impl AmberGame {
             if !c.broken {
                 draw_crystal_wall(fb, c.x as i32 + ox, c.y as i32 + oy, c.w as i32, c.h as i32, c.req_combo, c.shake, self.world.tick);
             }
-        }
-        if let Some(ref pr) = self.world.prism {
-            draw_placed_prism(fb, pr.x as i32 + ox, pr.y as i32 + oy, pr.slope, pr.flash, self.world.tick);
         }
 
         // 8. Urns & Pedestals
@@ -283,9 +280,6 @@ impl AmberGame {
             for b in &room.bumpers {
                 draw_bumper(fb, b.x as i32 + ox, b.y as i32 + oy, b.r as i32, b.hit_flash, self.world.tick);
             }
-            if let Some(ref pr) = self.world.prism {
-                draw_placed_prism(fb, pr.x as i32 + ox, pr.y as i32 + oy, pr.slope, pr.flash, self.world.tick);
-            }
             let (pts, bounce_pt) = self.simulate_aim_preview();
             for (i, &(px, py, post)) in pts.iter().enumerate() {
                 let col = if post { 0xFFD23F } else { 0x9DEFFF };
@@ -293,7 +287,12 @@ impl AmberGame {
                 fill_circle_alpha(fb, px as i32 + ox, py as i32 + oy, r, col, if post { 245 } else { 220 });
             }
             if let Some((bx, by)) = bounce_pt {
-                draw_ring(fb, bx as i32 + ox, by as i32 + oy, 7, 1, 0xFFD23F, 240);
+                let marker_c = if self.world.spikes_out { 0xB8F8FF } else { 0xFFD23F };
+                draw_ring(fb, bx as i32 + ox, by as i32 + oy, 7, 1, marker_c, 240);
+                if self.world.spikes_out {
+                    draw_line(fb, bx as i32 - 3 + ox, by as i32 - 3 + oy, bx as i32 + 3 + ox, by as i32 + 3 + oy, 1, 0xFFFFFF);
+                    draw_line(fb, bx as i32 + 3 + ox, by as i32 - 3 + oy, bx as i32 - 3 + ox, by as i32 + 3 + oy, 1, 0xFFFFFF);
+                }
             }
         }
 
@@ -306,6 +305,7 @@ impl AmberGame {
                 self.world.facing_right,
                 self.world.on_ground,
                 self.world.slide_timer > 0 || self.world.aiming,
+                self.world.spikes_out,
                 self.world.bounce_combo,
                 self.world.hurt_timer > 0 && (self.world.tick & 2) == 0,
                 self.world.squash,
@@ -432,9 +432,9 @@ impl AmberGame {
 
         draw_coin_icon(fb, 14, 26, self.world.tick);
         draw_text_shadow(fb, 22, 23, &format!("{}", self.world.gold), 0xFFD23F, 1);
-        if self.world.prism_unlocked {
-            draw_line(fb, 54, 30, 62, 22, 2, 0x7CF3FF);
-            draw_text_shadow(fb, 66, 23, "PRISM", 0x9DEFFF, 1);
+        if self.world.spikes_unlocked {
+            let scol = if self.world.spikes_out { 0xFFFFFF } else { 0x678099 };
+            draw_text_shadow(fb, 52, 23, if self.world.spikes_out { "SPIKES:ON" } else { "SPIKES:OFF" }, scol, 1);
         }
         if self.world.bounce_combo >= 2 {
             let ccol = if self.world.bounce_combo >= 4 { 0xFFFFFF } else { 0xFFD23F };
@@ -638,7 +638,7 @@ impl AmberGame {
         }
 
         // Heroic glossy cyan THE CUBE overlooking the gothic Citadel!
-        draw_the_cube(fb, 353, 224, false, true, false, 0, false, 0.0, if (self.world.tick / 35) % 4 == 0 { 8 } else { 0 }, self.world.tick);
+        draw_the_cube(fb, 353, 224, false, true, false, false, 0, false, 0.0, if (self.world.tick / 35) % 4 == 0 { 8 } else { 0 }, self.world.tick);
 
         radial_glow(fb, 104, 62, 74, 0x5CEBFF, 28);
         draw_text_shadow(fb, 38, 36, "THE", 0x9DEFFF, 4);
@@ -677,7 +677,7 @@ impl AmberGame {
             draw_text_shadow(fb, 76, 118, "MOVE / AIM       : ARROWS / WASD / D-PAD", 0xECFCFF, 1);
             draw_text_shadow(fb, 76, 134, "JUMP             : Z / SPACE / CROSS", 0xECFCFF, 1);
             draw_text_shadow(fb, 76, 150, "AIM / LAUNCH     : HOLD X/SHIFT -> RELEASE!", 0x9DEFFF, 1);
-            draw_text_shadow(fb, 76, 166, "RE-VECTOR/PRISM  : C / Q / TRIANGLE / L1", 0xFFD23F, 1);
+            draw_text_shadow(fb, 76, 166, "FROST SPIKES     : C / R-CLICK / TRI / L1", 0xFFD23F, 1);
             draw_text_shadow(fb, 76, 182, "INTERACT / READ  : UP  |  ENTER: PAUSE", 0x57E37A, 1);
             draw_text_shadow(fb, 168, 198, "PRESS ANY KEY TO CLOSE", 0x9C94B8, 1);
         }
@@ -725,7 +725,7 @@ impl AmberGame {
         draw_text_shadow(fb, 42, 28, "CUBE STATS", 0x9DEFFF, 2);
         let secs = self.world.run_ticks / 60;
         draw_text_shadow(fb, 42, 58, &format!("HP {}/{}   MAX COMBO {}x   GOLD {}   TIME {}:{:02}", self.world.hp, self.world.stats.max_hp, self.world.max_combo, self.world.gold, secs / 60, secs % 60), 0xFFE26A, 1);
-        draw_text_shadow(fb, 42, 80, if self.world.prism_unlocked { "ABILITY: 45° ICE PRISM (UNLOCKED!)" } else { "ABILITY: SLIDE & RE-VECTOR (DEFEAT BOSS 1!)" }, 0x7CF3FF, 1);
+        draw_text_shadow(fb, 42, 80, if self.world.spikes_unlocked { "ABILITY: FROST SPIKES (GRAB WALLS & +2 DMG!)" } else { "ABILITY: AIM & RICOCHET (DEFEAT BOSS 1!)" }, 0x7CF3FF, 1);
         for (i, &it) in self.world.items.iter().take(6).enumerate() {
             let y = 108 + i as i32 * 18;
             draw_item_icon(fb, 42, y - 1, it);

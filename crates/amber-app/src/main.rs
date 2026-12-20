@@ -164,7 +164,7 @@ fn main() {
     println!("  Arrows/WASD/D-Pad    : Move / Aim");
     println!("  Z / Space / Cross    : Jump");
     println!("  X / Shift / Square   : Slide & Ricochet (Your body is the weapon!)");
-    println!("  C / Q / Triangle/L1  : Re-Vector (mid-slide) / Place 45° Ice Prism");
+    println!("  C / Q / Right-Click  : Toggle Frost Spikes (grab walls/ceilings & +2 dmg!)");
     println!("  UP                   : Read Tablet / Talk / Save / Buy");
     println!("  Enter: Pause Menu    | Tab / P: World Map | M: Music");
 

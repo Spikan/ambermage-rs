@@ -71,15 +71,6 @@ pub struct RuneTablet {
     pub lines: Vec<&'static str>,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct PlacedPrism {
-    pub x: f32,
-    pub y: f32,
-    pub slope: i8, // 1 = '/' (right->up, up->right, left->down), -1 = '\' (left->up, up->left, right->down)
-    pub flash: u8,
-    pub cooldown: u8,
-}
-
 #[derive(Debug, Clone)]
 pub struct Enemy {
     pub kind: EnemyKind,
@@ -165,7 +156,9 @@ pub struct WorldState {
     pub shrine_room: usize,
     pub shop_bought: u8,
     pub broken_crystals_mask: u32,
-    pub prism_unlocked: bool,
+    pub spikes_unlocked: bool,
+    pub spikes_out: bool,
+    pub clinging_wall: i8, // -1=left wall, 1=right wall, 2=ceiling, 0=free
     pub bosses_defeated: u8,
     pub seen_flags: u8, // 0=awakened, 1=tablet, 2=merchant, 3=boss1 intro, 4=moved, 5=slid, 6=jumped
     pub px: f32,
@@ -199,7 +192,6 @@ pub struct WorldState {
     pub max_combo: u8,
     pub combo_decay: u8,
     pub revector_left: bool,  // 1 crisp mid-slide directional redirect per ground touch!
-    pub prism: Option<PlacedPrism>,
     pub squash: f32,          // visual squash/stretch (0 = normal, >0 = tall stretch, <0 = flat squash)
     pub shade_glint: u8,      // sunglasses flash timer!
     pub enemy_hit_cd: u8,     // prevents hitting same enemy twice on a single overlap frame
