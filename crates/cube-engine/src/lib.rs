@@ -440,4 +440,32 @@ mod tests {
         let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.mode, Mode::Playing);
     }
+
+    #[test]
+    fn ym2612_audio_renders_smoothly_without_clipping_or_hard_pops() {
+        let mut eng = ChiptuneEngine::new(48_000);
+        eng.trigger_bounce(2);
+        let mut max_abs = 0i32;
+        let mut max_delta = 0i32;
+        let mut prev = 0i32;
+        for f in 0..90 {
+            if f == 20 {
+                eng.trigger(Sfx::Kill);
+            } else if f == 40 {
+                eng.trigger(Sfx::Shatter);
+            } else if f == 60 {
+                eng.trigger(Sfx::Jump);
+            }
+            let buf = eng.step_frame_stereo_floor(true, false, 1);
+            for s in buf.iter().step_by(2) {
+                let v = *s as i32;
+                max_abs = max_abs.max(v.abs());
+                max_delta = max_delta.max((v - prev).abs());
+                prev = v;
+            }
+        }
+        assert!(max_abs > 1000, "Audio output must be clearly audible (got {max_abs})");
+        assert!(max_abs < 32_767, "Audio output must not hard-clip (got {max_abs})");
+        assert!(max_delta < 14_000, "Audio must not have hard sample pops (got {max_delta})");
+    }
 }

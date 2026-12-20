@@ -82,8 +82,7 @@ impl Default for OpState {
 
 impl OpState {
     fn key_on(&mut self) {
-        self.phase = 0.0;
-        self.env_att = 96.0;
+        self.env_att = 84.0;
         self.stage = EnvStage::Attack;
         self.prev1 = 0.0;
         self.prev2 = 0.0;
@@ -101,16 +100,12 @@ impl OpState {
         match self.stage {
             EnvStage::Off => self.env_att = 127.0,
             EnvStage::Attack => {
-                if p.ar >= 31 {
+                // Smooth minimum ~2.5ms anti-click attack (even when Patch AR=31)
+                let spd = rate_to_speed(p.ar.min(28), true) * 14.0;
+                self.env_att -= spd * dt;
+                if self.env_att <= 0.0 {
                     self.env_att = 0.0;
                     self.stage = EnvStage::Decay1;
-                } else {
-                    let spd = rate_to_speed(p.ar, true) * 18.0;
-                    self.env_att -= spd * dt;
-                    if self.env_att <= 0.0 {
-                        self.env_att = 0.0;
-                        self.stage = EnvStage::Decay1;
-                    }
                 }
             }
             EnvStage::Decay1 => {
@@ -309,43 +304,65 @@ impl YmChannel {
             self.active = false;
         }
 
-        // Authentic YM2612 9-bit ladder warmth (subtle quantization without harsh bitcrush)
-        let raw = (out + n_out) * self.vol;
-        let q = (raw * 256.0).round() / 256.0;
+        let mut raw = (out + n_out) * self.vol;
+        // Soft 3ms DC/click-smoothing envelope on voice onset
+        if self.t < 0.003 {
+            raw *= self.t / 0.003;
+        }
         match self.pan {
-            -1 => (q, q * 0.32),
-            1 => (q * 0.32, q),
-            _ => (q * 0.85, q * 0.85),
+            -1 => (raw, raw * 0.42),
+            1 => (raw * 0.42, raw),
+            _ => (raw * 0.82, raw * 0.82),
         }
     }
 }
 
-/// 12-channel stereo YM2612-style synth with Model 1 analog low-pass output stage (~3.4 kHz).
+/// 12-channel stereo YM2612-style synth with Model 1 analog low-pass output stage (~3.8 kHz)
+/// and warm lush stereo hall tail (Ecco / Sonic / ToeJam fullness, zero crackles).
 pub struct Ym2612 {
     channels: [YmChannel; 12],
     lp_l1: f32,
     lp_l2: f32,
     lp_r1: f32,
     lp_r2: f32,
+    hall_l: Vec<f32>,
+    hall_r: Vec<f32>,
+    hall_pos: usize,
+    hall_lp_l: f32,
+    hall_lp_r: f32,
     next_rng: u32,
     pub sample_rate: u32,
 }
 
 impl Ym2612 {
     pub fn new(sample_rate: u32) -> Self {
+        let sr = sample_rate.max(8000);
+        let hlen = ((sr as usize) * 320) / 1000;
         Self {
             channels: [YmChannel::default(); 12],
             lp_l1: 0.0,
             lp_l2: 0.0,
             lp_r1: 0.0,
             lp_r2: 0.0,
+            hall_l: vec![0.0; hlen.max(64)],
+            hall_r: vec![0.0; hlen.max(64)],
+            hall_pos: 0,
+            hall_lp_l: 0.0,
+            hall_lp_r: 0.0,
             next_rng: 0xC0DE_517E,
-            sample_rate: sample_rate.max(8000),
+            sample_rate: sr,
         }
     }
 
     pub fn set_sample_rate(&mut self, sr: u32) {
-        self.sample_rate = sr.max(8000);
+        let s = sr.max(8000);
+        if s != self.sample_rate {
+            self.sample_rate = s;
+            let hlen = ((s as usize) * 320) / 1000;
+            self.hall_l.resize(hlen.max(64), 0.0);
+            self.hall_r.resize(hlen.max(64), 0.0);
+            self.hall_pos %= self.hall_l.len();
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -428,9 +445,12 @@ impl Ym2612 {
 
     pub fn render_stereo(&mut self, frames: usize, warm_model1: bool) -> Vec<i16> {
         let dt = 1.0 / (self.sample_rate.max(8000) as f32);
-        // Authentic Genesis Model 1 warm analog low-pass (~3.4 kHz 2-pole)
-        let fc = if warm_model1 { 3400.0 } else { 5800.0 };
+        // Smooth Genesis Model 1 analog low-pass (~3.8 kHz 2-pole)
+        let fc = if warm_model1 { 3800.0 } else { 6200.0 };
         let alpha = (TAU * fc * dt / (1.0 + TAU * fc * dt)).clamp(0.05, 0.85);
+        let hlen = self.hall_l.len();
+        let tap_a = (hlen * 37) / 100; // ~118ms
+        let tap_b = (hlen * 71) / 100; // ~227ms
         let mut out = Vec::with_capacity(frames * 2);
 
         for _ in 0..frames {
@@ -444,20 +464,47 @@ impl Ym2612 {
                 }
             }
 
-            // Two-pole Model 1 low-pass rolls off brittle harsh FM highs while keeping fat bass!
-            self.lp_l1 += alpha * (l - self.lp_l1);
+            // Warm dark cross-stereo hall tail (heavily low-passed so it never rings/crackles!)
+            let pa = (self.hall_pos + hlen - tap_a) % hlen;
+            let pb = (self.hall_pos + hlen - tap_b) % hlen;
+            let raw_wl = self.hall_r[pa] * 0.45 + self.hall_l[pb] * 0.25;
+            let raw_wr = self.hall_l[pa] * 0.45 + self.hall_r[pb] * 0.25;
+            self.hall_lp_l += 0.14 * (raw_wl - self.hall_lp_l);
+            self.hall_lp_r += 0.14 * (raw_wr - self.hall_lp_r);
+            self.hall_l[self.hall_pos] = l + self.hall_lp_r * 0.34;
+            self.hall_r[self.hall_pos] = r + self.hall_lp_l * 0.34;
+            self.hall_pos = (self.hall_pos + 1) % hlen;
+
+            let wet = if warm_model1 { 0.26 } else { 0.12 };
+            let ml = l + self.hall_lp_l * wet;
+            let mr = r + self.hall_lp_r * wet;
+
+            // Two-pole Model 1 low-pass rolls off harsh highs while keeping thick fat bass
+            self.lp_l1 += alpha * (ml - self.lp_l1);
             self.lp_l2 += alpha * (self.lp_l1 - self.lp_l2);
-            self.lp_r1 += alpha * (r - self.lp_r1);
+            self.lp_r1 += alpha * (mr - self.lp_r1);
             self.lp_r2 += alpha * (self.lp_r1 - self.lp_r2);
 
-            let ol = (self.lp_l2 * 1.15).tanh() * 0.88;
-            let or = (self.lp_r2 * 1.15).tanh() * 0.88;
+            let ol = (self.lp_l2 * 0.78).tanh() * 0.90;
+            let or = (self.lp_r2 * 0.78).tanh() * 0.90;
             out.push((ol * 32767.0).clamp(-32767.0, 32767.0) as i16);
             out.push((or * 32767.0).clamp(-32767.0, 32767.0) as i16);
         }
         out
     }
 }
+
+/// Lush warm Genesis FM string/pad swell (Ecco / Sonic Ice Cap atmospheric bed!).
+pub const PATCH_WARM_PAD: YmPatch = YmPatch {
+    alg: 5,
+    fb: 2,
+    ops: [
+        OpPatch { mul: 1, dt: 0,  tl: 36, ar: 12, d1r: 4, sl: 2, d2r: 1, rr: 4 },
+        OpPatch { mul: 1, dt: -3, tl: 16, ar: 13, d1r: 4, sl: 2, d2r: 1, rr: 4 },
+        OpPatch { mul: 1, dt: 3,  tl: 16, ar: 13, d1r: 4, sl: 2, d2r: 1, rr: 4 },
+        OpPatch { mul: 2, dt: 1,  tl: 24, ar: 11, d1r: 5, sl: 3, d2r: 1, rr: 4 },
+    ],
+};
 
 // --- Original Heavy & Meaty 4-Operator YM2612 Patches ---
 

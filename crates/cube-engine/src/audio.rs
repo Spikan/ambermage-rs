@@ -3,7 +3,8 @@
 
 use crate::ym2612::{
     Ym2612, YmPatch, PATCH_BRONZE_BELL, PATCH_DARK_PLUCK, PATCH_FM_BRASS, PATCH_FM_THUMP,
-    PATCH_GOTHIC_ORGAN, PATCH_SLAP_BASS, PATCH_SOFT_WOOD, PATCH_STEEL_PING, PATCH_WOOD_SMASH,
+    PATCH_GOTHIC_ORGAN, PATCH_SLAP_BASS, PATCH_SOFT_WOOD, PATCH_STEEL_PING, PATCH_WARM_PAD,
+    PATCH_WOOD_SMASH,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -442,6 +443,23 @@ impl ChiptuneEngine {
                     if s % 2 == 0 { 1 } else { -1 },
                     0.0,
                     30.0,
+                    0.2,
+                );
+            }
+            // Channel 5: Lush Genesis FM string/pad chord swell (held every 8 steps!)
+            if s % 8 == 0 && bass[s] > 0 {
+                let pad_note = bass[s] + 12;
+                self.ym.note_on(
+                    5,
+                    PATCH_WARM_PAD,
+                    Self::midi_hz(pad_note),
+                    Self::midi_hz(pad_note),
+                    0.0,
+                    step_sec * 7.8,
+                    0.16,
+                    0,
+                    0.0,
+                    20.0,
                     0.2,
                 );
             }
