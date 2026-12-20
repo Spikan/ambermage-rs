@@ -108,6 +108,15 @@ pub extern "C" fn set_aim(ax: f32, ay: f32) {
 }
 
 #[no_mangle]
+pub extern "C" fn set_sample_rate(sample_rate: u32) {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            st.game.audio.set_sample_rate(sample_rate.max(8000));
+        }
+    });
+}
+
+#[no_mangle]
 pub extern "C" fn set_input_device(id: u8) {
     STATE.with(|s| {
         if let Some(ref mut st) = *s.borrow_mut() {

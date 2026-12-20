@@ -84,8 +84,6 @@ impl OpState {
     fn key_on(&mut self) {
         self.env_att = 84.0;
         self.stage = EnvStage::Attack;
-        self.prev1 = 0.0;
-        self.prev2 = 0.0;
     }
 
     fn key_off(&mut self) {

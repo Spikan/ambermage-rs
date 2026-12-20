@@ -281,33 +281,47 @@
     document.getElementById('btn-menu').addEventListener('click', () => { ensureAudio.unlock(); menuPulse = 2; });
     document.getElementById('btn-map').addEventListener('click', () => { ensureAudio.unlock(); mapPulse = 2; });
 
+    let wasmSetSampleRate = () => {};
     const ensureAudio = (() => {
       let ac = null, ringL = new Float32Array(32768), ringR = new Float32Array(32768);
-      let rIdx = 0, wIdx = 0;
+      let rIdx = 0, wIdx = 0, primed = false, lastL = 0, lastR = 0;
       const MASK = 32767;
+      const queued = () => (wIdx - rIdx) & MASK;
       return {
         get sampleRate() { return ac ? ac.sampleRate : 48000; },
         unlock() {
           if (ac) {
             if (ac.state === 'suspended') ac.resume().catch(() => {});
+            wasmSetSampleRate(ac.sampleRate);
             return;
           }
           const AC = window.AudioContext || window.webkitAudioContext;
           if (!AC) return;
-          ac = new AC({ latencyHint: 'interactive' });
-          const node = ac.createScriptProcessor(1024, 0, 2);
+          ac = new AC({ latencyHint: 'playback' });
+          wasmSetSampleRate(ac.sampleRate);
+          const node = ac.createScriptProcessor(2048, 0, 2);
           node.onaudioprocess = (ev) => {
             const outL = ev.outputBuffer.getChannelData(0);
             const outR = ev.outputBuffer.getChannelData(1);
+            if (!primed) {
+              if (queued() < 4096) {
+                outL.fill(0);
+                outR.fill(0);
+                return;
+              }
+              primed = true;
+            }
             for (let i = 0; i < outL.length; i++) {
               if (rIdx !== wIdx) {
-                outL[i] = ringL[rIdx];
-                outR[i] = ringR[rIdx];
+                lastL = ringL[rIdx];
+                lastR = ringR[rIdx];
                 rIdx = (rIdx + 1) & MASK;
               } else {
-                outL[i] = 0;
-                outR[i] = 0;
+                lastL *= 0.992;
+                lastR *= 0.992;
               }
+              outL[i] = lastL;
+              outR[i] = lastR;
             }
           };
           node.connect(ac.destination);
@@ -485,6 +499,7 @@
       if (ex.mouse_menu_move) wasmMouseMove = (x, y) => ex.mouse_menu_move(x, y);
       if (ex.mouse_menu_click) wasmMouseClick = (x, y, r) => ex.mouse_menu_click(x, y, r);
       if (ex.set_mouse_pos) wasmSetMousePos = (x, y, v) => ex.set_mouse_pos(x, y, v);
+      if (ex.set_sample_rate) wasmSetSampleRate = (sr) => ex.set_sample_rate(sr);
       if (ex.is_in_menu) wasmIsInMenu = () => ex.is_in_menu() !== 0;
       const W = ex.screen_w();
       const H = ex.screen_h();

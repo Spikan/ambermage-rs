@@ -25,7 +25,7 @@ struct AudioOutput {
 
 impl AudioOutput {
     fn open() -> Self {
-        let buffer = Arc::new(Mutex::new(VecDeque::with_capacity(MAX_AUDIO_BUFFER_SAMPLES)));
+        let buffer = Arc::new(Mutex::new(VecDeque::from(vec![0i16; 6144])));
         let host = cpal::default_host();
         let Some(device) = host.default_output_device() else {
             eprintln!("Audio warning: no output device found, running muted.");
@@ -49,50 +49,85 @@ impl AudioOutput {
         let stream_config: cpal::StreamConfig = config.clone().into();
         let buf_cb = Arc::clone(&buffer);
         let err_fn = |err| eprintln!("Audio stream error: {err}");
+        let last_l = Arc::new(Mutex::new(0.0f32));
+        let last_r = Arc::new(Mutex::new(0.0f32));
+        let last_l_i16 = Arc::new(Mutex::new(0i32));
+        let last_r_i16 = Arc::new(Mutex::new(0i32));
 
         let stream_res = match config.sample_format() {
-            cpal::SampleFormat::F32 => device.build_output_stream(
-                &stream_config,
-                move |out: &mut [f32], _| {
-                    let mut q = buf_cb.lock().unwrap();
-                    for frame in out.chunks_mut(channels) {
-                        let l = q.pop_front().unwrap_or(0) as f32 / 32768.0;
-                        let r = q.pop_front().unwrap_or(0) as f32 / 32768.0;
-                        if channels >= 2 {
-                            frame[0] = l;
-                            frame[1] = r;
-                            for ch in frame.iter_mut().skip(2) {
-                                *ch = 0.5 * (l + r);
+            cpal::SampleFormat::F32 => {
+                let ll = Arc::clone(&last_l);
+                let lr = Arc::clone(&last_r);
+                device.build_output_stream(
+                    &stream_config,
+                    move |out: &mut [f32], _| {
+                        let mut q = buf_cb.lock().unwrap();
+                        let mut pl = ll.lock().unwrap();
+                        let mut pr = lr.lock().unwrap();
+                        // Wait for a small cushion before draining to prevent startup crackles
+                        for frame in out.chunks_mut(channels) {
+                            let (l, r) = if q.len() >= 2 {
+                                let lv = q.pop_front().unwrap() as f32 / 32768.0;
+                                let rv = q.pop_front().unwrap() as f32 / 32768.0;
+                                *pl = lv;
+                                *pr = rv;
+                                (lv, rv)
+                            } else {
+                                *pl *= 0.992;
+                                *pr *= 0.992;
+                                (*pl, *pr)
+                            };
+                            if channels >= 2 {
+                                frame[0] = l;
+                                frame[1] = r;
+                                for ch in frame.iter_mut().skip(2) {
+                                    *ch = 0.5 * (l + r);
+                                }
+                            } else if channels == 1 {
+                                frame[0] = 0.5 * (l + r);
                             }
-                        } else if channels == 1 {
-                            frame[0] = 0.5 * (l + r);
                         }
-                    }
-                },
-                err_fn,
-                None,
-            ),
-            cpal::SampleFormat::I16 => device.build_output_stream(
-                &stream_config,
-                move |out: &mut [i16], _| {
-                    let mut q = buf_cb.lock().unwrap();
-                    for frame in out.chunks_mut(channels) {
-                        let l = q.pop_front().unwrap_or(0);
-                        let r = q.pop_front().unwrap_or(0);
-                        if channels >= 2 {
-                            frame[0] = l;
-                            frame[1] = r;
-                            for ch in frame.iter_mut().skip(2) {
-                                *ch = ((l as i32 + r as i32) / 2) as i16;
+                    },
+                    err_fn,
+                    None,
+                )
+            }
+            cpal::SampleFormat::I16 => {
+                let ll = Arc::clone(&last_l_i16);
+                let lr = Arc::clone(&last_r_i16);
+                device.build_output_stream(
+                    &stream_config,
+                    move |out: &mut [i16], _| {
+                        let mut q = buf_cb.lock().unwrap();
+                        let mut pl = ll.lock().unwrap();
+                        let mut pr = lr.lock().unwrap();
+                        for frame in out.chunks_mut(channels) {
+                            let (l, r) = if q.len() >= 2 {
+                                let lv = q.pop_front().unwrap() as i32;
+                                let rv = q.pop_front().unwrap() as i32;
+                                *pl = lv;
+                                *pr = rv;
+                                (lv, rv)
+                            } else {
+                                *pl = (*pl * 992) / 1000;
+                                *pr = (*pr * 992) / 1000;
+                                (*pl, *pr)
+                            };
+                            if channels >= 2 {
+                                frame[0] = l as i16;
+                                frame[1] = r as i16;
+                                for ch in frame.iter_mut().skip(2) {
+                                    *ch = ((l + r) / 2) as i16;
+                                }
+                            } else if channels == 1 {
+                                frame[0] = ((l + r) / 2) as i16;
                             }
-                        } else if channels == 1 {
-                            frame[0] = ((l as i32 + r as i32) / 2) as i16;
                         }
-                    }
-                },
-                err_fn,
-                None,
-            ),
+                    },
+                    err_fn,
+                    None,
+                )
+            }
             cpal::SampleFormat::U16 => device.build_output_stream(
                 &stream_config,
                 move |out: &mut [u16], _| {
@@ -239,7 +274,7 @@ fn main() {
         },
     )
     .expect("Failed to open window");
-    win.set_target_fps(60);
+    win.set_target_fps(0);
     win.set_cursor_visibility(false);
 
     let frame_dur = Duration::from_secs_f64(1.0 / 60.0);
