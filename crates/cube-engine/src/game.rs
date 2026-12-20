@@ -863,9 +863,9 @@ impl CubeGame {
                 self.start_dialogue(
                     Speaker::Cube,
                     vec![
-                        "Um... did Ashton hire a giant chained knight just to prank The Cube?".into(),
-                        "Are you a boy or a girl? The Cube can't really tell with the helmet, uh, yeah?".into(),
-                        "Okay, nice production value, Ashton! The Cube is sliding anyway!".into(),
+                        "Um... hostile furnace knight inbound? Definitely an Ashton prank, uh, yeah?".into(),
+                        "The Cube sees the Ash-Cam rolling right behind the pillars, uh, yeah?".into(),
+                        "Okay, huge budget, Ashton! The Cube is sliding anyway!".into(),
                     ],
                 );
             }
@@ -1241,9 +1241,10 @@ impl CubeGame {
                 self.world.bosses_defeated |= 1u8 << bid;
                 if bid == 0 && !self.world.spikes_unlocked {
                     self.world.spikes_unlocked = true;
+                    self.world.gates_open |= 1u8 << 2; // Unlock the Cooling Flue ceiling exit!
                     self.world.banner.push_or_replace(
                         "Frost Spikes Unlocked".into(),
-                        "Hold C / Right-Click: Cling to Sheer Stone & Shatter Rime".into(),
+                        "Cooling Flue Open · Hold C / Right-Click: Wall Cling".into(),
                         0x7CF3FF,
                         215,
                     );

@@ -235,13 +235,18 @@ mod tests {
         let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.enemies[0].hp, 1, "Flank heavy launch + GlacierCore must deal 3 dmg!");
 
-        // Boss clear -> unlocks Frost Spikes, shatters RimeBarrier, saves in `cube2`!
+        // Boss room top exit (`door_u`) stays sealed until The Kiln Warden falls!
         g.world.hitstop = 0;
         g.enter_room(20, 240.0, 240.0, None);
+        assert!(g.is_door_gated_closed(20, DoorSide::Up), "Boss top exit must be sealed before kill!");
+        assert!(g.is_door_gated_closed(21, DoorSide::Down), "Cooling Flue bottom must be sealed before kill!");
+        assert!(g.world.rooms[22].barriers[0].h >= 208.0, "RimeReliquary barrier must seal floor-to-ceiling!");
         g.world.boss_drop_timer = 0;
         g.world.enemies.clear();
         let _ = g.step_frame(InputState::default(), false, false);
         assert!(g.world.spikes_unlocked);
+        assert!(!g.is_door_gated_closed(20, DoorSide::Up), "Boss top exit must open after kill!");
+        assert!(!g.is_door_gated_closed(21, DoorSide::Down));
         g.world.dialogue = None;
 
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, true);

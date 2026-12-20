@@ -1,8 +1,8 @@
 # THE CUBE — Act I: The Ashen Belfry
 
-A 100% original, ROM-free native Rust pure-collision dark-gothic Metroidvania (`960×540` illustrated ink-silhouette canvas, Windows desktop + WebAssembly/mobile).
+A native Rust pure-collision dark-gothic Metroidvania (`480×270` moody twilight pixel art, Windows desktop + WebAssembly/mobile).
 
-Beneath the sunken cathedral, the **Three Kilns** have reignited—sending hot ash skyward and melting the snowlands. Enter **The Cube**: a glossy block of ice in jet-black sunglasses who speaks strictly in the third person (`"Um... are you a boy or a girl? The Cube can't really tell sometimes, uh, yeah?"`) and uses pure physical momentum, ricochet bank-shots, double-tap ice-skating, and single-face triangular **Frost Spikes** to descend into **The First Kiln**.
+Beneath the sunken cathedral, the **Three Kilns** have reignited—sending hot ash skyward and melting the snowlands. Enter **The Cube**: a glossy block of ice in jet-black sunglasses who speaks strictly in the third person, treats every hazard like a prank orchestrated by his ash-cloaked rival **Ashton**, and uses pure physical momentum, ricochet bank-shots, double-tap ice-skating, and single-face triangular **Frost Spikes** to descend into **The First Kiln**.
 
 ## Build & Play (Windows)
 

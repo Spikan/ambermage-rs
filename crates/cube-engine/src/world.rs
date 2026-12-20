@@ -728,6 +728,7 @@ pub fn build_world() -> Vec<WorldRoom> {
         r.cleared = false;
         r.boss_id = Some(0);
         r.boss_name = "THE KILN WARDEN";
+        r.gates.push(RoomGate { side: DoorSide::Up, flag_id: 2 });
         // Sheer upper chimney walls framing `door_u` (`cols 13..=16`) for post-boss Spike wall-cling!
         fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 10, 2, 11, 5, RoomTile::Solid);
         fill_sz(&mut r.tiles, ROOM_W, ROOM_H, 18, 2, 19, 5, RoomTile::Solid);
@@ -750,6 +751,7 @@ pub fn build_world() -> Vec<WorldRoom> {
     // Pure joyful post-boss `FROST SPIKES` wall-cling & Tarnished Bell climb (`D <-> 20`, `U <-> 22`)!
     {
         let r = &mut rooms[21];
+        r.gates.push(RoomGate { side: DoorSide::Down, flag_id: 2 });
         fill_sz(&mut r.tiles, ROOM_W, 34, 8, 2, 9, 28, RoomTile::Solid);
         fill_sz(&mut r.tiles, ROOM_W, 34, 20, 2, 21, 28, RoomTile::Solid);
         // One mid-shaft breather ledge (`row 18`)
@@ -777,7 +779,7 @@ pub fn build_world() -> Vec<WorldRoom> {
             x: 388.0,
             y: 240.0,
             w: 18.0,
-            h: 80.0,
+            h: 208.0, // Full floor-to-ceiling seal — zero jumping over!
             broken: false,
             shake: 0,
         });
