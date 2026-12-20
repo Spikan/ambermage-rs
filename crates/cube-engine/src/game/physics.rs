@@ -1,0 +1,583 @@
+//! Pure-collision physics, Ice-Skate, 360 aim preview, Frost Spikes wall-cling, and doors.
+
+#![allow(unused_imports)]
+use crate::audio::Sfx;
+use crate::font::{RENDER_SCALE, SCREEN_H, SCREEN_W, WORLD_H, WORLD_W};
+use crate::items::ItemId;
+use crate::rooms::{EnemyKind, PedestalKind, RoomKind, RoomTile, TILE};
+use crate::types::{
+    DamagePop, Dialogue, Mode, Particle, Pickup, PickupKind, Projectile, Speaker, SpikeFace,
+    Transition,
+};
+use crate::world::DoorSide;
+use super::{
+    BannerExt, CubeGame, AIM_HOLD_THRESHOLD, CUBE_H, DOUBLE_TAP_WINDOW, GRAVITY, HALF_W, JUMP_VEL,
+    MAX_FALL, SKATE_SPD, SLIDE_FRAMES, SLIDE_SPD, TACKLE_FRAMES, TACKLE_SPD, WALK_SPD,
+};
+
+impl CubeGame {
+    pub(super) fn compute_spike_face(&self, left: bool, right: bool, up: bool, down: bool) -> SpikeFace {
+        if self.world.clinging_wall == -1 {
+            return SpikeFace::Left;
+        }
+        if self.world.clinging_wall == 1 {
+            return SpikeFace::Right;
+        }
+        if self.world.clinging_wall == 2 {
+            return SpikeFace::Up;
+        }
+        let amag = (self.world.analog_x * self.world.analog_x
+            + self.world.analog_y * self.world.analog_y)
+            .sqrt();
+        let (dx, dy) = if self.world.aiming || self.world.hold_charge > 0 {
+            (self.world.aim_dx, self.world.aim_dy)
+        } else if left || right || up || down || amag > 0.28 {
+            Self::resolve_aim_dir(
+                self.world.analog_x,
+                self.world.analog_y,
+                left,
+                right,
+                up,
+                down,
+                self.world.facing_right,
+            )
+        } else if self.world.slide_timer > 0
+            && (self.world.vx.abs() > 0.6 || self.world.vy.abs() > 0.6)
+        {
+            (self.world.vx, self.world.vy)
+        } else {
+            (if self.world.facing_right { 1.0 } else { -1.0 }, 0.0)
+        };
+        if dy.abs() > dx.abs() * 1.05 {
+            if dy < 0.0 {
+                SpikeFace::Up
+            } else {
+                SpikeFace::Down
+            }
+        } else if dx >= 0.0 {
+            SpikeFace::Right
+        } else {
+            SpikeFace::Left
+        }
+    }
+
+
+    pub(super) fn fire_slide(&mut self, heavy: bool, left_now: bool, right_now: bool) {
+        self.world.seen_flags |= 1 << 14;
+        if !self.world.on_ground && self.world.clinging_wall == 0 {
+            self.world.air_launches_left = self.world.air_launches_left.saturating_sub(1);
+        }
+        self.world.clinging_wall = 0;
+        self.world.is_heavy_launch = heavy;
+        let boost = self.world.stats.launch_bonus;
+        if heavy {
+            let spd = SLIDE_SPD + boost;
+            self.world.slide_timer = SLIDE_FRAMES;
+            self.world.slide_cd = 10;
+            self.world.vx = self.world.aim_dx * spd;
+            self.world.vy = self.world.aim_dy * spd;
+            if self.world.on_ground && self.world.vy > 0.0 {
+                self.world.vy = 0.0;
+                self.world.vx = (if self.world.aim_dx >= 0.0 { 1.0 } else { -1.0 }) * spd;
+            } else if self.world.on_ground && self.world.vy < -0.2 {
+                self.world.on_ground = false;
+                self.world.vy = self.world.vy.min(-2.4);
+            }
+            self.world.shade_glint = 12;
+            self.world.squash = -0.35;
+            self.world
+                .shockwaves
+                .push((self.world.px, self.world.py - 12.0, 11, 0x9DEFFF));
+        } else {
+            let spd = TACKLE_SPD + boost * 0.75;
+            self.world.slide_timer = TACKLE_FRAMES;
+            self.world.slide_cd = 8;
+            if self.world.on_ground && self.world.aim_dy < -0.25 {
+                self.world.on_ground = false;
+                self.world.vx = self.world.aim_dx * spd;
+                self.world.vy = (self.world.aim_dy * spd).min(-2.4);
+            } else if self.world.on_ground {
+                let dir = if left_now && !right_now {
+                    -1.0
+                } else if right_now && !left_now {
+                    1.0
+                } else if self.world.aim_dx.abs() > 0.25 {
+                    self.world.aim_dx.signum()
+                } else if self.world.facing_right {
+                    1.0
+                } else {
+                    -1.0
+                };
+                self.world.facing_right = dir > 0.0;
+                self.world.vx = dir * spd;
+                self.world.vy = 0.0;
+            } else {
+                self.world.vx = self.world.aim_dx * spd;
+                self.world.vy = self.world.aim_dy * spd;
+            }
+            self.world.shade_glint = 8;
+            self.world.squash = -0.26;
+        }
+        if self.world.vx > 0.2 {
+            self.world.facing_right = true;
+        } else if self.world.vx < -0.2 {
+            self.world.facing_right = false;
+        }
+        self.spawn_dust(self.world.px, self.world.py, -self.world.vx.signum(), 4);
+        self.audio.trigger(Sfx::Dash);
+    }
+
+
+    pub(super) fn resolve_x(&mut self) {
+        let top = ((self.world.py - CUBE_H + 2.0) / 16.0).floor() as i32;
+        let bot = ((self.world.py - 2.0) / 16.0).floor() as i32;
+        if self.world.vx > 0.0 {
+            let right = ((self.world.px + HALF_W) / 16.0).floor() as i32;
+            for ty in top..=bot {
+                if self.tile_at(right, ty) == RoomTile::Solid {
+                    self.world.px = right as f32 * 16.0 - HALF_W;
+                    if self.world.spikes_out && !self.world.on_ground {
+                        self.stick_to_wall(1);
+                    } else if self.world.slide_timer > 0 && self.world.wall_hit_cd == 0 {
+                        self.ricochet_x(-1.0);
+                    } else {
+                        self.world.vx = 0.0;
+                        self.world.skating = false;
+                    }
+                    break;
+                }
+            }
+        } else if self.world.vx < 0.0 {
+            let left = ((self.world.px - HALF_W) / 16.0).floor() as i32;
+            for ty in top..=bot {
+                if self.tile_at(left, ty) == RoomTile::Solid {
+                    self.world.px = (left + 1) as f32 * 16.0 + HALF_W;
+                    if self.world.spikes_out && !self.world.on_ground {
+                        self.stick_to_wall(-1);
+                    } else if self.world.slide_timer > 0 && self.world.wall_hit_cd == 0 {
+                        self.ricochet_x(1.0);
+                    } else {
+                        self.world.vx = 0.0;
+                        self.world.skating = false;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    pub(super) fn stick_to_wall(&mut self, wall: i8) {
+        self.world.clinging_wall = wall;
+        self.world.skating = false;
+        self.world.spike_face = match wall {
+            -1 => SpikeFace::Left,
+            1 => SpikeFace::Right,
+            _ => SpikeFace::Up,
+        };
+        self.world.vx = 0.0;
+        self.world.vy = 0.0;
+        self.world.slide_timer = 0;
+        self.world.air_launches_left = 1;
+        self.world.shade_glint = 10;
+        self.world.squash = -0.2;
+        self.spawn_burst(
+            if wall == 2 {
+                self.world.px
+            } else {
+                self.world.px + wall as f32 * HALF_W
+            },
+            if wall == 2 {
+                self.world.py - CUBE_H
+            } else {
+                self.world.py - 12.0
+            },
+            0xB8F8FF,
+            8,
+        );
+        self.audio.trigger(Sfx::Deflect);
+    }
+
+    pub(super) fn ricochet_x(&mut self, dir: f32) {
+        self.world.wall_hit_cd = 6;
+        let spd = (self.world.vx.abs() * 0.88).max(3.6);
+        self.world.vx = dir * spd;
+        self.world.facing_right = dir > 0.0;
+        self.world.slide_timer = (self.world.slide_timer + 6).min(SLIDE_FRAMES);
+        self.world.shade_glint = 10;
+        self.world.squash = -0.34;
+        self.world.hitstop = 2;
+        self.world.shake = 3;
+        self.audio.trigger(Sfx::Land);
+        self.spawn_burst(
+            self.world.px - dir * HALF_W,
+            self.world.py - 12.0,
+            0x9DEFFF,
+            7,
+        );
+    }
+
+    pub(super) fn resolve_aim_dir(
+        analog_x: f32,
+        analog_y: f32,
+        left: bool,
+        right: bool,
+        up: bool,
+        down: bool,
+        facing_right: bool,
+    ) -> (f32, f32) {
+        let amag = (analog_x * analog_x + analog_y * analog_y).sqrt();
+        if amag > 0.22 {
+            return (analog_x / amag, analog_y / amag);
+        }
+        let mut dx: f32 = if right && !left {
+            1.0
+        } else if left && !right {
+            -1.0
+        } else {
+            0.0
+        };
+        let dy: f32 = if up && !down {
+            -1.0
+        } else if down && !up {
+            1.0
+        } else {
+            0.0
+        };
+        if dx == 0.0 && dy == 0.0 {
+            dx = if facing_right { 1.0 } else { -1.0 };
+        }
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        (dx / len, dy / len)
+    }
+
+    /// Exact 1-frame trajectory simulator in logical world units.
+    pub fn simulate_aim_preview(&self) -> (Vec<(f32, f32, bool)>, Option<(f32, f32)>) {
+        let mut pts = Vec::with_capacity(28);
+        let mut bounce_pt = None;
+        let spd = SLIDE_SPD + self.world.stats.launch_bonus;
+        let mut px = self.world.px;
+        let mut py = self.world.py;
+        let mut vx = self.world.aim_dx * spd;
+        let mut vy = self.world.aim_dy * spd;
+        let mut on_ground = self.world.on_ground;
+        if on_ground && vy > 0.0 {
+            vy = 0.0;
+            vx = (if self.world.aim_dx >= 0.0 { 1.0 } else { -1.0 }) * spd;
+        } else if on_ground && vy < -0.2 {
+            on_ground = false;
+            vy = vy.min(-2.4);
+        }
+        let mut bounced = false;
+        let cur = self.world.cur_room;
+        let bumpers = &self.world.rooms[cur].bumpers;
+        let barriers = &self.world.rooms[cur].barriers;
+
+        for frame in 1..=36u8 {
+            if on_ground {
+                vx *= 0.985;
+            }
+            if vy.abs() > 0.25 || !on_ground {
+                vy = (vy + GRAVITY * 0.58).min(MAX_FALL);
+            }
+
+            px += vx;
+            if !self.world.spikes_out {
+                if let Some(bar) = barriers.iter().find(|bar| {
+                    !bar.broken
+                        && px + HALF_W > bar.x - bar.w * 0.5
+                        && px - HALF_W < bar.x + bar.w * 0.5
+                        && py > bar.y - bar.h
+                        && (py - 22.0) < bar.y
+                }) {
+                    if !bounced {
+                        let push = if px < bar.x { -1.0 } else { 1.0 };
+                        px = if push < 0.0 {
+                            bar.x - bar.w * 0.5 - HALF_W - 1.0
+                        } else {
+                            bar.x + bar.w * 0.5 + HALF_W + 1.0
+                        };
+                        vx = push * (vx.abs() * 0.88).max(3.6);
+                        bounced = true;
+                        bounce_pt = Some((bar.x, py - 12.0));
+                    } else {
+                        break;
+                    }
+                }
+            }
+            let top_r = ((py - CUBE_H + 2.0) / 16.0).floor() as i32;
+            let bot_r = ((py - 2.0) / 16.0).floor() as i32;
+            if vx > 0.0 {
+                let right = ((px + HALF_W) / 16.0).floor() as i32;
+                if (top_r..=bot_r).any(|ty| self.tile_at(right, ty) == RoomTile::Solid) {
+                    px = right as f32 * 16.0 - HALF_W;
+                    if self.world.spikes_out {
+                        bounce_pt = Some((px + HALF_W, py - 12.0));
+                        pts.push((px, py - 12.0, true));
+                        break;
+                    } else if !bounced {
+                        vx = -(vx.abs() * 0.88).max(3.6);
+                        bounced = true;
+                        bounce_pt = Some((px + HALF_W, py - 12.0));
+                    } else {
+                        break;
+                    }
+                }
+            } else if vx < 0.0 {
+                let left = ((px - HALF_W) / 16.0).floor() as i32;
+                if (top_r..=bot_r).any(|ty| self.tile_at(left, ty) == RoomTile::Solid) {
+                    px = (left + 1) as f32 * 16.0 + HALF_W;
+                    if self.world.spikes_out {
+                        bounce_pt = Some((px - HALF_W, py - 12.0));
+                        pts.push((px, py - 12.0, true));
+                        break;
+                    } else if !bounced {
+                        vx = (vx.abs() * 0.88).max(3.6);
+                        bounced = true;
+                        bounce_pt = Some((px - HALF_W, py - 12.0));
+                    } else {
+                        break;
+                    }
+                }
+            }
+
+            let prev_y = py;
+            py += vy;
+            on_ground = false;
+            let l_tx = ((px - HALF_W + 2.0) / 16.0).floor() as i32;
+            let r_tx = ((px + HALF_W - 2.0) / 16.0).floor() as i32;
+            if vy >= 0.0 {
+                let bot = (py / 16.0).floor() as i32;
+                for tx in l_tx..=r_tx {
+                    let t = self.tile_at(tx, bot);
+                    let hit_plat = t == RoomTile::Platform && prev_y <= bot as f32 * 16.0 + 4.0;
+                    if t == RoomTile::Solid || hit_plat {
+                        py = bot as f32 * 16.0;
+                        if vy > 4.2 {
+                            vy = -vy * 0.85;
+                            if !bounced {
+                                bounced = true;
+                                bounce_pt = Some((px, py));
+                            }
+                        } else {
+                            vy = 0.0;
+                            on_ground = true;
+                        }
+                        break;
+                    } else if t == RoomTile::Spike {
+                        py = bot as f32 * 16.0;
+                        vy = -6.2;
+                        if !bounced {
+                            bounced = true;
+                            bounce_pt = Some((px, py));
+                        }
+                        break;
+                    }
+                }
+            } else {
+                let top = ((py - CUBE_H) / 16.0).floor() as i32;
+                if (l_tx..=r_tx).any(|tx| self.tile_at(tx, top) == RoomTile::Solid) {
+                    py = (top + 1) as f32 * 16.0 + CUBE_H;
+                    if self.world.spikes_out {
+                        bounce_pt = Some((px, py - CUBE_H));
+                        pts.push((px, py - 12.0, true));
+                        break;
+                    } else if vy < -3.5 {
+                        vy = -vy * 0.85;
+                        if !bounced {
+                            bounced = true;
+                            bounce_pt = Some((px, py - CUBE_H));
+                        }
+                    } else {
+                        vy = 0.0;
+                    }
+                }
+            }
+
+            let cy = py - 12.0;
+            if !bounced {
+                if let Some(b) = bumpers
+                    .iter()
+                    .find(|b| (px - b.x).hypot(cy - b.y) < b.r + 11.0)
+                {
+                    let ang = (cy - b.y).atan2(px - b.x);
+                    let snap =
+                        (ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
+                    vx = snap.cos() * 6.8;
+                    vy = snap.sin() * 6.8;
+                    bounced = true;
+                    bounce_pt = Some((b.x, b.y));
+                    pts.push((b.x, b.y, true));
+                    continue;
+                }
+            }
+
+            if frame % 2 == 0 {
+                pts.push((px, py - 12.0, bounced));
+            }
+        }
+        (pts, bounce_pt)
+    }
+
+    pub(super) fn resolve_y(&mut self, prev_y: f32, drop_through: bool) {
+        let left = ((self.world.px - HALF_W + 2.0) / 16.0).floor() as i32;
+        let right = ((self.world.px + HALF_W - 2.0) / 16.0).floor() as i32;
+        if self.world.vy >= 0.0 {
+            let bot = (self.world.py / 16.0).floor() as i32;
+            for tx in left..=right {
+                let t = self.tile_at(tx, bot);
+                let hit_plat =
+                    t == RoomTile::Platform && !drop_through && prev_y <= bot as f32 * 16.0 + 4.0;
+                if t == RoomTile::Solid || hit_plat {
+                    self.world.py = bot as f32 * 16.0;
+                    if self.world.slide_timer > 0 && self.world.vy > 4.2 {
+                        self.world.vy = -self.world.vy * 0.65;
+                        self.world.slide_timer = self.world.slide_timer.min(8);
+                        self.world.squash = -0.35;
+                        self.audio.trigger(Sfx::Land);
+                    } else {
+                        self.world.vy = 0.0;
+                        self.world.on_ground = true;
+                        self.world.air_launches_left = 1;
+                    }
+                    break;
+                } else if t == RoomTile::Spike {
+                    if self.world.slide_timer > 0 {
+                        self.world.py = bot as f32 * 16.0;
+                        self.world.vy = -6.2;
+                        self.audio.trigger(Sfx::Deflect);
+                        self.spawn_burst(self.world.px, self.world.py - 2.0, 0x9DEFFF, 6);
+                    } else {
+                        self.hurt_player_dmg(1);
+                    }
+                    break;
+                }
+            }
+        } else {
+            let top = ((self.world.py - CUBE_H) / 16.0).floor() as i32;
+            for tx in left..=right {
+                if self.tile_at(tx, top) == RoomTile::Solid {
+                    self.world.py = (top + 1) as f32 * 16.0 + CUBE_H;
+                    if self.world.spikes_out {
+                        self.stick_to_wall(2);
+                    } else if self.world.slide_timer > 0 && self.world.vy < -3.5 {
+                        self.world.vy = -self.world.vy * 0.72;
+                        self.world.slide_timer = self.world.slide_timer.min(10);
+                        self.audio.trigger(Sfx::Land);
+                    } else {
+                        self.world.vy = 0.0;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    pub(super) fn update_closed_gates(&mut self) {
+        let cur = self.world.cur_room;
+        let rw = self.world.rooms[cur].w as f32 * 16.0;
+        if self.is_door_gated_closed(cur, DoorSide::Left) && self.world.px < 20.0 + HALF_W {
+            self.world.px = 20.0 + HALF_W;
+            if self.world.slide_timer > 0 && self.world.vx < 0.0 {
+                self.ricochet_x(1.0);
+            } else {
+                self.world.vx = self.world.vx.max(0.0);
+                self.world.skating = false;
+            }
+        }
+        if self.is_door_gated_closed(cur, DoorSide::Right) && self.world.px > rw - 20.0 - HALF_W {
+            self.world.px = rw - 20.0 - HALF_W;
+            if self.world.slide_timer > 0 && self.world.vx > 0.0 {
+                self.ricochet_x(-1.0);
+            } else {
+                self.world.vx = self.world.vx.min(0.0);
+                self.world.skating = false;
+            }
+        }
+        if self.is_door_gated_closed(cur, DoorSide::Up) && self.world.py < 24.0 + CUBE_H {
+            self.world.py = 24.0 + CUBE_H;
+            if self.world.vy < 0.0 {
+                self.world.vy = if self.world.slide_timer > 0 {
+                    -self.world.vy * 0.75
+                } else {
+                    0.0
+                };
+                self.audio.trigger(Sfx::Deflect);
+            }
+        }
+    }
+
+
+    pub(super) fn check_doors(&mut self, down_now: bool) {
+        let cur = self.world.cur_room;
+        let r = &self.world.rooms[cur];
+        let (gx, gy, rw, rh) = (r.gx, r.gy, r.w as f32 * 16.0, r.h as f32 * 16.0);
+        let floor_y = rh - 32.0;
+        let in_l = self.world.py >= r.door_l_row as f32 * 16.0
+            && self.world.py <= (r.door_l_row + 5) as f32 * 16.0;
+        let in_r = self.world.py >= r.door_r_row as f32 * 16.0
+            && self.world.py <= (r.door_r_row + 5) as f32 * 16.0;
+        let in_u = self.world.px >= r.door_u_col as f32 * 16.0 - 12.0
+            && self.world.px <= (r.door_u_col + 4) as f32 * 16.0 + 12.0;
+        let in_d = self.world.px >= r.door_d_col as f32 * 16.0 - 8.0
+            && self.world.px <= (r.door_d_col + 4) as f32 * 16.0 + 8.0;
+
+        let dir = if self.world.px <= HALF_W + 2.0
+            && r.door_l
+            && in_l
+            && !self.is_door_gated_closed(cur, DoorSide::Left)
+        {
+            Some((gx - 1, gy, (-1, 0)))
+        } else if self.world.px >= rw - HALF_W - 2.0
+            && r.door_r
+            && in_r
+            && !self.is_door_gated_closed(cur, DoorSide::Right)
+        {
+            Some((gx + 1, gy, (1, 0)))
+        } else if self.world.py <= CUBE_H + 6.0
+            && r.door_u
+            && in_u
+            && !self.is_door_gated_closed(cur, DoorSide::Up)
+        {
+            Some((gx, gy - 1, (0, -1)))
+        } else if r.door_d
+            && in_d
+            && !self.is_door_gated_closed(cur, DoorSide::Down)
+            && (self.world.py > floor_y + 4.0
+                || (down_now && self.world.py >= floor_y - 2.0))
+        {
+            Some((gx, gy + 1, (0, 1)))
+        } else {
+            None
+        };
+        if let Some((nx, ny, tdir)) = dir {
+            if let Some(idx) = self
+                .world
+                .rooms
+                .iter()
+                .position(|rr| rr.gx == nx && rr.gy == ny)
+            {
+                let d = &self.world.rooms[idx];
+                let (sx, sy) = match tdir {
+                    (-1, 0) => (
+                        (d.w as f32 * 16.0) - 32.0,
+                        (d.door_r_row + 4) as f32 * 16.0,
+                    ),
+                    (1, 0) => (32.0, (d.door_l_row + 4) as f32 * 16.0),
+                    (0, -1) => (
+                        (d.door_d_col + 2) as f32 * 16.0,
+                        (d.h - 2) as f32 * 16.0 - 12.0,
+                    ),
+                    _ => ((d.door_u_col + 2) as f32 * 16.0, 46.0),
+                };
+                self.enter_room(idx, sx, sy, Some(tdir));
+            }
+        }
+    }
+
+    pub(super) fn has_ground_support(&self, x: f32, y: f32) -> bool {
+        let tx = (x / 16.0).floor() as i32;
+        let ty = (y / 16.0).floor() as i32;
+        matches!(self.tile_at(tx, ty), RoomTile::Solid | RoomTile::Platform)
+    }
+
+}

@@ -14,6 +14,7 @@ use crate::gfx::{
     fill_circle_alpha, fill_ellipse_alpha, fill_triangle, radial_glow,
 };
 use crate::items::{draw_coin_icon, draw_item_icon};
+use crate::png_sheet::SpriteKey;
 use crate::rooms::{floor_biome, EnemyKind, PedestalKind, RoomKind, TILE};
 use crate::sprites::{
     draw_ash_coffer, draw_ash_husk, draw_ashton, draw_ashton_portrait, draw_censer_wisp,
@@ -384,7 +385,9 @@ impl CubeGame {
             }
         }
         if let Some((ax, ay)) = room.ashton {
-            draw_ashton(fb, ax as i32 + ox, ay as i32 + oy, self.world.px > ax, self.world.tick);
+            if !self.sprites.blit_bottom_center(SpriteKey::Ashton, fb, ax as i32 + ox, ay as i32 + oy, self.world.px <= ax, false) {
+                draw_ashton(fb, ax as i32 + ox, ay as i32 + oy, self.world.px > ax, self.world.tick);
+            }
             if (self.world.px - ax).abs() < 34.0
                 && (self.world.py - ay).abs() < 42.0
                 && self.world.dialogue.is_none()
@@ -394,7 +397,9 @@ impl CubeGame {
             }
         }
         if let Some((mx, my)) = room.merchant {
-            draw_merchant(fb, mx as i32 + ox, my as i32 + oy, self.world.tick);
+            if !self.sprites.blit_bottom_center(SpriteKey::Merchant, fb, mx as i32 + ox, my as i32 + oy, false, false) {
+                draw_merchant(fb, mx as i32 + ox, my as i32 + oy, self.world.tick);
+            }
             if (self.world.px - mx).abs() < 30.0
                 && (self.world.py - my).abs() < 42.0
                 && self.world.dialogue.is_none()
@@ -479,12 +484,21 @@ impl CubeGame {
             let ex = e.x as i32 + ox;
             let ey = e.y as i32 + oy;
             let hurt = e.hurt_flash > 0;
-            match e.kind {
-                EnemyKind::AshHusk => draw_ash_husk(fb, ex, ey, e.facing_right, hurt, self.world.tick),
-                EnemyKind::CenserWisp => draw_censer_wisp(fb, ex, ey, hurt, self.world.tick),
-                EnemyKind::ShieldAcolyte => draw_shield_acolyte(fb, ex, ey, e.facing_right, hurt, e.telegraph, self.world.tick),
-                EnemyKind::KilnBrute => draw_kiln_brute(fb, ex, ey, hurt, e.telegraph, self.world.tick),
-                EnemyKind::KilnWarden => draw_kiln_warden(fb, ex, ey, hurt, e.telegraph || e.stagger > 0, self.world.tick),
+            let sp_key = match e.kind {
+                EnemyKind::AshHusk => SpriteKey::AshHusk,
+                EnemyKind::CenserWisp => SpriteKey::CenserWisp,
+                EnemyKind::ShieldAcolyte => SpriteKey::ShieldAcolyte,
+                EnemyKind::KilnBrute => SpriteKey::KilnBrute,
+                EnemyKind::KilnWarden => SpriteKey::KilnWarden,
+            };
+            if !self.sprites.blit_bottom_center(sp_key, fb, ex, ey, !e.facing_right, hurt) {
+                match e.kind {
+                    EnemyKind::AshHusk => draw_ash_husk(fb, ex, ey, e.facing_right, hurt, self.world.tick),
+                    EnemyKind::CenserWisp => draw_censer_wisp(fb, ex, ey, hurt, self.world.tick),
+                    EnemyKind::ShieldAcolyte => draw_shield_acolyte(fb, ex, ey, e.facing_right, hurt, e.telegraph, self.world.tick),
+                    EnemyKind::KilnBrute => draw_kiln_brute(fb, ex, ey, hurt, e.telegraph, self.world.tick),
+                    EnemyKind::KilnWarden => draw_kiln_warden(fb, ex, ey, hurt, e.telegraph || e.stagger > 0, self.world.tick),
+                }
             }
             if e.kind != EnemyKind::KilnWarden && e.hp < e.max_hp {
                 let bw = 16;
@@ -533,22 +547,32 @@ impl CubeGame {
         }
 
         if self.world.mode != Mode::Dead {
-            draw_the_cube(
+            let hurt_blink = self.world.hurt_timer > 0 && (self.world.tick & 2) == 0;
+            if !self.sprites.blit_bottom_center(
+                SpriteKey::Cube,
                 fb,
                 self.world.px as i32 + ox,
                 self.world.py as i32 + oy,
-                self.world.facing_right,
-                self.world.on_ground,
-                self.world.skating,
-                self.world.slide_timer > 0 || self.world.aiming,
-                self.world.is_heavy_launch || self.world.aiming,
-                self.world.spikes_out,
-                self.world.spike_face,
-                self.world.hurt_timer > 0 && (self.world.tick & 2) == 0,
-                self.world.squash,
-                if self.world.aiming { 8 } else { self.world.shade_glint },
-                self.world.tick,
-            );
+                !self.world.facing_right,
+                hurt_blink,
+            ) {
+                draw_the_cube(
+                    fb,
+                    self.world.px as i32 + ox,
+                    self.world.py as i32 + oy,
+                    self.world.facing_right,
+                    self.world.on_ground,
+                    self.world.skating,
+                    self.world.slide_timer > 0 || self.world.aiming,
+                    self.world.is_heavy_launch || self.world.aiming,
+                    self.world.spikes_out,
+                    self.world.spike_face,
+                    hurt_blink,
+                    self.world.squash,
+                    if self.world.aiming { 8 } else { self.world.shade_glint },
+                    self.world.tick,
+                );
+            }
         }
 
         for pt in &self.world.particles {

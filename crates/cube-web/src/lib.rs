@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use cube_engine::{CubeGame, InputDevice, InputState, SCREEN_H, SCREEN_W};
+use cube_engine::{CubeGame, InputDevice, InputState, Sfx, SCREEN_H, SCREEN_W};
 
 struct WebState {
     game: CubeGame,
@@ -10,6 +10,7 @@ struct WebState {
     audio_l: Vec<f32>,
     audio_r: Vec<f32>,
     meta_buf: Vec<u8>,
+    sfx_buf: Vec<u8>,
 }
 
 thread_local! {
@@ -62,6 +63,7 @@ pub extern "C" fn init(seed_lo: u32, seed_hi: u32, sample_rate: u32) {
             audio_l: Vec::with_capacity(1024),
             audio_r: Vec::with_capacity(1024),
             meta_buf: Vec::with_capacity(128),
+            sfx_buf: Vec::new(),
         });
     });
 }
@@ -105,6 +107,33 @@ pub extern "C" fn set_aim(ax: f32, ay: f32) {
             st.game.set_analog_aim(ax, ay);
         }
     });
+}
+
+#[no_mangle]
+pub extern "C" fn sfx_upload_prepare(len: u32) -> *mut u8 {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            let n = (len as usize).min(2 * 1024 * 1024);
+            st.sfx_buf.clear();
+            st.sfx_buf.resize(n, 0);
+            st.sfx_buf.as_mut_ptr()
+        } else {
+            std::ptr::null_mut()
+        }
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn sfx_upload_commit(sfx_id: u8) -> u32 {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            if let Some(kind) = Sfx::from_id(sfx_id) {
+                let bytes = std::mem::take(&mut st.sfx_buf);
+                return if st.game.audio.load_sfx_wav(kind, &bytes) { 1 } else { 0 };
+            }
+        }
+        0
+    })
 }
 
 #[no_mangle]

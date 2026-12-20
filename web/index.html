@@ -480,13 +480,13 @@
     let wasmRestart = null;
 
     async function start() {
-      let res = await fetch('./cube_web.wasm?v=20261220b');
+      let res = await fetch('./cube_web.wasm?v=20261220c');
       let instance;
       if (WebAssembly.instantiateStreaming) {
         try {
           ({ instance } = await WebAssembly.instantiateStreaming(res, {}));
         } catch {
-          res = await fetch('./cube_web.wasm?v=20261220b');
+          res = await fetch('./cube_web.wasm?v=20261220c');
           ({ instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {}));
         }
       } else {
@@ -501,6 +501,26 @@
       if (ex.set_mouse_pos) wasmSetMousePos = (x, y, v) => ex.set_mouse_pos(x, y, v);
       if (ex.set_sample_rate) wasmSetSampleRate = (sr) => ex.set_sample_rate(sr);
       if (ex.is_in_menu) wasmIsInMenu = () => ex.is_in_menu() !== 0;
+
+      // Load real Kenney foley WAVs into WASM asynchronously (matches desktop!)
+      if (ex.sfx_upload_prepare && ex.sfx_upload_commit) {
+        const wavMap = [
+          [0, 'jump.wav'], [1, 'skate.wav'], [2, 'deflect.wav'], [3, 'kill.wav'],
+          [4, 'dash.wav'], [7, 'hurt.wav'], [8, 'death.wav'], [10, 'land.wav'],
+          [15, 'shatter.wav'], [16, 'spikes.wav'],
+        ];
+        Promise.all(wavMap.map(async ([id, file]) => {
+          try {
+            const r = await fetch(`./sfx/${file}`);
+            if (!r.ok) return;
+            const buf = new Uint8Array(await r.arrayBuffer());
+            const ptr = ex.sfx_upload_prepare(buf.length);
+            if (!ptr) return;
+            new Uint8Array(ex.memory.buffer, ptr, buf.length).set(buf);
+            ex.sfx_upload_commit(id);
+          } catch {}
+        }));
+      }
       const W = ex.screen_w();
       const H = ex.screen_h();
       canvas.width = W;

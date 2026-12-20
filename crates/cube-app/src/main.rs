@@ -4,14 +4,13 @@
 
 mod dualsense;
 mod gamepad;
-mod sf2;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cube_engine::{btn, CubeGame, InputDevice, InputState, SCREEN_H, SCREEN_W};
+use cube_engine::{btn, CubeGame, InputDevice, InputState, SpriteKey, SCREEN_H, SCREEN_W};
 use gamepad::GamepadManager;
 use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Scale, Window, WindowOptions};
 
@@ -242,6 +241,103 @@ fn read_keyboard(win: &Window) -> (u8, bool, bool) {
     (m, slide, spikes)
 }
 
+fn load_png_rgba(path: &str) -> Option<(usize, usize, Vec<u8>)> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut decoder = png::Decoder::new(file);
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0u8; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let raw = &buf[..info.buffer_size()];
+    let (w, h) = (info.width as usize, info.height as usize);
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => raw.to_vec(),
+        png::ColorType::Rgb => {
+            let mut out = Vec::with_capacity(w * h * 4);
+            for ch in raw.chunks_exact(3) {
+                out.extend_from_slice(&[ch[0], ch[1], ch[2], 255]);
+            }
+            out
+        }
+        png::ColorType::GrayscaleAlpha => {
+            let mut out = Vec::with_capacity(w * h * 4);
+            for ch in raw.chunks_exact(2) {
+                out.extend_from_slice(&[ch[0], ch[0], ch[0], ch[1]]);
+            }
+            out
+        }
+        png::ColorType::Grayscale => {
+            let mut out = Vec::with_capacity(w * h * 4);
+            for &g in raw {
+                out.extend_from_slice(&[g, g, g, 255]);
+            }
+            out
+        }
+        _ => return None,
+    };
+    Some((w, h, rgba))
+}
+
+fn reload_external_assets(game: &mut CubeGame) -> (usize, usize, usize) {
+    // 1. LDtk level overrides (`levels/act1.ldtk`)
+    let mut rooms_loaded = 0usize;
+    if let Ok(json) = std::fs::read_to_string("levels/act1.ldtk") {
+        if let Ok(n) = game.load_ldtk_json(&json) {
+            rooms_loaded = n;
+        }
+    }
+
+    // 2. PNG sprite overrides (`assets/sprites/*.png`)
+    let sprite_files: &[(&str, SpriteKey)] = &[
+        ("assets/sprites/cube.png", SpriteKey::Cube),
+        ("assets/sprites/ashton.png", SpriteKey::Ashton),
+        ("assets/sprites/merchant.png", SpriteKey::Merchant),
+        ("assets/sprites/kiln_warden.png", SpriteKey::KilnWarden),
+        ("assets/sprites/ash_husk.png", SpriteKey::AshHusk),
+        ("assets/sprites/censer_wisp.png", SpriteKey::CenserWisp),
+        ("assets/sprites/shield_acolyte.png", SpriteKey::ShieldAcolyte),
+        ("assets/sprites/kiln_brute.png", SpriteKey::KilnBrute),
+    ];
+    let mut sprites_loaded = 0usize;
+    for &(path, key) in sprite_files {
+        if let Some((w, h, rgba)) = load_png_rgba(path) {
+            if game.sprites.set_rgba(key, w, h, &rgba) {
+                sprites_loaded += 1;
+            }
+        }
+    }
+
+    // 3. WAV SFX overrides (`sfx/*.wav`)
+    let sfx_files: &[(&str, cube_engine::Sfx)] = &[
+        ("sfx/jump.wav", cube_engine::Sfx::Jump),
+        ("sfx/land.wav", cube_engine::Sfx::Land),
+        ("sfx/skate.wav", cube_engine::Sfx::Skate),
+        ("sfx/dash.wav", cube_engine::Sfx::Dash),
+        ("sfx/deflect.wav", cube_engine::Sfx::Deflect),
+        ("sfx/spikes.wav", cube_engine::Sfx::SpikesOut),
+        ("sfx/kill.wav", cube_engine::Sfx::Kill),
+        ("sfx/shatter.wav", cube_engine::Sfx::Shatter),
+        ("sfx/hurt.wav", cube_engine::Sfx::Hurt),
+        ("sfx/pickup.wav", cube_engine::Sfx::Pickup),
+        ("sfx/bounce.wav", cube_engine::Sfx::Bounce),
+        ("sfx/item_get.wav", cube_engine::Sfx::ItemGet),
+        ("sfx/boss_win.wav", cube_engine::Sfx::BossWin),
+        ("sfx/death.wav", cube_engine::Sfx::Death),
+        ("sfx/ui_move.wav", cube_engine::Sfx::UiMove),
+        ("sfx/ui_confirm.wav", cube_engine::Sfx::UiConfirm),
+        ("sfx/ui_cancel.wav", cube_engine::Sfx::UiCancel),
+    ];
+    let mut wavs_loaded = 0usize;
+    for &(path, kind) in sfx_files {
+        if let Ok(bytes) = std::fs::read(path) {
+            if game.audio.load_sfx_wav(kind, &bytes) {
+                wavs_loaded += 1;
+            }
+        }
+    }
+    (rooms_loaded, sprites_loaded, wavs_loaded)
+}
+
 fn main() {
     let seed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -262,42 +358,8 @@ fn main() {
     if let Ok(saved) = std::fs::read_to_string(SAVE_FILE) {
         game.load_meta(&saved);
     }
-    // Load GeneralUser GS (or any `.sf2` inside `soundfonts/`) for real sampled instruments!
-    let mut sf2_synth = sf2::Sf2Synth::try_load("soundfonts/GeneralUser_GS.sf2", audio.sample_rate);
-    if sf2_synth.is_some() {
-        game.audio.external_sf2 = true;
-    }
-    // Load any optional CC0/custom PCM `.wav` overrides from `sfx/`!
-    let sfx_files: &[(&str, cube_engine::Sfx)] = &[
-        ("sfx/jump.wav", cube_engine::Sfx::Jump),
-        ("sfx/land.wav", cube_engine::Sfx::Land),
-        ("sfx/skate.wav", cube_engine::Sfx::Skate),
-        ("sfx/dash.wav", cube_engine::Sfx::Dash),
-        ("sfx/deflect.wav", cube_engine::Sfx::Deflect),
-        ("sfx/spikes.wav", cube_engine::Sfx::SpikesOut),
-        ("sfx/kill.wav", cube_engine::Sfx::Kill),
-        ("sfx/shatter.wav", cube_engine::Sfx::Shatter),
-        ("sfx/hurt.wav", cube_engine::Sfx::Hurt),
-        ("sfx/pickup.wav", cube_engine::Sfx::Pickup),
-        ("sfx/bounce.wav", cube_engine::Sfx::Bounce),
-        ("sfx/item_get.wav", cube_engine::Sfx::ItemGet),
-        ("sfx/boss_win.wav", cube_engine::Sfx::BossWin),
-        ("sfx/death.wav", cube_engine::Sfx::Death),
-        ("sfx/ui_move.wav", cube_engine::Sfx::UiMove),
-        ("sfx/ui_confirm.wav", cube_engine::Sfx::UiConfirm),
-        ("sfx/ui_cancel.wav", cube_engine::Sfx::UiCancel),
-    ];
-    let mut loaded_wavs = 0usize;
-    for &(path, kind) in sfx_files {
-        if let Ok(bytes) = std::fs::read(path) {
-            if game.audio.load_sfx_wav(kind, &bytes) {
-                loaded_wavs += 1;
-            }
-        }
-    }
-    if loaded_wavs > 0 {
-        println!("Audio: loaded {loaded_wavs} custom WAV SFX from sfx/");
-    }
+    let (r_cnt, s_cnt, w_cnt) = reload_external_assets(&mut game);
+    println!("Assets: {r_cnt} LDtk rooms, {s_cnt} PNG sprites, {w_cnt} WAV SFX (press F5 to hot-reload)");
     let mut pads = GamepadManager::new();
 
     let mut win = Window::new(
@@ -325,6 +387,16 @@ fn main() {
     while win.is_open() && !win.is_key_down(Key::Escape) && !game.should_quit {
         if win.is_key_pressed(Key::M, KeyRepeat::No) {
             game.audio.music_enabled = !game.audio.music_enabled;
+        }
+        if win.is_key_pressed(Key::F5, KeyRepeat::No) {
+            let (r_cnt, s_cnt, w_cnt) = reload_external_assets(&mut game);
+            println!("Hot-reloaded: {r_cnt} LDtk rooms, {s_cnt} PNG sprites, {w_cnt} WAV SFX");
+            game.world.banner = Some((
+                "Assets Reloaded".into(),
+                format!("{r_cnt} rooms   {s_cnt} sprites   {w_cnt} sfx"),
+                0x7CF3FF,
+                110,
+            ));
         }
         if win.is_key_pressed(Key::F6, KeyRepeat::No) {
             game.audio.stereo_warm = !game.audio.stereo_warm;
@@ -408,15 +480,11 @@ fn main() {
         };
         let play_mouse_slide = !in_menu && mouse_slide;
         let play_mouse_spikes = !in_menu && mouse_spikes;
-        let mut stereo = game.step_frame(
+        let stereo = game.step_frame(
             input,
             kb_slide || play_mouse_slide || pad.slide_held,
             kb_spikes || play_mouse_spikes || pad.spikes_held,
         );
-        if let Some(ref mut sf) = sf2_synth {
-            let midi = game.audio.take_midi_events();
-            sf.render_and_mix(&midi, &mut stereo);
-        }
         if !muted {
             audio.push_stereo(&stereo);
         }

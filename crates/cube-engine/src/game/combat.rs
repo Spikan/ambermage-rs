@@ -1,0 +1,634 @@
+//! Enemies, Kiln Warden boss AI, Tarnished Bells, Rime Barriers, urns, projectiles, and pickups.
+
+#![allow(unused_imports)]
+use crate::audio::Sfx;
+use crate::font::{RENDER_SCALE, SCREEN_H, SCREEN_W, WORLD_H, WORLD_W};
+use crate::items::ItemId;
+use crate::rooms::{EnemyKind, PedestalKind, RoomKind, RoomTile, TILE};
+use crate::types::{
+    DamagePop, Dialogue, Mode, Particle, Pickup, PickupKind, Projectile, Speaker, SpikeFace,
+    Transition,
+};
+use crate::world::DoorSide;
+use super::{
+    BannerExt, CubeGame, AIM_HOLD_THRESHOLD, CUBE_H, DOUBLE_TAP_WINDOW, GRAVITY, HALF_W, JUMP_VEL,
+    MAX_FALL, SKATE_SPD, SLIDE_FRAMES, SLIDE_SPD, TACKLE_FRAMES, TACKLE_SPD, WALK_SPD,
+};
+
+impl CubeGame {
+    pub(super) fn trigger_bell_clapper_aoe(&mut self, bx: f32, by: f32) {
+        if !self.world.stats.bell_shockwave {
+            return;
+        }
+        self.world.shockwaves.push((bx, by, 20, 0xFFE27A));
+        let mut hits = Vec::new();
+        for (ei, e) in self.world.enemies.iter().enumerate() {
+            if e.alive && (e.x - bx).hypot((e.y - 12.0) - by) < 88.0 {
+                hits.push((ei, e.x, e.y - 12.0));
+            }
+        }
+        for (ei, ex, ey) in hits {
+            self.damage_enemy(ei, 2, ex, ey);
+        }
+    }
+
+
+    pub(super) fn update_bumpers(&mut self) {
+        let cur = self.world.cur_room;
+        let cy = self.world.py - 12.0;
+        let mut hit = None;
+        for b in &mut self.world.rooms[cur].bumpers {
+            if b.hit_flash > 0 {
+                b.hit_flash -= 1;
+            }
+            let dx = self.world.px - b.x;
+            let dy = cy - b.y;
+            let d = (dx * dx + dy * dy).sqrt();
+            if d < b.r + 11.0 && b.hit_flash == 0 {
+                b.hit_flash = 12;
+                let nx = if d > 0.1 { dx / d } else { 0.0 };
+                let ny = if d > 0.1 { dy / d } else { -1.0 };
+                hit = Some((b.x, b.y, nx, ny));
+            }
+        }
+        if let Some((bx, by, nx, ny)) = hit {
+            let launch = 6.8;
+            let raw_ang = ny.atan2(nx);
+            let mut snap_ang =
+                (raw_ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
+            // Never slam the player straight down into the floor under a bell (prevents infinite ping-pong!)
+            if ny > 0.35 && nx.abs() < 0.55 {
+                let side = if self.world.vx.abs() > 0.2 {
+                    self.world.vx.signum()
+                } else if self.world.facing_right {
+                    1.0
+                } else {
+                    -1.0
+                };
+                snap_ang = if side >= 0.0 {
+                    -std::f32::consts::FRAC_PI_4
+                } else {
+                    -3.0 * std::f32::consts::FRAC_PI_4
+                };
+            }
+            self.world.vx = snap_ang.cos() * launch;
+            self.world.vy = snap_ang.sin() * launch;
+            self.world.slide_timer = 16;
+            self.world.is_heavy_launch = true;
+            self.world.air_launches_left = 1;
+            self.world.shade_glint = 12;
+            self.world.hitstop = 3;
+            self.world.shake = 4;
+            self.world.shockwaves.push((bx, by, 15, 0xFFF2A6));
+            self.spawn_burst(bx, by, 0x9DEFFF, 10);
+            self.audio.trigger_bounce(2);
+            self.trigger_bell_clapper_aoe(bx, by);
+        }
+    }
+
+    pub(super) fn update_rime_barriers(&mut self) {
+        let cur = self.world.cur_room;
+        let cy = self.world.py - 12.0;
+        let mut shattered = Vec::new();
+        let mut bumped = Vec::new();
+        for b in &mut self.world.rooms[cur].barriers {
+            if b.broken {
+                continue;
+            }
+            if b.shake > 0 {
+                b.shake -= 1;
+            }
+            let left = b.x - b.w * 0.5;
+            let right = b.x + b.w * 0.5;
+            let top = b.y - b.h;
+            let overlap_x = self.world.px + HALF_W > left && self.world.px - HALF_W < right;
+            let overlap_y = self.world.py > top && cy - 10.0 < b.y;
+            if overlap_x && overlap_y {
+                if self.world.slide_timer > 0 && self.world.spikes_out {
+                    b.broken = true;
+                    shattered.push((b.id, b.x, b.y - b.h * 0.5));
+                } else {
+                    b.shake = 10;
+                    let push = if self.world.px < b.x { -1.0 } else { 1.0 };
+                    self.world.px = if push < 0.0 {
+                        left - HALF_W - 1.0
+                    } else {
+                        right + HALF_W + 1.0
+                    };
+                    if self.world.slide_timer > 0 {
+                        bumped.push(push);
+                    } else {
+                        self.world.vx = 0.0;
+                        self.world.skating = false;
+                    }
+                }
+            }
+        }
+        for (bid, bx, by) in shattered {
+            self.world.broken_crystals_mask |= 1u32 << bid;
+            self.world.hitstop = 5;
+            self.world.shake = 7;
+            self.world.shockwaves.push((bx, by, 18, 0xA8F8FF));
+            self.spawn_burst(bx, by, 0x7CF3FF, 20);
+            self.audio.trigger(Sfx::Shatter);
+            self.sync_save();
+        }
+        for push in bumped {
+            self.ricochet_x(push);
+            self.audio.trigger(Sfx::Deflect);
+        }
+    }
+
+    pub(super) fn update_urns_and_levers(&mut self) {
+        if self.world.slide_timer == 0 {
+            return;
+        }
+        let cur = self.world.cur_room;
+        let px = self.world.px;
+        let py = self.world.py;
+
+        let mut broken_urns = Vec::new();
+        for u in &mut self.world.rooms[cur].urns {
+            if !u.broken && (px - u.x).abs() < HALF_W + 10.0 && (py - u.y).abs() < 24.0 {
+                u.broken = true;
+                broken_urns.push((u.x, u.y));
+            }
+        }
+        let coin_mult = if self.world.stats.double_gold { 4 } else { 2 };
+        for (ux, uy) in broken_urns {
+            self.spawn_burst(ux, uy - 8.0, 0xC99A49, 10);
+            self.audio.trigger(Sfx::Shatter);
+            for k in 0..coin_mult {
+                let spread = k as f32 - (coin_mult as f32 - 1.0) * 0.5;
+                self.world.pickups.push(Pickup {
+                    kind: PickupKind::Coin,
+                    x: ux,
+                    y: uy - 10.0,
+                    vx: spread * 1.85,
+                    vy: -4.2,
+                    life: 540,
+                });
+            }
+        }
+
+        let hit_lever = self.world.rooms[cur]
+            .levers
+            .iter()
+            .find(|lv| {
+                (self.world.gates_open & (1u8 << lv.flag_id)) == 0
+                    && (px - lv.x).abs() < HALF_W + 12.0
+                    && (py - lv.y).abs() < 28.0
+            })
+            .map(|lv| lv.flag_id);
+        if let Some(fid) = hit_lever {
+            self.pull_gate_lever(fid);
+        }
+    }
+
+
+    pub(super) fn update_enemies(&mut self) {
+        let r = &self.world.rooms[self.world.cur_room];
+        let (rw, rh) = (r.w as i32, r.h as i32);
+        let room_w = (rw * TILE) as f32;
+        let floor_y = (rh - 2) as f32 * 16.0;
+        let px = self.world.px;
+        let py = self.world.py;
+        let sliding = self.world.slide_timer > 0;
+        let base_dmg =
+            (if self.world.is_heavy_launch { 2 } else { 1 }) + self.world.stats.bonus_damage;
+
+        let mut wall_turn = vec![false; self.world.enemies.len()];
+        for (ei, e) in self.world.enemies.iter().enumerate() {
+            if !e.alive || matches!(e.kind, EnemyKind::CenserWisp | EnemyKind::KilnWarden) {
+                continue;
+            }
+            let dir = if e.vx >= 0.0 { 1.0 } else { -1.0 };
+            let ahead_x = e.x + dir * 13.0;
+            let wall_hit = self.tile_at(
+                (ahead_x / 16.0).floor() as i32,
+                ((e.y - 8.0) / 16.0).floor() as i32,
+            ) == RoomTile::Solid;
+            let ledge_drop = !self.has_ground_support(ahead_x, e.y + 2.0);
+            wall_turn[ei] = wall_hit || ledge_drop || ahead_x < 28.0 || ahead_x > room_w - 28.0;
+        }
+
+        let mut shots = Vec::new();
+        let mut hit_event = None;
+        let mut hurt_player = false;
+        let mut slam_fx = None;
+
+        for (ei, e) in self.world.enemies.iter_mut().enumerate() {
+            if !e.alive {
+                continue;
+            }
+            if e.hurt_flash > 0 {
+                e.hurt_flash -= 1;
+            }
+            if e.stagger > 0 {
+                e.stagger -= 1;
+                continue;
+            }
+            e.timer = e.timer.wrapping_add(1);
+            e.telegraph = false;
+
+            match e.kind {
+                EnemyKind::AshHusk => {
+                    if e.vx.abs() < 0.2 {
+                        e.vx = if e.facing_right { 0.72 } else { -0.72 };
+                    }
+                    if wall_turn[ei] {
+                        e.vx = -e.vx;
+                    }
+                    e.facing_right = e.vx >= 0.0;
+                    e.x = (e.x + e.vx).clamp(26.0, room_w - 26.0);
+                }
+                EnemyKind::CenserWisp => {
+                    let dx = px - e.x;
+                    let dy = (py - 18.0) - e.y;
+                    let d = (dx * dx + dy * dy).sqrt().max(1.0);
+                    if d < 185.0 {
+                        e.x = (e.x + (dx / d) * 0.42).clamp(28.0, room_w - 28.0);
+                        e.y = (e.y + (dy / d) * 0.32).clamp(38.0, floor_y - 18.0);
+                    } else {
+                        e.x = (e.x + (e.timer as f32 * 0.04).cos() * 0.35)
+                            .clamp(28.0, room_w - 28.0);
+                    }
+                }
+                EnemyKind::ShieldAcolyte => {
+                    if e.timer % 52 == 0 {
+                        e.facing_right = px >= e.x;
+                    }
+                    let cyc = e.timer % 124;
+                    e.telegraph = (72..98).contains(&cyc);
+                    if cyc == 98 {
+                        let dir = if e.facing_right { 1.0 } else { -1.0 };
+                        shots.push(Projectile {
+                            x: e.x + dir * 11.0,
+                            y: e.y - 14.0,
+                            vx: dir * 1.9,
+                            vy: 0.0,
+                            damage: 1,
+                            size: 6,
+                            color: 0xFF9F43,
+                            friendly: false,
+                            life: 165,
+                        });
+                    }
+                }
+                EnemyKind::KilnBrute => {
+                    let cyc = e.timer % 136;
+                    e.telegraph = (76..110).contains(&cyc);
+                    if cyc < 76 {
+                        if e.vx.abs() < 0.15 {
+                            e.vx = if px >= e.x { 0.42 } else { -0.42 };
+                        }
+                        if wall_turn[ei] {
+                            e.vx = -e.vx;
+                        }
+                        e.x = (e.x + e.vx).clamp(32.0, room_w - 32.0);
+                    } else if cyc == 110 {
+                        slam_fx = Some((e.x, e.y));
+                        for dir in [-1.0f32, 1.0f32] {
+                            shots.push(Projectile {
+                                x: e.x + dir * 14.0,
+                                y: e.y - 6.0,
+                                vx: dir * 2.0,
+                                vy: 0.0,
+                                damage: 1,
+                                size: 7,
+                                color: 0xFF6B2B,
+                                friendly: false,
+                                life: 150,
+                            });
+                        }
+                    }
+                }
+                EnemyKind::KilnWarden => {
+                    let enrage = e.hp <= e.max_hp / 2;
+                    let period = if enrage { 122 } else { 146 };
+                    let cyc = e.timer % period;
+                    let jump_at = if enrage { 44 } else { 52 };
+                    let fire_at = if enrage { 96 } else { 114 };
+                    e.facing_right = px >= e.x;
+                    e.telegraph = (jump_at - 30..jump_at).contains(&cyc)
+                        || (fire_at - 28..fire_at).contains(&cyc);
+                    if e.y < floor_y || e.vy < 0.0 {
+                        e.vy = (e.vy + 0.27).min(6.0);
+                        e.y += e.vy;
+                        if e.y >= floor_y {
+                            e.y = floor_y;
+                            e.vy = 0.0;
+                            e.vx *= 0.2;
+                            slam_fx = Some((e.x, floor_y));
+                        }
+                    } else if !e.telegraph {
+                        let step = if px >= e.x { 0.45 } else { -0.45 };
+                        e.vx = step;
+                    } else {
+                        e.vx *= 0.80;
+                    }
+                    e.x = (e.x + e.vx).clamp(44.0, room_w - 44.0);
+                    if cyc == jump_at {
+                        e.vy = -5.7;
+                        e.vx = (if px < e.x { -1.0 } else { 1.0 })
+                            * if enrage { 2.2 } else { 1.75 };
+                    } else if cyc == fire_at {
+                        let ang = ((py - 12.0) - (e.y - 24.0)).atan2(px - e.x);
+                        let spread: &[f32] = if enrage {
+                            &[-0.30, 0.0, 0.30]
+                        } else {
+                            &[-0.22, 0.22]
+                        };
+                        for &off in spread {
+                            shots.push(Projectile {
+                                x: e.x,
+                                y: e.y - 24.0,
+                                vx: (ang + off).cos() * 2.1,
+                                vy: (ang + off).sin() * 2.1,
+                                damage: 1,
+                                size: 7,
+                                color: 0xFF7B29,
+                                friendly: false,
+                                life: 190,
+                            });
+                        }
+                    }
+                }
+            }
+
+            let (ehw, eh) = match e.kind {
+                EnemyKind::KilnWarden => (19.0, 38.0),
+                EnemyKind::KilnBrute => (14.0, 28.0),
+                EnemyKind::ShieldAcolyte => (11.0, 24.0),
+                EnemyKind::AshHusk => (10.0, 13.0),
+                EnemyKind::CenserWisp => (10.0, 16.0),
+            };
+            let ey_mid = if e.kind == EnemyKind::CenserWisp {
+                e.y
+            } else {
+                e.y - eh * 0.5
+            };
+            if (px - e.x).abs() < HALF_W + ehw && ((py - 12.0) - ey_mid).abs() < 12.0 + eh * 0.5 {
+                if sliding {
+                    if self.world.enemy_hit_cd == 0 {
+                        let b_dir = if px < e.x { -1.0 } else { 1.0 };
+                        let from_above = (py - 5.0) < (e.y - eh + 6.0) && self.world.vy > 0.2;
+                        let blocked_by_shield = e.kind == EnemyKind::ShieldAcolyte
+                            && ((px >= e.x) == e.facing_right)
+                            && !from_above
+                            && !self.world.spikes_out;
+                        let dmg = if blocked_by_shield {
+                            0
+                        } else if self.world.spikes_out {
+                            base_dmg + 2
+                        } else {
+                            base_dmg
+                        };
+                        let refreshes_air = e.kind == EnemyKind::CenserWisp;
+                        hit_event = Some((ei, e.x, ey_mid, dmg, b_dir, refreshes_air));
+                    }
+                } else {
+                    hurt_player = true;
+                }
+            }
+        }
+        self.world.projectiles.extend(shots);
+
+        if let Some((sx, sy)) = slam_fx {
+            self.world.shake = self.world.shake.max(4);
+            self.world.shockwaves.push((sx, sy - 3.0, 12, 0xFF8838));
+        }
+
+        if let Some((ei, ex, ey, dmg, bounced_dir, refreshes_air)) = hit_event {
+            self.world.enemy_hit_cd = 7;
+            if refreshes_air {
+                self.world.air_launches_left = 1;
+            }
+            if dmg == 0 {
+                self.world.vx = bounced_dir * 4.4;
+                self.world.vy = -2.8;
+                self.world.slide_timer = 10;
+                self.world.shade_glint = 8;
+                self.world.hitstop = 3;
+                self.world.shake = 3;
+                if let Some(e) = self.world.enemies.get_mut(ei) {
+                    e.stagger = 10;
+                }
+                self.spawn_burst(ex + bounced_dir * 8.0, ey, 0xFFE27A, 8);
+                self.audio.trigger(Sfx::Deflect);
+            } else {
+                self.world.vx = bounced_dir * 5.2;
+                self.world.vy = if refreshes_air { -4.6 } else { -3.6 };
+                self.world.slide_timer = 16;
+                self.world.shade_glint = 12;
+                self.world.hitstop = 4;
+                self.world.shake = 5;
+                self.damage_enemy(ei, dmg, ex, ey);
+                if refreshes_air {
+                    self.trigger_bell_clapper_aoe(ex, ey);
+                }
+            }
+        } else if hurt_player {
+            self.hurt_player_dmg(1);
+        }
+    }
+
+    pub(super) fn damage_enemy(&mut self, ei: usize, dmg: i32, ex: f32, ey: f32) {
+        let mut killed = false;
+        let mut is_boss = false;
+        if let Some(e) = self.world.enemies.get_mut(ei) {
+            if !e.alive {
+                return;
+            }
+            is_boss = e.kind == EnemyKind::KilnWarden;
+            e.hp -= dmg;
+            e.hurt_flash = 6;
+            if is_boss && (dmg >= 3 || self.world.spikes_out) {
+                e.stagger = 20;
+            } else if !is_boss {
+                e.stagger = 10;
+            }
+            if e.hp <= 0 {
+                e.alive = false;
+                killed = true;
+            }
+        }
+        self.world.dmg_pops.push(DamagePop {
+            x: ex,
+            y: ey - 18.0,
+            text: format!("{dmg}"),
+            color: if dmg >= 3 { 0xFFD23F } else { 0x9DEFFF },
+            life: 24,
+        });
+        if killed {
+            self.world.shake = if is_boss { 10 } else { 4 };
+            self.world.hitstop = if is_boss { 7 } else { 3 };
+            self.world.shockwaves.push((
+                ex,
+                ey,
+                if is_boss { 20 } else { 12 },
+                if is_boss { 0xFFF2A6 } else { 0x7CF3FF },
+            ));
+            self.spawn_burst(ex, ey, 0x7CF3FF, if is_boss { 28 } else { 12 });
+            self.audio.trigger(Sfx::Kill);
+            if !is_boss {
+                let drops = if self.world.stats.double_gold { 6 } else { 3 };
+                for k in 0..drops {
+                    self.world.pickups.push(Pickup {
+                        kind: PickupKind::Coin,
+                        x: ex,
+                        y: ey,
+                        vx: (k as f32 - (drops as f32 * 0.5)) * 0.9,
+                        vy: -2.6,
+                        life: 540,
+                    });
+                }
+            }
+        } else {
+            self.spawn_burst(ex, ey, 0xFFFFFF, 7);
+            self.audio.trigger(Sfx::Hurt);
+        }
+    }
+
+    pub(super) fn update_projectiles(&mut self) {
+        let mut keep = Vec::with_capacity(self.world.projectiles.len());
+        let mut hurt = false;
+        let mut hits = Vec::new();
+        let px = self.world.px;
+        let py = self.world.py - 12.0;
+        let sliding = self.world.slide_timer > 0;
+        let mirror = self.world.stats.mirror_parry;
+        for mut pr in std::mem::take(&mut self.world.projectiles) {
+            if pr.life == 0 {
+                continue;
+            }
+            pr.life -= 1;
+            pr.x += pr.vx;
+            pr.y += pr.vy;
+            if self.tile_at((pr.x / 16.0).floor() as i32, (pr.y / 16.0).floor() as i32)
+                == RoomTile::Solid
+            {
+                continue;
+            }
+            if pr.friendly {
+                let mut hit = false;
+                for (ei, e) in self.world.enemies.iter().enumerate() {
+                    if !e.alive {
+                        continue;
+                    }
+                    if (pr.x - e.x).abs() < 18.0 && (pr.y - (e.y - 16.0)).abs() < 22.0 {
+                        hits.push((ei, pr.damage, e.x, e.y - 16.0));
+                        hit = true;
+                        break;
+                    }
+                }
+                if !hit {
+                    keep.push(pr);
+                }
+            } else if (pr.x - px).abs() < HALF_W + 4.0 && (pr.y - py).abs() < 14.0 {
+                if sliding {
+                    pr.friendly = true;
+                    pr.vx = -pr.vx * 1.75;
+                    pr.vy = -pr.vy * 1.75;
+                    pr.damage = if mirror { 4 } else { 2 };
+                    pr.color = if mirror { 0xE2C8FF } else { 0x7CF3FF };
+                    if mirror {
+                        self.world.soul_hp = (self.world.soul_hp + 1).min(6);
+                    }
+                    self.world.shade_glint = 12;
+                    self.audio.trigger(Sfx::Deflect);
+                    self.spawn_burst(pr.x, pr.y, 0x9DEFFF, 6);
+                    keep.push(pr);
+                } else {
+                    hurt = true;
+                }
+            } else {
+                keep.push(pr);
+            }
+        }
+        self.world.projectiles = keep;
+        for (ei, dmg, ex, ey) in hits {
+            self.damage_enemy(ei, dmg, ex, ey);
+        }
+        if hurt {
+            self.hurt_player_dmg(1);
+        }
+    }
+
+    pub(super) fn update_pickups(&mut self) {
+        let px = self.world.px;
+        let py = self.world.py - 12.0;
+        let floor_y = (self.world.rooms[self.world.cur_room].h as i32 - 2) as f32 * 16.0;
+        let mut gold = 0;
+        let mut keep = Vec::with_capacity(self.world.pickups.len());
+        for mut pk in std::mem::take(&mut self.world.pickups) {
+            if pk.life == 0 {
+                continue;
+            }
+            pk.life -= 1;
+            let dx = px - pk.x;
+            let dy = py - pk.y;
+            let d = (dx * dx + dy * dy).sqrt();
+            // Let freshly popped coins arc visibly out of boxes/enemies for ~0.33s before magnetizing!
+            let can_collect = pk.life <= 520;
+            if can_collect && d < 58.0 && d > 1.0 {
+                pk.vx += (dx / d) * 0.48;
+                pk.vy += (dy / d) * 0.48;
+            } else {
+                pk.vy = (pk.vy + 0.28).min(5.2);
+                pk.vx *= 0.96;
+            }
+            pk.x += pk.vx;
+            pk.y += pk.vy;
+            if pk.y >= floor_y {
+                pk.y = floor_y;
+                if pk.vy.abs() > 1.2 {
+                    pk.vy = -pk.vy * 0.45;
+                } else {
+                    pk.vy = 0.0;
+                }
+            }
+            if can_collect && (pk.x - px).abs() < 14.0 && (pk.y - py).abs() < 18.0 {
+                gold += 1;
+            } else {
+                keep.push(pk);
+            }
+        }
+        self.world.pickups = keep;
+        if gold > 0 {
+            self.world.gold += gold;
+            self.audio.trigger(Sfx::Pickup);
+        }
+    }
+
+    pub(super) fn hurt_player_dmg(&mut self, dmg: i32) {
+        if self.world.hurt_timer > 0 || self.world.mode != Mode::Playing {
+            return;
+        }
+        self.world.hurt_timer = 48;
+        self.world.vy = -3.8;
+        self.world.hold_charge = 0;
+        self.world.aiming = false;
+        self.world.skating = false;
+        self.world.shake = 6;
+        if self.world.soul_hp > 0 {
+            self.world.soul_hp -= 1;
+            self.audio.trigger(Sfx::Deflect);
+            self.spawn_burst(self.world.px, self.world.py - 12.0, 0x5CEBFF, 10);
+            return;
+        }
+        self.world.hp -= dmg;
+        if self.world.hp <= 0 {
+            self.world.hp = 0;
+            self.world.deaths = self.world.deaths.saturating_add(1);
+            self.sync_save();
+            self.world.mode = Mode::Dead;
+            self.audio.trigger(Sfx::Death);
+            self.spawn_burst(self.world.px, self.world.py - 12.0, 0x7CF3FF, 24);
+        } else {
+            self.audio.trigger(Sfx::Hurt);
+            self.spawn_burst(self.world.px, self.world.py - 12.0, 0xFF7B7B, 8);
+        }
+    }
+
+}

@@ -34,6 +34,33 @@ pub enum Sfx {
 
 pub const SFX_COUNT: usize = 19;
 
+impl Sfx {
+    pub fn from_id(id: u8) -> Option<Self> {
+        match id {
+            0 => Some(Self::Jump),
+            1 => Some(Self::Skate),
+            2 => Some(Self::Deflect),
+            3 => Some(Self::Kill),
+            4 => Some(Self::Dash),
+            5 => Some(Self::ItemGet),
+            6 => Some(Self::Pickup),
+            7 => Some(Self::Hurt),
+            8 => Some(Self::Death),
+            9 => Some(Self::BossWin),
+            10 => Some(Self::Land),
+            11 => Some(Self::UiMove),
+            12 => Some(Self::UiConfirm),
+            13 => Some(Self::UiCancel),
+            14 => Some(Self::Bounce),
+            15 => Some(Self::Shatter),
+            16 => Some(Self::SpikesOut),
+            17 => Some(Self::VoiceMid),
+            18 => Some(Self::VoiceUp),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MidiEvent {
     Program { ch: u8, program: u8 },
@@ -287,8 +314,27 @@ impl ChiptuneEngine {
                 self.ym.play_sfx(PATCH_WOOD_SMASH, 132.0, 56.0, 10.0, 0.16, 0.50, 0, 0.38, 14.0, 0.18);
             }
             Sfx::Pickup => {
-                // Short, crisp coin sparkle (NO long cathedral bell!)
-                self.ym.play_sfx(PATCH_SOFT_WOOD, Self::midi_hz(81), Self::midi_hz(88), 22.0, 0.055, 0.20, 0, 0.0, 40.0, 0.2);
+                // Crisp classic 2-note coin sparkle (B5 -> E6, short & clean!)
+                self.seq_queue.push(SeqEvent {
+                    patch: PATCH_SOFT_WOOD,
+                    start_hz: Self::midi_hz(83),
+                    end_hz: Self::midi_hz(83),
+                    sweep: 0.0,
+                    gate_dur: 0.035,
+                    vol: 0.19,
+                    pan: 0,
+                    delay_frames: 0,
+                });
+                self.seq_queue.push(SeqEvent {
+                    patch: PATCH_SOFT_WOOD,
+                    start_hz: Self::midi_hz(88),
+                    end_hz: Self::midi_hz(88),
+                    sweep: 0.0,
+                    gate_dur: 0.075,
+                    vol: 0.22,
+                    pan: 0,
+                    delay_frames: 3,
+                });
             }
             Sfx::UiMove => {
                 self.ym.play_sfx(PATCH_SOFT_WOOD, 440.0, 440.0, 0.0, 0.025, 0.18, 0, 0.0, 40.0, 0.2);

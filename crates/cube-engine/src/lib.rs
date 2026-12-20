@@ -1,4 +1,3 @@
-pub mod apu;
 pub mod art;
 pub mod audio;
 pub mod font;
@@ -7,6 +6,8 @@ pub mod ym2612;
 pub mod game;
 pub mod gfx;
 pub mod items;
+pub mod ldtk;
+pub mod png_sheet;
 pub mod render;
 pub mod rooms;
 pub mod save;
@@ -19,6 +20,8 @@ pub use audio::{ChiptuneEngine, MidiEvent, Sfx};
 pub use font::{RENDER_SCALE, SCREEN_H, SCREEN_W, WORLD_H, WORLD_W};
 pub use game::CubeGame;
 pub use items::{ItemId, Stats};
+pub use ldtk::{apply_ldtk_overrides, export_act1_ldtk};
+pub use png_sheet::{SpriteBank, SpriteKey};
 pub use rooms::{floor_biome, Biome, PedestalKind, RoomKind};
 pub use save::MetaSave;
 pub use traits::{btn, InputState};
@@ -513,5 +516,28 @@ mod tests {
         eng.trigger(Sfx::Shatter);
         let out = eng.step_frame_stereo(false, false);
         assert!(out.iter().any(|&v| v.abs() > 1000), "Custom WAV SFX must mix audibly!");
+    }
+
+    #[test]
+    fn ldtk_export_round_trips_all_25_rooms_and_png_sprite_overrides_blit() {
+        let rooms = build_world();
+        let json = export_act1_ldtk(&rooms);
+        assert!(json.contains("\"jsonVersion\": \"1.5.3\""));
+        assert!(json.contains("Room_00_FROST_CAUSEWAY"));
+        assert!(json.contains("Room_24_"));
+
+        let mut g = CubeGame::new(48_000, 0);
+        let n = g.load_ldtk_json(&json).expect("LDtk export must parse cleanly!");
+        assert_eq!(n, 25);
+        assert_eq!(g.world.rooms[2].bumpers.len(), rooms[2].bumpers.len());
+        assert_eq!(g.world.rooms[4].ashton, rooms[4].ashton);
+        assert_eq!(g.world.rooms[20].spawns.len(), rooms[20].spawns.len());
+
+        // Custom 4x4 RGBA sprite override blits cleanly onto framebuffer
+        let rgba = vec![0x11, 0xCC, 0xFF, 0xFF].repeat(16);
+        assert!(g.sprites.set_rgba(SpriteKey::Cube, 4, 4, &rgba));
+        assert!(g.sprites.has(SpriteKey::Cube));
+        g.world.mode = Mode::Playing;
+        g.render();
     }
 }
