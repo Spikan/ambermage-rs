@@ -826,4 +826,37 @@ mod tests {
             g.world.player.py - 24.0
         );
     }
+
+    #[test]
+    fn interact_works_while_skating_and_spikes_never_tunnel_during_iframes() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.world.mode = Mode::Playing;
+        // Enter Room 4 (Cryo Font shrine at x=128, y=240)
+        g.world.cur_room = 4;
+        let (sx, sy) = g.world.rooms[4].shrine.unwrap();
+        g.world.player.px = sx;
+        g.world.player.py = sy;
+        g.world.player.on_ground = true;
+        g.world.player.skating = true;
+        g.world.player.vx = 4.2;
+        g.world.player.vy = 0.0;
+        g.step_frame(InputState { buttons: btn::UP }, false, false);
+        assert_eq!(g.world.progress.shrine_room, 4, "Up must interact with Shrine even while auto-skating!");
+        assert!(!g.world.player.skating, "Interacting while skating should brake cleanly!");
+
+        // Falling onto RoomTile::Spike with hurt_timer > 0 must stop at spike surface (y=224), never tunnel!
+        g.world.cur_room = 9; // row 14 (y=224) cols 12..20 are Spike
+        g.world.player.px = 248.0;
+        g.world.player.py = 220.0;
+        g.world.player.vy = 6.0;
+        g.world.player.hurt_timer = 30;
+        g.world.player.slide_timer = 0;
+        g.world.player.spikes_out = false;
+        g.step_frame(InputState::default(), false, false);
+        assert!(
+            g.world.player.py <= 224.5,
+            "Player tunneled through spikes during i-frames! py={}",
+            g.world.player.py
+        );
+    }
 }

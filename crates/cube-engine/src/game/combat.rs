@@ -386,19 +386,19 @@ impl CubeGame {
                 e.y - eh * 0.5
             };
             if (px - e.x).abs() < HALF_W + ehw && ((py - 12.0) - ey_mid).abs() < 12.0 + eh * 0.5 {
-                if sliding {
+                let dx_foe = e.x - px;
+                let dy_foe = ey_mid - (py - 12.0);
+                let spike_aligned = self.world.player.spikes_out
+                    && match self.world.player.spike_face {
+                        SpikeFace::Right => dx_foe >= -4.0,
+                        SpikeFace::Left => dx_foe <= 4.0,
+                        SpikeFace::Down => dy_foe >= -4.0,
+                        SpikeFace::Up => dy_foe <= 4.0,
+                    };
+                if sliding || spike_aligned {
                     if self.world.player.enemy_hit_cd == 0 {
                         let b_dir = if px < e.x { -1.0 } else { 1.0 };
                         let from_above = (py - 5.0) < (e.y - eh + 6.0) && self.world.player.vy > 0.2;
-                        let dx_foe = e.x - px;
-                        let dy_foe = ey_mid - (py - 12.0);
-                        let spike_aligned = self.world.player.spikes_out
-                            && match self.world.player.spike_face {
-                                SpikeFace::Right => dx_foe >= -4.0,
-                                SpikeFace::Left => dx_foe <= 4.0,
-                                SpikeFace::Down => dy_foe >= -4.0,
-                                SpikeFace::Up => dy_foe <= 4.0,
-                            };
                         let blocked_by_shield = e.kind == EnemyKind::ShieldAcolyte
                             && ((px >= e.x) == e.facing_right)
                             && !from_above
@@ -443,9 +443,24 @@ impl CubeGame {
                 self.spawn_burst(ex + bounced_dir * 8.0, ey, 0xFFE27A, 8);
                 self.audio.trigger(Sfx::Deflect);
             } else {
-                self.world.player.vx = bounced_dir * 5.2;
-                self.world.player.vy = if refreshes_air { -4.6 } else { -3.6 };
-                self.world.player.slide_timer = 16;
+                let will_kill = self
+                    .world
+                    .enemies
+                    .get(ei)
+                    .map(|e| e.hp <= dmg && e.kind != EnemyKind::KilnWarden)
+                    .unwrap_or(false);
+                if refreshes_air {
+                    self.world.player.vx = bounced_dir * 5.2;
+                    self.world.player.vy = -4.6;
+                    self.world.player.slide_timer = 16;
+                } else if will_kill && self.world.player.vx.abs() > 1.5 {
+                    // Cleave straight through defeated fodder instead of bouncing backward!
+                    self.world.player.slide_timer = self.world.player.slide_timer.max(8);
+                } else {
+                    self.world.player.vx = bounced_dir * 5.2;
+                    self.world.player.vy = -3.6;
+                    self.world.player.slide_timer = 16;
+                }
                 self.world.player.shade_glint = 12;
                 self.world.fx.hitstop = 4;
                 self.world.fx.shake = 5;
@@ -587,8 +602,20 @@ impl CubeGame {
                     if !e.alive {
                         continue;
                     }
-                    if (pr.x - e.x).abs() < 18.0 && (pr.y - (e.y - 16.0)).abs() < 22.0 {
-                        hits.push((ei, pr.damage, e.x, e.y - 16.0));
+                    let eh = match e.kind {
+                        EnemyKind::KilnWarden => 38.0,
+                        EnemyKind::KilnBrute => 28.0,
+                        EnemyKind::ShieldAcolyte => 24.0,
+                        EnemyKind::AshHusk => 13.0,
+                        EnemyKind::CenserWisp => 16.0,
+                    };
+                    let ey_mid = if e.kind == EnemyKind::CenserWisp {
+                        e.y
+                    } else {
+                        e.y - eh * 0.5
+                    };
+                    if (pr.x - e.x).abs() < 18.0 && (pr.y - ey_mid).abs() < eh * 0.5 + 10.0 {
+                        hits.push((ei, pr.damage, e.x, ey_mid));
                         hit = true;
                         break;
                     }

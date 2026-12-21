@@ -445,12 +445,13 @@ impl CubeGame {
                     && (self.world.player.py - p.y).abs() < 46.0
                     && self.world.dialogue.is_none()
                 {
-                    let (label, lcol) = match p.kind {
-                        PedestalKind::Relic(it) => (it.name(), it.color()),
-                        PedestalKind::SoulOrb => ("Frost Armor", 0x5CEBFF),
-                        PedestalKind::HeartPotion => ("Frost Vessel", 0xFF5A8A),
+                    let (label, desc, lcol) = match p.kind {
+                        PedestalKind::Relic(it) => (it.name(), it.desc(), it.color()),
+                        PedestalKind::SoulOrb => ("Frost Armor", "+1 Frost Armor shard", 0x5CEBFF),
+                        PedestalKind::HeartPotion => ("Frost Vessel", "Restores +1 HP", 0xFF5A8A),
                     };
                     draw_text_centered(fb, p.x as i32 + ox, p.y as i32 - 58 + oy, label, lcol, 1);
+                    draw_text_centered(fb, p.x as i32 + ox, p.y as i32 - 48 + oy, desc, 0xC8D4E8, 1);
                     let pr = if p.price > 0 {
                         if self.world.progress.gold >= p.price {
                             format!("[{}] Buy", dev.up())
@@ -460,7 +461,7 @@ impl CubeGame {
                     } else {
                         format!("[{}] Claim", dev.up())
                     };
-                    draw_text_centered(fb, p.x as i32 + ox, p.y as i32 - 68 + oy, &pr, 0xFFF2A6, 1);
+                    draw_text_centered(fb, p.x as i32 + ox, p.y as i32 - 70 + oy, &pr, 0xFFF2A6, 1);
                 }
             }
         }

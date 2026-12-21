@@ -153,16 +153,25 @@ impl GamepadManager {
             || ds.slide_held
             || ds.spikes_held
             || (ds.aim_x * ds.aim_x + ds.aim_y * ds.aim_y) > 0.048;
-        out.buttons |= ds.buttons;
-        out.slide_held |= ds.slide_held;
-        out.spikes_held |= ds.spikes_held;
-        if (ds.aim_x * ds.aim_x + ds.aim_y * ds.aim_y) > 0.048 {
-            out.aim_x = ds.aim_x;
-            out.aim_y = ds.aim_y;
-        }
         if ds_active {
-            out.active = true;
-            out.is_playstation = true;
+            // Avoid double-polling gilrs + raw HID when native DualSense is active!
+            return GamepadActions {
+                buttons: ds.buttons,
+                slide_held: ds.slide_held,
+                spikes_held: ds.spikes_held,
+                aim_x: if (ds.aim_x * ds.aim_x + ds.aim_y * ds.aim_y) > 0.048 {
+                    ds.aim_x
+                } else {
+                    0.0
+                },
+                aim_y: if (ds.aim_x * ds.aim_x + ds.aim_y * ds.aim_y) > 0.048 {
+                    ds.aim_y
+                } else {
+                    0.0
+                },
+                active: true,
+                is_playstation: true,
+            };
         }
         out
     }

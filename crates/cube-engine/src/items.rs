@@ -124,19 +124,54 @@ pub fn draw_item_icon(fb: &mut [u32], x: i32, y: i32, id: ItemId) {
             put_px(fb, x + 4, y + 7, col);
             put_px(fb, x + 3, y + 3, 0xFFFFFF);
         }
+        ItemId::QuicksilverGlaze => {
+            // Swept speed droplet / wing
+            fill_rect(fb, x + 2, y + 6, 5, 2, col);
+            fill_rect(fb, x + 3, y + 4, 4, 2, col);
+            fill_rect(fb, x + 5, y + 2, 3, 2, 0xE8FCFF);
+            put_px(fb, x + 2, y + 3, col);
+        }
+        ItemId::IroncladRime => {
+            // Heater shield silhouette
+            fill_rect(fb, x + 2, y + 2, 6, 4, col);
+            fill_rect(fb, x + 3, y + 6, 4, 1, col);
+            fill_rect(fb, x + 4, y + 7, 2, 1, col);
+            fill_rect(fb, x + 3, y + 3, 1, 3, 0xFFFFFF);
+        }
+        ItemId::BellClapper => {
+            // Small bronze/cyan bell silhouette
+            fill_rect(fb, x + 4, y + 2, 2, 1, col);
+            fill_rect(fb, x + 3, y + 3, 4, 3, col);
+            fill_rect(fb, x + 2, y + 6, 6, 1, col);
+            put_px(fb, x + 4, y + 7, 0xFFFFFF);
+            put_px(fb, x + 5, y + 7, 0xFFFFFF);
+        }
+        ItemId::GlacierCore => {
+            // Faceted crystal diamond
+            put_px(fb, x + 4, y + 2, 0xFFFFFF);
+            put_px(fb, x + 5, y + 2, col);
+            fill_rect(fb, x + 3, y + 3, 4, 2, col);
+            fill_rect(fb, x + 2, y + 4, 6, 2, col);
+            fill_rect(fb, x + 3, y + 6, 4, 1, col);
+            put_px(fb, x + 4, y + 7, col);
+            put_px(fb, x + 4, y + 4, 0xFFFFFF);
+        }
         ItemId::MirrorShades => {
             fill_rect(fb, x + 1, y + 4, 3, 2, 0x0A0812);
             fill_rect(fb, x + 6, y + 4, 3, 2, 0x0A0812);
             fill_rect(fb, x + 1, y + 3, 8, 1, col);
         }
+        ItemId::GildedFrost => {
+            // Gleaming gold coin-star
+            fill_rect(fb, x + 3, y + 2, 4, 6, col);
+            fill_rect(fb, x + 2, y + 3, 6, 4, col);
+            fill_rect(fb, x + 4, y + 3, 2, 4, 0xFFF7B8);
+            put_px(fb, x + 3, y + 3, 0xFFFFFF);
+        }
         ItemId::SpireKeystone => {
             fill_rect(fb, x + 4, y + 2, 2, 6, col);
             fill_rect(fb, x + 2, y + 4, 6, 3, col);
             put_px(fb, x + 4, y + 4, 0xFFFFFF);
-        }
-        _ => {
-            fill_rect(fb, x + 3, y + 3, 4, 4, col);
-            put_px(fb, x + 3, y + 3, 0xFFFFFF);
         }
     }
 }

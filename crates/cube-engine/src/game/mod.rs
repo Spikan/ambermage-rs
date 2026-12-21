@@ -1364,15 +1364,18 @@ impl CubeGame {
             self.check_doors(down_now);
         }
 
-        // Only allow UP interactions while standing calmly on the ground — never from jump/knockback momentum!
+        // Allow UP interactions while standing or running/auto-skating on the ground (never mid-air/knockback!)
         if up_edge
             && self.world.player.on_ground
             && !self.world.player.aiming
-            && !self.world.player.skating
             && self.world.player.slide_timer == 0
             && self.world.player.hurt_timer == 0
             && self.world.player.vy.abs() < 0.25
         {
+            if self.world.player.skating {
+                self.world.player.skating = false;
+                self.world.player.vx *= 0.25;
+            }
             self.try_interact();
         }
 

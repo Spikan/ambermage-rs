@@ -230,19 +230,29 @@ impl CubeGame {
         (x, y)
     }
 
-    /// Check if a sliding Cube hits a 45-degree Ice Prism tile and redirect it cleanly at 90 degrees!
+    /// Check if a sliding Cube hits a 45-degree Ice Prism tile (2-point sweep prevents
+    /// high-speed tunneling at `PRISM_SPD = 9.0`!) and redirect cleanly at 90 degrees!
     pub(super) fn check_prism_reflect(&mut self) -> bool {
         if self.world.player.slide_timer == 0 || self.world.player.wall_hit_cd > 0 {
             return false;
         }
         let cx = self.world.player.px;
         let cy = self.world.player.py - 12.0;
-        let tx = (cx / 16.0).floor() as i32;
-        let ty = (cy / 16.0).floor() as i32;
-        let t = self.tile_at(tx, ty);
-        if !matches!(t, RoomTile::PrismSlash | RoomTile::PrismBackslash) {
-            return false;
+        let mx = cx - self.world.player.vx * 0.5;
+        let my = cy - self.world.player.vy * 0.5;
+        let mut hit = None;
+        for (sx_p, sy_p) in [(mx, my), (cx, cy)] {
+            let tx = (sx_p / 16.0).floor() as i32;
+            let ty = (sy_p / 16.0).floor() as i32;
+            let t = self.tile_at(tx, ty);
+            if matches!(t, RoomTile::PrismSlash | RoomTile::PrismBackslash) {
+                hit = Some((tx, ty, t));
+                break;
+            }
         }
+        let Some((tx, ty, t)) = hit else {
+            return false;
+        };
         let slash = t == RoomTile::PrismSlash;
         let (nvx, nvy) = Self::reflect_prism(slash, self.world.player.vx, self.world.player.vy);
         let p_cx = tx as f32 * 16.0 + 8.0;
@@ -343,6 +353,8 @@ impl CubeGame {
             vy = vy.min(-2.4);
         }
         let mut bounced = false;
+        let mut prism_bounces = 0u8;
+        let mut sim_prism_cd = 0u8;
         let cur = self.world.cur_room;
         let bumpers = &self.world.rooms[cur].bumpers;
         let barriers = &self.world.rooms[cur].barriers;
@@ -481,11 +493,15 @@ impl CubeGame {
             }
 
             let cy = py - 12.0;
-            // 45-degree Ice Prism reflection in aim preview (matches live `check_prism_reflect`!)
+            sim_prism_cd = sim_prism_cd.saturating_sub(1);
+            // 45-degree Ice Prism reflection in aim preview (supports up to 2 chained prism bounces!)
             let p_tx = (px / 16.0).floor() as i32;
             let p_ty = (cy / 16.0).floor() as i32;
             let pt = self.tile_at(p_tx, p_ty);
-            if !bounced && matches!(pt, RoomTile::PrismSlash | RoomTile::PrismBackslash) {
+            if sim_prism_cd == 0
+                && prism_bounces < 2
+                && matches!(pt, RoomTile::PrismSlash | RoomTile::PrismBackslash)
+            {
                 let (nvx, nvy) = Self::reflect_prism(pt == RoomTile::PrismSlash, vx, vy);
                 let (sx, sy) = self.clamp_prism_clearance(
                     p_tx,
@@ -499,6 +515,8 @@ impl CubeGame {
                 vy = nvy;
                 on_ground = false;
                 sim_slide_timer = SLIDE_FRAMES;
+                sim_prism_cd = 7;
+                prism_bounces += 1;
                 bounced = true;
                 bounce_pt = Some((px, py - 12.0));
                 pts.push((px, py - 12.0, true));
@@ -573,13 +591,18 @@ impl CubeGame {
                 } else if t == RoomTile::Spike {
                     let spike_pogo = self.world.player.spikes_out
                         && self.world.player.spike_face == SpikeFace::Down;
+                    self.world.player.py = bot as f32 * 16.0;
                     if self.world.player.slide_timer > 0 || spike_pogo {
-                        self.world.player.py = bot as f32 * 16.0;
                         self.world.player.vy = -6.2;
                         self.world.player.air_launches_left = 1;
                         self.audio.trigger(Sfx::Deflect);
                         self.spawn_burst(self.world.player.px, self.world.player.py - 2.0, 0x9DEFFF, 6);
+                    } else if self.world.player.hurt_timer > 0 {
+                        // Never tunnel through spikes into the solid floor beneath during i-frames!
+                        self.world.player.vy = 0.0;
+                        self.world.player.on_ground = true;
                     } else {
+                        self.world.player.vy = 0.0;
                         self.hurt_player_dmg(1);
                     }
                     break;

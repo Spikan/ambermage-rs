@@ -465,12 +465,10 @@ fn main() {
             }
             prev_mouse = Some((mx, my));
         }
-        let kb_dirs = (kb_mask & (btn::LEFT | btn::RIGHT | btn::UP | btn::DOWN)) != 0;
         if (aim_x * aim_x + aim_y * aim_y) >= 0.05 {
             mouse_aim_active = false;
-        } else if kb_dirs && !mouse_slide && !mouse_spikes {
-            mouse_aim_active = false;
-        } else if mouse_aim_active {
+        } else if mouse_aim_active || mouse_slide || mouse_spikes {
+            // Keep visible crosshair aim active even while strafing with WASD!
             if let Some((mx, my)) = mpos {
                 let dx = mx - game.player_screen_x();
                 let dy = my - game.player_screen_y();
