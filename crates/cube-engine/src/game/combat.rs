@@ -320,6 +320,21 @@ impl CubeGame {
                             e.vy = 0.0;
                             e.vx *= 0.2;
                             slam_fx = Some((e.x, floor_y));
+                            // Phase 1 & Phase 2 landing ember shockwaves along the floor!
+                            let spd = if enrage { 2.65 } else { 1.95 };
+                            for dir in [-1.0f32, 1.0f32] {
+                                shots.push(Projectile {
+                                    x: e.x + dir * 18.0,
+                                    y: floor_y - 6.0,
+                                    vx: dir * spd,
+                                    vy: 0.0,
+                                    damage: 1,
+                                    size: 7,
+                                    color: if enrage { 0xFFD23F } else { 0xFF6B2B },
+                                    friendly: false,
+                                    life: 165,
+                                });
+                            }
                         }
                     } else if !e.telegraph {
                         let step = if px >= e.x { 0.45 } else { -0.45 };
@@ -436,13 +451,18 @@ impl CubeGame {
     pub(super) fn damage_enemy(&mut self, ei: usize, dmg: i32, ex: f32, ey: f32) {
         let mut killed = false;
         let mut is_boss = false;
+        let mut entered_p2 = false;
         if let Some(e) = self.world.enemies.get_mut(ei) {
             if !e.alive {
                 return;
             }
             is_boss = e.kind == EnemyKind::KilnWarden;
+            let prev_hp = e.hp;
             e.hp -= dmg;
             e.hurt_flash = 6;
+            if is_boss && prev_hp > e.max_hp / 2 && e.hp <= e.max_hp / 2 && e.hp > 0 {
+                entered_p2 = true;
+            }
             if is_boss && (dmg >= 3 || self.world.spikes_out) {
                 e.stagger = 20;
             } else if !is_boss {
@@ -452,6 +472,20 @@ impl CubeGame {
                 e.alive = false;
                 killed = true;
             }
+        }
+        if entered_p2 {
+            self.world.shake = 9;
+            self.world.hitstop = 6;
+            self.world.shockwaves.push((ex, ey - 16.0, 26, 0xFF6B2B));
+            self.spawn_burst(ex, ey - 16.0, 0xFF8838, 22);
+            self.world.dmg_pops.push(DamagePop {
+                x: ex,
+                y: ey - 40.0,
+                text: "PHASE II".to_string(),
+                color: 0xFF9F43,
+                life: 44,
+            });
+            self.audio.trigger(Sfx::Deflect);
         }
         self.world.dmg_pops.push(DamagePop {
             x: ex,

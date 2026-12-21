@@ -327,7 +327,7 @@ pub fn draw_biome_backdrop(
                     }
                 }
                 // Horizontal iron crossbars clipped cleanly inside the arch span
-                if (row == 42 || row == 60 || row == 78 || row == 96 || row == 114 || row == 132) {
+                if row == 42 || row == 60 || row == 78 || row == 96 || row == 114 || row == 132 {
                     fill_rect(fb, kx - span, py, span * 2, 3, 0x16090C);
                 }
             }

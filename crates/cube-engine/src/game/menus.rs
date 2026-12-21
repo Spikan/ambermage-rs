@@ -44,10 +44,10 @@ impl CubeGame {
                     }
                 }
             }
-            Mode::PauseMenu => {
+            Mode::PauseMenu if !self.world.show_controls => {
                 if (134.0..=346.0).contains(&sx) {
-                    for i in 0..6u8 {
-                        let y = 98.0 + i as f32 * 18.0;
+                    for i in 0..7u8 {
+                        let y = 88.0 + i as f32 * 17.0;
                         if sy >= y - 4.0 && sy <= y + 12.0 {
                             if self.world.pause_cursor != i {
                                 self.world.pause_cursor = i;
@@ -98,9 +98,11 @@ impl CubeGame {
                 }
             }
             Mode::PauseMenu => {
-                if (134.0..=346.0).contains(&sx) {
-                    for i in 0..6u8 {
-                        let y = 98.0 + i as f32 * 18.0;
+                if self.world.show_controls {
+                    self.world.pending_menu_cancel = true;
+                } else if (134.0..=346.0).contains(&sx) {
+                    for i in 0..7u8 {
+                        let y = 88.0 + i as f32 * 17.0;
                         if sy >= y - 4.0 && sy <= y + 12.0 {
                             self.world.pause_cursor = i;
                             self.world.pending_menu_confirm = true;

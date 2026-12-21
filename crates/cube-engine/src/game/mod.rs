@@ -707,7 +707,14 @@ impl CubeGame {
             }
             Mode::PauseMenu => {
                 self.world.tick = self.world.tick.wrapping_add(1);
-                const N: u8 = 6;
+                if self.world.show_controls {
+                    if menu_back || menu_ok {
+                        self.world.show_controls = false;
+                        self.audio.trigger(Sfx::UiCancel);
+                    }
+                    return self.audio.step_frame_stereo_floor(false, false, biome);
+                }
+                const N: u8 = 7;
                 if menu_back {
                     self.world.mode = Mode::Playing;
                     self.audio.trigger(Sfx::UiCancel);
@@ -726,8 +733,9 @@ impl CubeGame {
                         0 => self.world.mode = Mode::Playing,
                         1 => self.world.mode = Mode::Paused,
                         2 => self.world.mode = Mode::StatsView,
-                        3 => self.audio.music_enabled = !self.audio.music_enabled,
-                        4 => {
+                        3 => self.world.show_controls = true,
+                        4 => self.audio.music_enabled = !self.audio.music_enabled,
+                        5 => {
                             let sh = self.world.shrine_room;
                             let (sx, sy) = self.world.rooms[sh].shrine.unwrap_or((74.0, 240.0));
                             self.world.mode = Mode::Playing;

@@ -1325,49 +1325,7 @@ impl CubeGame {
         }
 
         if self.world.show_controls {
-            fill_rect_alpha(fb, 34, 58, 412, 156, 0x07040E, 244);
-            stroke_rect(fb, 34, 58, 412, 156, 0x4E5A78);
-            draw_gothic_header(fb, 240, 72, "CONTROLS", 0x9DEFFF, 2, 3);
-            let (move_s, jump_s, tackle_s, launch_s, spike_s, meta_s) = match dev {
-                InputDevice::KeyboardMouse => (
-                    "Move / Double-Tap Skate  Arrows / WASD",
-                    "Jump / Long-Jump         Z / Space",
-                    "Ice Tackle (1 dmg)       Tap X / L-Click",
-                    "Aimed Launch (2 dmg)     Hold X / L-Click (aim)",
-                    "Frost Spikes (1 side)    Hold C / R-Click",
-                    "Menus: Wheel / L-Click / R-Click   Map: Tab",
-                ),
-                InputDevice::Xbox => (
-                    "Move / Double-Tap Skate  Left Stick / D-Pad",
-                    "Jump / Long-Jump         A",
-                    "Ice Tackle (1 dmg)       Tap X / RT",
-                    "Aimed Launch (2 dmg)     Hold X / RT, release",
-                    "Frost Spikes (1 side)    Hold LB / LT / Y",
-                    "Interact: D-Up  Map: View   Pause: Menu",
-                ),
-                InputDevice::PlayStation => (
-                    "Move / Double-Tap Skate  Left Stick / D-Pad",
-                    "Jump / Long-Jump         X",
-                    "Ice Tackle (1 dmg)       Tap Square / R1",
-                    "Aimed Launch (2 dmg)     Hold Square / R1, release",
-                    "Frost Spikes (1 side)    Hold L1 / L2 / Triangle",
-                    "Interact: D-Up  Map: Share  Pause: Options",
-                ),
-                InputDevice::Touch => (
-                    "Move / Double-Tap Skate  D-Pad",
-                    "Jump / Long-Jump         Jump Button",
-                    "Ice Tackle (1 dmg)       Quick Swipe on Screen",
-                    "Aimed Launch (2 dmg)     Drag & Release on Screen",
-                    "Frost Spikes (1 side)    Hold Spikes Button",
-                    "Interact: Up    Map: Map    Pause: Menu",
-                ),
-            };
-            draw_text_shadow(fb, 58, 102, move_s, 0xECFCFF, 1);
-            draw_text_shadow(fb, 58, 118, jump_s, 0xECFCFF, 1);
-            draw_text_shadow(fb, 58, 134, tackle_s, 0x9DEFFF, 1);
-            draw_text_shadow(fb, 58, 150, launch_s, 0x7CF3FF, 1);
-            draw_text_shadow(fb, 58, 166, spike_s, 0xFFD23F, 1);
-            draw_text_shadow(fb, 58, 182, meta_s, 0x9C94B8, 1);
+            self.draw_controls_overlay(fb);
         }
 
         if self.world.mode == Mode::ConfirmOverwrite {
@@ -1383,17 +1341,83 @@ impl CubeGame {
         apply_vignette_lut(fb, &self.vignette_lut, 0x05030B);
     }
 
+    fn draw_controls_overlay(&self, fb: &mut [u32]) {
+        let dev = self.world.input_device;
+        fill_rect_alpha(fb, 34, 58, 412, 156, 0x07040E, 244);
+        stroke_rect(fb, 34, 58, 412, 156, 0x4E5A78);
+        draw_gothic_header(fb, 240, 72, "CONTROLS", 0x9DEFFF, 2, 3);
+        let (move_s, jump_s, tackle_s, launch_s, spike_s, meta_s) = match dev {
+            InputDevice::KeyboardMouse => (
+                "Move / Double-Tap Skate  Arrows / WASD",
+                "Jump / Long-Jump         Z / Space",
+                "Ice Tackle (1 dmg)       Tap X / L-Click",
+                "Aimed Launch (2 dmg)     Hold X / L-Click (aim)",
+                "Frost Spikes (1 side)    Hold C / R-Click",
+                "Menus: Wheel / L-Click / R-Click   Map: Tab",
+            ),
+            InputDevice::Xbox => (
+                "Move / Double-Tap Skate  Left Stick / D-Pad",
+                "Jump / Long-Jump         A",
+                "Ice Tackle (1 dmg)       Tap X / RT",
+                "Aimed Launch (2 dmg)     Hold X / RT, release",
+                "Frost Spikes (1 side)    Hold LB / LT / Y",
+                "Interact: D-Up  Map: View   Pause: Menu",
+            ),
+            InputDevice::PlayStation => (
+                "Move / Double-Tap Skate  Left Stick / D-Pad",
+                "Jump / Long-Jump         X",
+                "Ice Tackle (1 dmg)       Tap Square / R1",
+                "Aimed Launch (2 dmg)     Hold Square / R1, release",
+                "Frost Spikes (1 side)    Hold L1 / L2 / Triangle",
+                "Interact: D-Up  Map: Share  Pause: Options",
+            ),
+            InputDevice::Touch => (
+                "Move / Double-Tap Skate  D-Pad",
+                "Jump / Long-Jump         Jump Button",
+                "Ice Tackle (1 dmg)       Quick Swipe on Screen",
+                "Aimed Launch (2 dmg)     Drag & Release on Screen",
+                "Frost Spikes (1 side)    Hold Spikes Button",
+                "Interact: Up    Map: Map    Pause: Menu",
+            ),
+        };
+        draw_text_shadow(fb, 58, 102, move_s, 0xECFCFF, 1);
+        draw_text_shadow(fb, 58, 118, jump_s, 0xECFCFF, 1);
+        draw_text_shadow(fb, 58, 134, tackle_s, 0x9DEFFF, 1);
+        draw_text_shadow(fb, 58, 150, launch_s, 0x7CF3FF, 1);
+        draw_text_shadow(fb, 58, 166, spike_s, 0xFFD23F, 1);
+        draw_text_shadow(fb, 58, 182, meta_s, 0x9C94B8, 1);
+    }
+
     fn render_pause_menu(&self, fb: &mut [u32]) {
         fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06040D, 208);
-        stroke_rect(fb, 134, 44, 212, 180, 0x3D4663);
-        draw_gothic_header(fb, 240, 56, "PAUSED", 0x9DEFFF, 2, 3);
+        if self.world.show_controls {
+            self.draw_controls_overlay(fb);
+            let dev = self.world.input_device;
+            let back_hint = if dev == InputDevice::KeyboardMouse {
+                "Click / X / R-Click: Back".to_string()
+            } else {
+                format!("{}: Back", dev.back())
+            };
+            draw_text_centered(fb, 240, 224, &back_hint, 0x9C94B8, 1);
+            return;
+        }
+        stroke_rect(fb, 134, 34, 212, 202, 0x3D4663);
+        draw_gothic_header(fb, 240, 46, "PAUSED", 0x9DEFFF, 2, 3);
         let room = &self.world.rooms[self.world.cur_room];
-        draw_text_centered(fb, 240, 78, room.name, 0x7CF3FF, 1);
+        draw_text_centered(fb, 240, 68, room.name, 0x7CF3FF, 1);
         let music_lbl = if self.audio.music_enabled { "Music: On" } else { "Music: Off" };
-        let items = ["Resume", "World Map", "Relics & Status", music_lbl, "Return to Sanctuary", "Title Screen"];
+        let items = [
+            "Resume",
+            "World Map",
+            "Relics & Status",
+            "Controls",
+            music_lbl,
+            "Return to Sanctuary",
+            "Title Screen",
+        ];
         for (i, &lbl) in items.iter().enumerate() {
             let sel = i as u8 == self.world.pause_cursor;
-            let y = 98 + i as i32 * 18;
+            let y = 88 + i as i32 * 17;
             if sel {
                 fill_rect_alpha(fb, 148, y - 3, 184, 14, 0x7CF3FF, 52);
             }
@@ -1405,7 +1429,7 @@ impl CubeGame {
         } else {
             format!("{} Back   {} Map   {} Confirm", dev.back(), dev.map(), dev.confirm())
         };
-        draw_text_centered(fb, 240, 206, &footer, 0x9C94B8, 1);
+        draw_text_centered(fb, 240, 216, &footer, 0x9C94B8, 1);
     }
 
     fn render_stats_view(&self, fb: &mut [u32]) {

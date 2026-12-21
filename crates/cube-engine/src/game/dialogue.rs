@@ -97,7 +97,14 @@ impl CubeGame {
                 let saw_kiln = self.world.rooms.get(18).map(|r| r.visited).unwrap_or(false)
                     || self.world.rooms.get(20).map(|r| r.visited).unwrap_or(false);
                 let seen = self.world.ashton_seen;
-                let script = if cur == 4 && (seen & (1 << 0)) == 0 {
+                let script = if cur == 24 {
+                    vec![
+                        (Speaker::Cube, "Top of the whole castle. Huge view. Respect, Ashton."),
+                        (Speaker::Ashton, "How did you climb a sheer ice flue without dying?"),
+                        (Speaker::Cube, "The Cube grabbed the walls with frost spikes. Totally locked in."),
+                        (Speaker::Ashton, "Ugh. Fine. Take the keystone and go bother the Clockwork Keep."),
+                    ]
+                } else if cur == 4 && (seen & (1 << 0)) == 0 {
                     self.world.ashton_seen |= 1 << 0;
                     vec![
                         (Speaker::Cube, "No way. Ashton? The Cube is a huge fan."),

@@ -20912,6 +20912,31 @@
               "fieldInstances": [],
               "__worldX": 1930,
               "__worldY": 152
+            },
+            {
+              "__identifier": "Ashton",
+              "__grid": [
+                22,
+                15
+              ],
+              "__pivot": [
+                0.5,
+                1
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FFFFFF",
+              "iid": "00000000-0000-4000-9000-000000002424",
+              "width": 16,
+              "height": 28,
+              "defUid": 16,
+              "px": [
+                366,
+                240
+              ],
+              "fieldInstances": [],
+              "__worldX": 1412,
+              "__worldY": 848
             }
           ]
         },
