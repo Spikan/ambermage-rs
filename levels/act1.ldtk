@@ -1428,6 +1428,31 @@
               "fieldInstances": [],
               "__worldX": 916,
               "__worldY": 448
+            },
+            {
+              "__identifier": "Bell",
+              "__grid": [
+                13,
+                8
+              ],
+              "__pivot": [
+                0.5,
+                1
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FFFFFF",
+              "iid": "00000000-0000-4000-9000-0000000001b1",
+              "width": 24,
+              "height": 24,
+              "defUid": 11,
+              "px": [
+                216,
+                136
+              ],
+              "fieldInstances": [],
+              "__worldX": 1264,
+              "__worldY": 460
             }
           ]
         },
@@ -2925,6 +2950,56 @@
               "fieldInstances": [],
               "__worldX": 1604,
               "__worldY": 640
+            },
+            {
+              "__identifier": "Bell",
+              "__grid": [
+                15,
+                26
+              ],
+              "__pivot": [
+                0.5,
+                1
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FFFFFF",
+              "iid": "00000000-0000-4000-9000-0000000003b1",
+              "width": 24,
+              "height": 24,
+              "defUid": 11,
+              "px": [
+                240,
+                424
+              ],
+              "fieldInstances": [],
+              "__worldX": 1264,
+              "__worldY": 460
+            },
+            {
+              "__identifier": "Bell",
+              "__grid": [
+                10,
+                21
+              ],
+              "__pivot": [
+                0.5,
+                1
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FFFFFF",
+              "iid": "00000000-0000-4000-9000-0000000003b2",
+              "width": 24,
+              "height": 24,
+              "defUid": 11,
+              "px": [
+                168,
+                344
+              ],
+              "fieldInstances": [],
+              "__worldX": 1264,
+              "__worldY": 460
             }
           ]
         },
@@ -8311,7 +8386,7 @@
             {
               "__identifier": "Enemy",
               "__grid": [
-                16,
+                11,
                 8
               ],
               "__pivot": [
@@ -8326,8 +8401,8 @@
               "height": 24,
               "defUid": 10,
               "px": [
-                262,
-                142
+                184,
+                136
               ],
               "fieldInstances": [
                 {
@@ -8352,7 +8427,7 @@
             {
               "__identifier": "Enemy",
               "__grid": [
-                31,
+                36,
                 8
               ],
               "__pivot": [
@@ -8367,8 +8442,8 @@
               "height": 24,
               "defUid": 10,
               "px": [
-                502,
-                142
+                584,
+                136
               ],
               "fieldInstances": [
                 {

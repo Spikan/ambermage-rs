@@ -961,7 +961,7 @@ impl CubeGame {
             self.world.player.slide_cd -= 1;
         }
         if self.world.player.on_ground {
-            self.world.player.coyote = 6;
+            self.world.player.coyote = 7;
             self.world.player.air_launches_left = 1;
         } else if self.world.player.clinging_wall != 0 {
             self.world.player.air_launches_left = 1;
@@ -969,7 +969,7 @@ impl CubeGame {
             self.world.player.coyote -= 1;
         }
         if jump_edge {
-            self.world.player.jump_buf = 6;
+            self.world.player.jump_buf = 8;
         } else if self.world.player.jump_buf > 0 {
             self.world.player.jump_buf -= 1;
         }
@@ -1208,9 +1208,21 @@ impl CubeGame {
                 }
             }
             if !self.world.player.on_ground && self.world.player.skating && self.world.player.vx > target_spd {
-                // Preserve high skate/launch air momentum!
+                // Preserve high skate/wavedash air momentum!
             } else {
-                self.world.player.vx = target_spd;
+                // Crisp icy acceleration curve (reaches top speed in ~5 frames, snappy turnaround!)
+                let accel = if self.world.player.vx < 0.0 {
+                    0.95
+                } else if self.world.player.on_ground {
+                    0.62
+                } else {
+                    0.44
+                };
+                if self.world.player.vx < target_spd {
+                    self.world.player.vx = (self.world.player.vx + accel).min(target_spd);
+                } else {
+                    self.world.player.vx = (self.world.player.vx - accel).max(target_spd);
+                }
             }
             if self.world.player.skating && self.world.player.on_ground && self.world.tick % 5 == 0 {
                 self.spawn_dust(self.world.player.px - 6.0, self.world.player.py, -0.7, 1);
@@ -1229,9 +1241,20 @@ impl CubeGame {
                 }
             }
             if !self.world.player.on_ground && self.world.player.skating && self.world.player.vx < -target_spd {
-                // Preserve high skate/launch air momentum!
+                // Preserve high skate/wavedash air momentum!
             } else {
-                self.world.player.vx = -target_spd;
+                let accel = if self.world.player.vx > 0.0 {
+                    0.95
+                } else if self.world.player.on_ground {
+                    0.62
+                } else {
+                    0.44
+                };
+                if self.world.player.vx > -target_spd {
+                    self.world.player.vx = (self.world.player.vx - accel).max(-target_spd);
+                } else {
+                    self.world.player.vx = (self.world.player.vx + accel).min(-target_spd);
+                }
             }
             if self.world.player.skating && self.world.player.on_ground && self.world.tick % 5 == 0 {
                 self.spawn_dust(self.world.player.px + 6.0, self.world.player.py, 0.7, 1);
@@ -1266,7 +1289,11 @@ impl CubeGame {
             self.world.player.jump_buf = 0;
             if self.world.player.slide_timer > 0 {
                 self.world.player.slide_timer = 0;
-                self.world.player.vx = self.world.player.vx.clamp(-5.2, 5.2);
+                // Ice Wavedash: jumping out of a grounded slide preserves speed as an aerial skate!
+                if self.world.player.vx.abs() > 2.8 {
+                    self.world.player.skating = true;
+                }
+                self.world.player.vx = self.world.player.vx.clamp(-5.4, 5.4);
             }
             self.world.player.squash = 0.34;
             self.audio.trigger(Sfx::Jump);
@@ -1291,9 +1318,17 @@ impl CubeGame {
                 || self.world.player.vy.abs() > 0.25
                 || !self.world.player.on_ground)
         {
-            self.world.player.vy = (self.world.player.vy
-                + GRAVITY * if self.world.player.slide_timer > 0 { 0.58 } else { 1.0 })
-            .min(MAX_FALL);
+            // Apex hang-time for crisp mid-air control + slightly punchier fall!
+            let grav_mult = if self.world.player.slide_timer > 0 {
+                0.58
+            } else if self.world.player.vy.abs() < 1.1 && jump_now {
+                0.55
+            } else if self.world.player.vy > 1.2 {
+                1.14
+            } else {
+                1.0
+            };
+            self.world.player.vy = (self.world.player.vy + GRAVITY * grav_mult).min(MAX_FALL);
         } else if self.world.player.aiming && slow_step && !self.world.player.on_ground {
             self.world.player.vy = (self.world.player.vy + GRAVITY).min(MAX_FALL);
         }

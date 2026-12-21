@@ -489,19 +489,43 @@ impl CubeGame {
             }
         } else {
             let top = ((self.world.player.py - CUBE_H) / 16.0).floor() as i32;
-            for tx in left..=right {
-                if self.tile_at(tx, top) == RoomTile::Solid {
-                    self.world.player.py = (top + 1) as f32 * 16.0 + CUBE_H;
-                    if self.world.player.spikes_out {
-                        self.stick_to_wall(2);
-                    } else if self.world.player.slide_timer > 0 && self.world.player.vy < -3.5 {
-                        self.world.player.vy = -self.world.player.vy * 0.72;
-                        self.world.player.slide_timer = self.world.player.slide_timer.min(10);
-                        self.audio.trigger(Sfx::Land);
-                    } else {
-                        self.world.player.vy = 0.0;
+            let hit_l = self.tile_at(left, top) == RoomTile::Solid;
+            let hit_r = self.tile_at(right, top) == RoomTile::Solid;
+            // Celeste-style ceiling corner nudge: if barely clipping 1..=5px of a single corner, slip around it!
+            let nudged = if hit_l && !hit_r && self.world.player.slide_timer == 0 && !self.world.player.spikes_out {
+                let overlap = (left + 1) as f32 * 16.0 - (self.world.player.px - HALF_W + 2.0);
+                if overlap > 0.0 && overlap <= 5.5 {
+                    self.world.player.px += overlap + 0.5;
+                    true
+                } else {
+                    false
+                }
+            } else if hit_r && !hit_l && self.world.player.slide_timer == 0 && !self.world.player.spikes_out {
+                let overlap = (self.world.player.px + HALF_W - 2.0) - right as f32 * 16.0;
+                if overlap > 0.0 && overlap <= 5.5 {
+                    self.world.player.px -= overlap + 0.5;
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            if !nudged {
+                for tx in left..=right {
+                    if self.tile_at(tx, top) == RoomTile::Solid {
+                        self.world.player.py = (top + 1) as f32 * 16.0 + CUBE_H;
+                        if self.world.player.spikes_out {
+                            self.stick_to_wall(2);
+                        } else if self.world.player.slide_timer > 0 && self.world.player.vy < -3.5 {
+                            self.world.player.vy = -self.world.player.vy * 0.72;
+                            self.world.player.slide_timer = self.world.player.slide_timer.min(10);
+                            self.audio.trigger(Sfx::Land);
+                        } else {
+                            self.world.player.vy = 0.0;
+                        }
+                        break;
                     }
-                    break;
                 }
             }
         }

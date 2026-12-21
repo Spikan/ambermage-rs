@@ -107,15 +107,19 @@ mod tests {
         g.world.fx.fade_dir = 0;
         g.world.fx.fade_alpha = 0;
 
-        // Single hold RIGHT = normal walk (~2.65)
-        let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
+        // Single hold RIGHT = normal walk (~2.65 after smooth 5-frame acceleration)
+        for _ in 0..6 {
+            let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
+        }
         assert!(!g.world.player.skating);
         let walk_v = g.world.player.vx;
         assert!((walk_v - 2.65).abs() < 0.1);
 
         // Release briefly, then second tap RIGHT within window -> enters Ice-Skate (~4.25)!
         let _ = g.step_frame(InputState::default(), false, false);
-        let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
+        for _ in 0..6 {
+            let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
+        }
         assert!(g.world.player.skating, "Double-tapping Right must engage Ice-Skate glide!");
         assert!(g.world.player.vx > 4.1, "Skate speed must exceed 4.1 (got {})", g.world.player.vx);
 
