@@ -139,7 +139,12 @@ impl CubeGame {
 
     /// Flush live progress into `MetaSave` before closing the app or web tab.
     pub fn flush_save(&mut self) {
-        if self.meta.has_save && self.world.mode != Mode::Title {
+        if self.meta.has_save
+            && !matches!(
+                self.world.mode,
+                Mode::Title | Mode::ConfirmOverwrite | Mode::DashTutorial
+            )
+        {
             self.sync_save();
         }
     }
@@ -929,8 +934,8 @@ impl CubeGame {
             }
             if let Some(bx) = slammed {
                 self.world.fx.shake = 10;
-                self.world.fx.shockwaves.push((bx, 236.0, 18, 0xFF8838));
-                self.spawn_burst(bx, 238.0, 0xFFB07A, 20);
+                self.world.fx.shockwaves.push((bx, floor_y - 4.0, 18, 0xFF8838));
+                self.spawn_burst(bx, floor_y - 2.0, 0xFFB07A, 20);
                 self.audio.trigger(Sfx::Shatter);
             }
             if self.world.fx.boss_drop_timer == 0 && (self.world.progress.seen_flags & (1 << 11)) == 0 {

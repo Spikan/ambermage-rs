@@ -482,13 +482,14 @@
     let wasmRestart = null;
 
     async function start() {
-      let res = await fetch('./cube_web.wasm?v=20261220d');
+      const WASM_URL = './cube_web.wasm?v=20261220e';
+      let res = await fetch(WASM_URL);
       let instance;
       if (WebAssembly.instantiateStreaming) {
         try {
           ({ instance } = await WebAssembly.instantiateStreaming(res, {}));
         } catch {
-          res = await fetch('./cube_web.wasm?v=20261220c');
+          res = await fetch(WASM_URL);
           ({ instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {}));
         }
       } else {
@@ -578,7 +579,9 @@
         const [a, b] = randSeed();
         ex.restart(a, b);
       };
-      document.getElementById('btn-new').addEventListener('click', wasmRestart);
+      document.getElementById('btn-new').addEventListener('click', () => {
+        if (confirm('Restart current run from scratch?')) wasmRestart();
+      });
 
       loading.style.display = 'none';
 

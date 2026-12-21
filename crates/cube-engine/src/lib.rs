@@ -577,8 +577,14 @@ mod tests {
         let mut g = CubeGame::new(48_000, 0);
         g.meta.has_save = true;
         g.meta.wins = 2;
+        g.meta.gold = 99;
+        g.meta.mark_item(ItemId::RimeHeart);
         g.world.mode = Mode::ConfirmOverwrite;
         g.world.menu.overwrite_cursor = 0; // "Yes, Begin Anew" highlighted
+        // Flushing save while on ConfirmOverwrite must NOT overwrite existing save with blank world!
+        g.flush_save();
+        assert_eq!(g.meta.gold, 99);
+        assert!(g.meta.items_mask != 0);
         // Pressing B / Circle (btn::CANCEL) must cancel, NEVER confirm save wipe!
         g.step_frame(InputState { buttons: btn::CANCEL }, false, false);
         assert_eq!(g.world.mode, Mode::Title);

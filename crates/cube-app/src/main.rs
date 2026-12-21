@@ -235,7 +235,7 @@ fn read_keyboard(win: &Window) -> (u16, bool, bool) {
     (m, slide, spikes)
 }
 
-fn load_png_rgba(path: &str) -> Option<(usize, usize, Vec<u8>)> {
+fn load_png_rgba(path: &std::path::Path) -> Option<(usize, usize, Vec<u8>)> {
     let file = std::fs::File::open(path).ok()?;
     let mut decoder = png::Decoder::new(file);
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
@@ -313,7 +313,7 @@ fn reload_external_assets(game: &mut CubeGame, root: &std::path::Path) -> (usize
     let mut sprites_loaded = 0usize;
     for &(path, key) in sprite_files {
         let full = root.join(path);
-        if let Some((w, h, rgba)) = full.to_str().and_then(load_png_rgba) {
+        if let Some((w, h, rgba)) = load_png_rgba(&full) {
             if game.sprites.set_rgba(key, w, h, &rgba) {
                 sprites_loaded += 1;
             }
