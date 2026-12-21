@@ -391,7 +391,7 @@ fn main() {
         if win.is_key_pressed(Key::F5, KeyRepeat::No) {
             let (r_cnt, s_cnt, w_cnt) = reload_external_assets(&mut game);
             println!("Hot-reloaded: {r_cnt} LDtk rooms, {s_cnt} PNG sprites, {w_cnt} WAV SFX");
-            game.world.banner = Some((
+            game.world.fx.banner = Some((
                 "Assets Reloaded".into(),
                 format!("{r_cnt} rooms   {s_cnt} sprites   {w_cnt} sfx"),
                 0x7CF3FF,

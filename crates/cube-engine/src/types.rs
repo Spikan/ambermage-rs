@@ -356,28 +356,11 @@ pub struct Transition {
     pub frame: u8,
 }
 
+/// Player position, movement, combat, sliding & frost-spike runtime state.
 #[derive(Debug, Clone)]
-pub struct WorldState {
-    pub mode: Mode,
-    pub tick: u32,
-    pub run_ticks: u32,
-    pub rooms: Vec<WorldRoom>,
-    pub cur_room: usize,
-    pub shrine_room: usize,
-    pub shop_bought: u8,
-    pub gates_open: u8,
-    pub broken_crystals_mask: u32,
-    pub spikes_unlocked: bool,
-    pub spikes_out: bool,
-    pub spike_face: SpikeFace,
-    pub clinging_wall: i8, // -1=left wall, 1=right wall, 2=ceiling, 0=free
-    pub bosses_defeated: u8,
-    pub seen_flags: u16,
-
+pub struct PlayerState {
     pub px: f32,
     pub py: f32,
-    pub cam_x: f32,
-    pub cam_y: f32,
     pub vx: f32,
     pub vy: f32,
     pub facing_right: bool,
@@ -387,11 +370,9 @@ pub struct WorldState {
     pub hurt_timer: u8,
     pub hp: i32,
     pub soul_hp: i32,
-    pub gold: u32,
-    pub deaths: u32,
-    pub items: Vec<ItemId>,
-    pub stats: Stats,
-
+    pub spikes_out: bool,
+    pub spike_face: SpikeFace,
+    pub clinging_wall: i8, // -1=left wall, 1=right wall, 2=ceiling, 0=free
     // --- Double-Tap Ice-Skate Glide + Quick-Tap Tackle + Hold 360° Aimed Launch ---
     pub skating: bool,
     pub last_tap_dir: i8, // -1 = Left, 1 = Right
@@ -404,37 +385,50 @@ pub struct WorldState {
     pub aiming: bool,
     pub aim_dx: f32,
     pub aim_dy: f32,
-    pub analog_x: f32,
-    pub analog_y: f32,
     pub aim_ticks: u16,
     pub air_launches_left: u8, // 1 per ground/wall touch; refreshed by Tarnished Bells & Censer Wisps!
     pub squash: f32,
     pub shade_glint: u8,
     pub enemy_hit_cd: u8,
     pub wall_hit_cd: u8,
+}
 
-    // --- Cinematic fades, boss drop-in & dialogue ---
-    pub fade_alpha: i32,
-    pub fade_dir: i8,
+/// Persistent world progression flags, inventory & run stats.
+#[derive(Debug, Clone)]
+pub struct ProgressState {
+    pub shrine_room: usize,
+    pub shop_bought: u8,
+    pub gates_open: u8,
+    pub broken_crystals_mask: u32,
+    pub spikes_unlocked: bool,
+    pub bosses_defeated: u8,
+    pub seen_flags: u16,
+    pub ashton_seen: u8,
+    pub biomes_discovered: u8,
+    pub deaths: u32,
+    pub gold: u32,
+    pub items: Vec<ItemId>,
+    pub stats: Stats,
+}
+
+/// Menu cursors, overlays & deferred menu actions.
+#[derive(Debug, Clone)]
+pub struct MenuState {
+    pub title_cursor: u8,
+    pub pause_cursor: u8,
+    pub overwrite_cursor: u8,
+    pub show_controls: bool,
+    pub tutorial_tick: u16,
+    pub pending_wheel: i8, // -1 = up, +1 = down (consumed by menu navigation)
+    pub pending_menu_confirm: bool,
+    pub pending_menu_cancel: bool,
     pub pending_start_new: bool,
     pub pending_continue: bool,
-    pub boss_drop_timer: u8,
-    pub dialogue: Option<Dialogue>,
+}
 
-    pub enemies: Vec<Enemy>,
-    pub projectiles: Vec<Projectile>,
-    pub pickups: Vec<Pickup>,
-    pub particles: Vec<Particle>,
-    pub dmg_pops: Vec<DamagePop>,
-    pub afterimages: Vec<(f32, f32, u8, u32)>,
-    pub shockwaves: Vec<(f32, f32, u8, u32)>,
-    pub banner: Option<(String, String, u32, u16)>,
-    pub biome_card: Option<(u32, u16)>,
-    pub biomes_discovered: u8,
-    pub room_toast: u16,
-    pub hitstop: u8,
-    pub shake: u8,
-
+/// Edge-detection input cache, analog stick & mouse cursor state.
+#[derive(Debug, Clone)]
+pub struct InputTracker {
     pub prev_a: bool,
     pub prev_b: bool,
     pub prev_c: bool,
@@ -444,18 +438,48 @@ pub struct WorldState {
     pub prev_right: bool,
     pub prev_start: bool,
     pub prev_map: bool,
-    pub title_cursor: u8,
-    pub show_controls: bool,
-    pub pause_cursor: u8,
-    pub overwrite_cursor: u8,
-    pub tutorial_tick: u16,
     pub input_device: InputDevice,
-    pub pending_wheel: i8, // -1 = up, +1 = down (consumed by menu navigation)
-    pub pending_menu_confirm: bool,
-    pub pending_menu_cancel: bool,
+    pub analog_x: f32,
+    pub analog_y: f32,
     pub mouse_x: f32,
     pub mouse_y: f32,
     pub mouse_visible: bool,
-    pub ashton_seen: u8,
+}
+
+/// Screen transitions, juice timers & transient VFX pools.
+#[derive(Debug, Clone)]
+pub struct FxState {
+    pub particles: Vec<Particle>,
+    pub dmg_pops: Vec<DamagePop>,
+    pub afterimages: Vec<(f32, f32, u8, u32)>,
+    pub shockwaves: Vec<(f32, f32, u8, u32)>,
+    pub banner: Option<(String, String, u32, u16)>,
+    pub biome_card: Option<(u32, u16)>,
+    pub room_toast: u16,
+    pub hitstop: u8,
+    pub shake: u8,
+    pub fade_alpha: i32,
+    pub fade_dir: i8,
+    pub boss_drop_timer: u8,
     pub room_grace: u8,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorldState {
+    pub mode: Mode,
+    pub tick: u32,
+    pub run_ticks: u32,
+    pub rooms: Vec<WorldRoom>,
+    pub cur_room: usize,
+    pub cam_x: f32,
+    pub cam_y: f32,
+    pub dialogue: Option<Dialogue>,
+    pub enemies: Vec<Enemy>,
+    pub projectiles: Vec<Projectile>,
+    pub pickups: Vec<Pickup>,
+    pub player: PlayerState,
+    pub progress: ProgressState,
+    pub menu: MenuState,
+    pub input: InputTracker,
+    pub fx: FxState,
 }

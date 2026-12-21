@@ -73,14 +73,14 @@ impl CubeGame {
     pub fn live_completion_pct(&self) -> u32 {
         let total = self.world.rooms.len().max(1) as f32;
         let vis = self.world.rooms.iter().filter(|r| r.visited).count() as f32 / total;
-        let bos = if (self.world.bosses_defeated & 1) != 0 {
+        let bos = if (self.world.progress.bosses_defeated & 1) != 0 {
             1.0
         } else {
             0.0
         };
-        let sp = if self.world.spikes_unlocked { 1.0 } else { 0.0 };
-        let gt = (self.world.gates_open.count_ones() as f32 / 2.0).min(1.0);
-        let itm = (self.world.items.len() as f32 / 4.0).min(1.0);
+        let sp = if self.world.progress.spikes_unlocked { 1.0 } else { 0.0 };
+        let gt = (self.world.progress.gates_open.count_ones() as f32 / 2.0).min(1.0);
+        let itm = (self.world.progress.items.len() as f32 / 4.0).min(1.0);
         ((vis * 45.0 + bos * 20.0 + sp * 15.0 + gt * 10.0 + itm * 10.0).min(100.0)).round() as u32
     }
 
@@ -222,12 +222,12 @@ impl CubeGame {
     }
 
     pub(crate) fn render_room_to(&self, fb: &mut [u32]) {
-        let sx_off = if self.world.shake > 0 {
+        let sx_off = if self.world.fx.shake > 0 {
             ((self.world.tick as i32 * 7) % 5) - 2
         } else {
             0
         };
-        let sy_off = if self.world.shake > 0 {
+        let sy_off = if self.world.fx.shake > 0 {
             ((self.world.tick as i32 * 13) % 5) - 2
         } else {
             0
@@ -314,8 +314,8 @@ impl CubeGame {
                 oy,
             );
             if r_closed
-                && self.world.px > room.w as f32 * 16.0 - 76.0
-                && (self.world.py - (room.door_r_row + 4) as f32 * 16.0).abs() < 48.0
+                && self.world.player.px > room.w as f32 * 16.0 - 76.0
+                && (self.world.player.py - (room.door_r_row + 4) as f32 * 16.0).abs() < 48.0
                 && self.world.dialogue.is_none()
             {
                 draw_text_centered(
@@ -353,11 +353,11 @@ impl CubeGame {
             );
         }
 
-        let dev = self.world.input_device;
+        let dev = self.world.input.input_device;
         if let Some((shx, shy)) = room.shrine {
             draw_cryo_font(fb, shx as i32 + ox, shy as i32 + oy, self.world.tick);
-            if (self.world.px - shx).abs() < 40.0
-                && (self.world.py - shy).abs() < 46.0
+            if (self.world.player.px - shx).abs() < 40.0
+                && (self.world.player.py - shy).abs() < 46.0
                 && self.world.dialogue.is_none()
             {
                 let msg = format!("[{}] Rest", dev.up());
@@ -365,19 +365,19 @@ impl CubeGame {
             }
         }
         for lv in &room.levers {
-            let pulled = (self.world.gates_open & (1u8 << lv.flag_id)) != 0;
+            let pulled = (self.world.progress.gates_open & (1u8 << lv.flag_id)) != 0;
             draw_gate_lever(fb, lv.x as i32 + ox, lv.y as i32 + oy, pulled);
             if !pulled
-                && (self.world.px - lv.x).abs() < 34.0
-                && (self.world.py - lv.y).abs() < 40.0
+                && (self.world.player.px - lv.x).abs() < 34.0
+                && (self.world.player.py - lv.y).abs() < 40.0
                 && self.world.dialogue.is_none()
             {
                 draw_text_centered(fb, lv.x as i32 + ox, lv.y as i32 - 36 + oy, "Hit Lever", 0xFFE27A, 1);
             }
         }
         for tab in &room.tablets {
-            let near = (self.world.px - tab.x).abs() < 30.0
-                && (self.world.py - tab.y).abs() < 40.0
+            let near = (self.world.player.px - tab.x).abs() < 30.0
+                && (self.world.player.py - tab.y).abs() < 40.0
                 && self.world.dialogue.is_none();
             draw_rune_tablet(fb, tab.x as i32 + ox, tab.y as i32 + oy, near, self.world.tick);
             if near {
@@ -386,11 +386,11 @@ impl CubeGame {
             }
         }
         if let Some((ax, ay)) = room.ashton {
-            if !self.sprites.blit_bottom_center(SpriteKey::Ashton, fb, ax as i32 + ox, ay as i32 + oy, self.world.px <= ax, false) {
-                draw_ashton(fb, ax as i32 + ox, ay as i32 + oy, self.world.px > ax, self.world.tick);
+            if !self.sprites.blit_bottom_center(SpriteKey::Ashton, fb, ax as i32 + ox, ay as i32 + oy, self.world.player.px <= ax, false) {
+                draw_ashton(fb, ax as i32 + ox, ay as i32 + oy, self.world.player.px > ax, self.world.tick);
             }
-            if (self.world.px - ax).abs() < 34.0
-                && (self.world.py - ay).abs() < 42.0
+            if (self.world.player.px - ax).abs() < 34.0
+                && (self.world.player.py - ay).abs() < 42.0
                 && self.world.dialogue.is_none()
             {
                 let msg = format!("[{}] Ashton", dev.up());
@@ -401,8 +401,8 @@ impl CubeGame {
             if !self.sprites.blit_bottom_center(SpriteKey::Merchant, fb, mx as i32 + ox, my as i32 + oy, false, false) {
                 draw_merchant(fb, mx as i32 + ox, my as i32 + oy, self.world.tick);
             }
-            if (self.world.px - mx).abs() < 30.0
-                && (self.world.py - my).abs() < 42.0
+            if (self.world.player.px - mx).abs() < 30.0
+                && (self.world.player.py - my).abs() < 42.0
                 && self.world.dialogue.is_none()
             {
                 let msg = format!("[{}] Shop", dev.up());
@@ -411,16 +411,16 @@ impl CubeGame {
         }
 
         if room.id == 0 && self.world.dialogue.is_none() {
-            if (self.world.seen_flags & (1 << 12)) == 0 {
+            if (self.world.progress.seen_flags & (1 << 12)) == 0 {
                 let msg = format!("Double-tap {} to skate", dev.skate_dirs());
                 draw_text_centered(fb, 118 + ox, 198 + oy, &msg, 0x9DEFFF, 1);
-            } else if (self.world.seen_flags & (1 << 13)) == 0 {
+            } else if (self.world.progress.seen_flags & (1 << 13)) == 0 {
                 let msg = format!("[{}] Jump", dev.jump_wide());
                 draw_text_centered(fb, 196 + ox, 166 + oy, &msg, 0x9DEFFF, 1);
             }
         } else if room.id == 1
-            && (self.world.seen_flags & (1 << 14)) == 0
-            && self.world.px > 210.0
+            && (self.world.progress.seen_flags & (1 << 14)) == 0
+            && self.world.player.px > 210.0
             && self.world.dialogue.is_none()
         {
             let msg = format!("Tap [{}] Tackle   Hold [{}] Aim", dev.dash(), dev.dash());
@@ -443,9 +443,9 @@ impl CubeGame {
         }
         for p in &room.pedestals {
             if !p.taken {
-                draw_pedestal(fb, p.x as i32 + ox, p.y as i32 + oy, p.kind, p.price, self.world.gold, self.world.tick);
-                if (self.world.px - p.x).abs() < 28.0
-                    && (self.world.py - p.y).abs() < 46.0
+                draw_pedestal(fb, p.x as i32 + ox, p.y as i32 + oy, p.kind, p.price, self.world.progress.gold, self.world.tick);
+                if (self.world.player.px - p.x).abs() < 28.0
+                    && (self.world.player.py - p.y).abs() < 46.0
                     && self.world.dialogue.is_none()
                 {
                     let (label, lcol) = match p.kind {
@@ -455,7 +455,7 @@ impl CubeGame {
                     };
                     draw_text_centered(fb, p.x as i32 + ox, p.y as i32 - 58 + oy, label, lcol, 1);
                     let pr = if p.price > 0 {
-                        if self.world.gold >= p.price {
+                        if self.world.progress.gold >= p.price {
                             format!("[{}] Buy", dev.up())
                         } else {
                             "Need Gold".to_string()
@@ -468,7 +468,7 @@ impl CubeGame {
             }
         }
 
-        for &(ax, ay, life, col) in &self.world.afterimages {
+        for &(ax, ay, life, col) in &self.world.fx.afterimages {
             fill_rect_alpha(fb, ax as i32 - 9 + ox, ay as i32 - 22 + oy, 18, 20, col, life as u32 * 17);
         }
         for pk in &self.world.pickups {
@@ -526,7 +526,7 @@ impl CubeGame {
             put_px(fb, x - 1, y - 1, 0xFFFFFF);
         }
 
-        if self.world.aiming && self.world.mode == Mode::Playing {
+        if self.world.player.aiming && self.world.mode == Mode::Playing {
             fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06081A, 128);
             for b in &room.bumpers {
                 draw_tarnished_bell(fb, b.x as i32 + ox, b.y as i32 + oy, b.r as i32, b.hit_flash, self.world.tick);
@@ -538,9 +538,9 @@ impl CubeGame {
                 fill_circle_alpha(fb, px as i32 + ox, py as i32 + oy, r, col, if post { 245 } else { 220 });
             }
             if let Some((bx, by)) = bounce_pt {
-                let marker_c = if self.world.spikes_out { 0xB8F8FF } else { 0xFFD23F };
+                let marker_c = if self.world.player.spikes_out { 0xB8F8FF } else { 0xFFD23F };
                 draw_ring(fb, bx as i32 + ox, by as i32 + oy, 7, 1, marker_c, 240);
-                if self.world.spikes_out {
+                if self.world.player.spikes_out {
                     draw_line(fb, bx as i32 - 3 + ox, by as i32 - 3 + oy, bx as i32 + 3 + ox, by as i32 + 3 + oy, 1, 0xFFFFFF);
                     draw_line(fb, bx as i32 + 3 + ox, by as i32 - 3 + oy, bx as i32 - 3 + ox, by as i32 + 3 + oy, 1, 0xFFFFFF);
                 }
@@ -548,35 +548,35 @@ impl CubeGame {
         }
 
         if self.world.mode != Mode::Dead {
-            let hurt_blink = self.world.hurt_timer > 0 && (self.world.tick & 2) == 0;
+            let hurt_blink = self.world.player.hurt_timer > 0 && (self.world.tick & 2) == 0;
             if !self.sprites.blit_bottom_center(
                 SpriteKey::Cube,
                 fb,
-                self.world.px as i32 + ox,
-                self.world.py as i32 + oy,
-                !self.world.facing_right,
+                self.world.player.px as i32 + ox,
+                self.world.player.py as i32 + oy,
+                !self.world.player.facing_right,
                 hurt_blink,
             ) {
                 draw_the_cube(
                     fb,
-                    self.world.px as i32 + ox,
-                    self.world.py as i32 + oy,
-                    self.world.facing_right,
-                    self.world.on_ground,
-                    self.world.skating,
-                    self.world.slide_timer > 0 || self.world.aiming,
-                    self.world.is_heavy_launch || self.world.aiming,
-                    self.world.spikes_out,
-                    self.world.spike_face,
+                    self.world.player.px as i32 + ox,
+                    self.world.player.py as i32 + oy,
+                    self.world.player.facing_right,
+                    self.world.player.on_ground,
+                    self.world.player.skating,
+                    self.world.player.slide_timer > 0 || self.world.player.aiming,
+                    self.world.player.is_heavy_launch || self.world.player.aiming,
+                    self.world.player.spikes_out,
+                    self.world.player.spike_face,
                     hurt_blink,
-                    self.world.squash,
-                    if self.world.aiming { 8 } else { self.world.shade_glint },
+                    self.world.player.squash,
+                    if self.world.player.aiming { 8 } else { self.world.player.shade_glint },
                     self.world.tick,
                 );
             }
         }
 
-        for pt in &self.world.particles {
+        for pt in &self.world.fx.particles {
             let x = pt.x as i32 + ox;
             let y = pt.y as i32 + oy;
             if pt.size >= 3 {
@@ -585,11 +585,11 @@ impl CubeGame {
                 fill_rect(fb, x, y, pt.size, pt.size, pt.color);
             }
         }
-        for &(swx, swy, life, col) in &self.world.shockwaves {
+        for &(swx, swy, life, col) in &self.world.fx.shockwaves {
             let r = (24 - life as i32).max(4) + 2;
             draw_ring(fb, swx as i32 + ox, swy as i32 + oy, r, 2, col, (life as u32 * 18).min(210));
         }
-        for d in &self.world.dmg_pops {
+        for d in &self.world.fx.dmg_pops {
             draw_text_centered(fb, d.x as i32 + ox, d.y as i32 + oy, &d.text, d.color, 1);
         }
 
@@ -647,8 +647,8 @@ impl CubeGame {
         if matches!(self.world.mode, Mode::Title | Mode::ConfirmOverwrite) {
             let mut t_fb = vec![0u32; SCREEN_W * SCREEN_H];
             self.render_title_screen(&mut t_fb);
-            if self.world.fade_alpha > 0 {
-                fill_rect_alpha(&mut t_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fade_alpha as u32);
+            if self.world.fx.fade_alpha > 0 {
+                fill_rect_alpha(&mut t_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fx.fade_alpha as u32);
             }
             self.draw_mouse_cursor(&mut t_fb);
             self.fb = t_fb;
@@ -657,8 +657,8 @@ impl CubeGame {
         if self.world.mode == Mode::DashTutorial {
             let mut tut_fb = vec![0u32; SCREEN_W * SCREEN_H];
             self.render_dash_tutorial(&mut tut_fb);
-            if self.world.fade_alpha > 0 {
-                fill_rect_alpha(&mut tut_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fade_alpha as u32);
+            if self.world.fx.fade_alpha > 0 {
+                fill_rect_alpha(&mut tut_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fx.fade_alpha as u32);
             }
             self.draw_mouse_cursor(&mut tut_fb);
             self.fb = tut_fb;
@@ -689,8 +689,8 @@ impl CubeGame {
         let live_pct = self.live_completion_pct();
         let fb = &mut self.fb;
         let mut hx = 14;
-        for i in 0..self.world.stats.max_hp.min(10) {
-            let filled = i < self.world.hp;
+        for i in 0..self.world.progress.stats.max_hp.min(10) {
+            let filled = i < self.world.player.hp;
             fill_circle(fb, hx, 12, 5, INK);
             fill_circle(fb, hx, 12, 4, if filled { 0x3BA8E8 } else { 0x1D1E2E });
             if filled {
@@ -699,7 +699,7 @@ impl CubeGame {
             }
             hx += 11;
         }
-        for _ in 0..self.world.soul_hp.min(6) {
+        for _ in 0..self.world.player.soul_hp.min(6) {
             fill_circle(fb, hx, 12, 5, INK);
             fill_circle(fb, hx, 12, 4, 0xFFD23F);
             put_px(fb, hx - 1, 10, 0xFFFFFF);
@@ -707,17 +707,17 @@ impl CubeGame {
         }
 
         draw_coin_icon(fb, 14, 26, self.world.tick);
-        draw_text_shadow(fb, 22, 22, &format!("{}", self.world.gold), 0xFFD23F, 1);
+        draw_text_shadow(fb, 22, 22, &format!("{}", self.world.progress.gold), 0xFFD23F, 1);
 
-        let air_ready = self.world.on_ground || self.world.clinging_wall != 0 || self.world.air_launches_left > 0;
+        let air_ready = self.world.player.on_ground || self.world.player.clinging_wall != 0 || self.world.player.air_launches_left > 0;
         fill_circle(fb, 52, 26, 3, INK);
         fill_circle(fb, 52, 26, 2, if air_ready { 0x7CF3FF } else { 0x26293B });
-        let dev = self.world.input_device;
-        if self.world.skating {
+        let dev = self.world.input.input_device;
+        if self.world.player.skating {
             draw_text_shadow(fb, 62, 22, "Skating", 0x9DEFFF, 1);
-        } else if self.world.spikes_unlocked {
-            let scol = if self.world.spikes_out { 0xFFFFFF } else { 0x6E859E };
-            let sp_lbl = if self.world.spikes_out {
+        } else if self.world.progress.spikes_unlocked {
+            let scol = if self.world.player.spikes_out { 0xFFFFFF } else { 0x6E859E };
+            let sp_lbl = if self.world.player.spikes_out {
                 "Spikes".to_string()
             } else {
                 format!("{}:Spike", dev.spikes())
@@ -780,25 +780,25 @@ impl CubeGame {
             }
         }
 
-        if self.world.boss_drop_timer == 0 && self.world.dialogue.is_none() && self.world.mode == Mode::Playing {
+        if self.world.fx.boss_drop_timer == 0 && self.world.dialogue.is_none() && self.world.mode == Mode::Playing {
             let room = &self.world.rooms[self.world.cur_room];
             if let Some(boss) = self.world.enemies.iter().find(|e| e.alive && e.kind == EnemyKind::KilnWarden) {
                 Self::draw_boss_bar_bottom(fb, room.boss_name, boss.hp, boss.max_hp);
             }
         }
 
-        if self.world.room_toast > 0 {
+        if self.world.fx.room_toast > 0 {
             let r = &self.world.rooms[self.world.cur_room];
             draw_gothic_header(fb, 240, 14, r.name, floor_biome(r.biome).mote_color, 1, 2);
         }
-        if let Some((ref t1, ref t2, col, _)) = self.world.banner {
+        if let Some((ref t1, ref t2, col, _)) = self.world.fx.banner {
             fill_rect_alpha(fb, 96, 50, 288, 30, 0x090612, 224);
             stroke_rect(fb, 96, 50, 288, 30, 0x3D3554);
             fill_rect(fb, 96, 50, 288, 1, col);
             draw_text_centered(fb, 240, 56, t1, col, 1);
             draw_text_centered(fb, 240, 68, t2, 0xECFCFF, 1);
         }
-        if let Some((biome_id, frames_left)) = self.world.biome_card {
+        if let Some((biome_id, frames_left)) = self.world.fx.biome_card {
             let elapsed = 165u16.saturating_sub(frames_left);
             let alpha = if elapsed < 24 {
                 (elapsed as u32 * 225) / 24
@@ -819,7 +819,7 @@ impl CubeGame {
 
         // Mixed-case Dialogue Box with Cube / Ashton / Stele formatting!
         if let Some(ref dlg) = self.world.dialogue {
-            let player_screen_y = self.world.py - self.world.cam_y;
+            let player_screen_y = self.world.player.py - self.world.cam_y;
             let by = if player_screen_y > 160.0 { 44 } else { SCREEN_H as i32 - 58 };
             let cur_sp = dlg.current_speaker();
             let is_stele = cur_sp == Speaker::Tablet && dlg.page_idx == 0;
@@ -876,15 +876,15 @@ impl CubeGame {
             _ => {}
         }
 
-        if self.world.fade_alpha > 0 {
-            fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fade_alpha as u32);
+        if self.world.fx.fade_alpha > 0 {
+            fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fx.fade_alpha as u32);
         }
         Self::draw_mouse_cursor_raw(
             fb,
-            self.world.input_device,
-            self.world.mouse_visible,
-            self.world.mouse_x,
-            self.world.mouse_y,
+            self.world.input.input_device,
+            self.world.input.mouse_visible,
+            self.world.input.mouse_x,
+            self.world.input.mouse_y,
             self.world.mode == Mode::Playing,
         );
     }
@@ -893,10 +893,10 @@ impl CubeGame {
     fn draw_mouse_cursor(&self, fb: &mut [u32]) {
         Self::draw_mouse_cursor_raw(
             fb,
-            self.world.input_device,
-            self.world.mouse_visible,
-            self.world.mouse_x,
-            self.world.mouse_y,
+            self.world.input.input_device,
+            self.world.input.mouse_visible,
+            self.world.input.mouse_x,
+            self.world.input.mouse_y,
             self.world.mode == Mode::Playing,
         );
     }
@@ -1004,11 +1004,11 @@ impl CubeGame {
             }
             let rx = ox + r.gx * sx;
             let ry = oy + r.gy * sy;
-            if self.world.mouse_visible
-                && self.world.mouse_x >= rx as f32
-                && self.world.mouse_x <= (rx + cw) as f32
-                && self.world.mouse_y >= ry as f32
-                && self.world.mouse_y <= (ry + ch) as f32
+            if self.world.input.mouse_visible
+                && self.world.input.mouse_x >= rx as f32
+                && self.world.input.mouse_x <= (rx + cw) as f32
+                && self.world.input.mouse_y >= ry as f32
+                && self.world.input.mouse_y <= (ry + ch) as f32
             {
                 hovered_name = Some(r.name);
             }
@@ -1104,7 +1104,7 @@ impl CubeGame {
 
     /// Short 9-second live-rendered 3-beat animated dash tutorial shown on New Game!
     fn render_dash_tutorial(&self, fb: &mut [u32]) {
-        let t = self.world.tutorial_tick as i32;
+        let t = self.world.menu.tutorial_tick as i32;
         let phase = (t / 180).clamp(0, 2);
         let f = t % 180; // frame within current 3-second beat
 
@@ -1116,7 +1116,7 @@ impl CubeGame {
         fill_rect(fb, 0, 200, SCREEN_W as i32, 3, b.stone_hi);
         fill_rect(fb, 0, 200, SCREEN_W as i32, 1, 0xA8C0E0);
 
-        let dev = self.world.input_device;
+        let dev = self.world.input.input_device;
         // Clean top header + step label (no heavy filigree clutter)
         let (title, hint, key_lbl, key_active) = match phase {
             0 => (
@@ -1231,7 +1231,7 @@ impl CubeGame {
             let active = i == phase;
             fill_rect(fb, 214 + i * 20, 232, 12, 3, if active { 0x7CF3FF } else { 0x35314A });
         }
-        draw_text_centered(fb, 240, 246, self.world.input_device.tutorial_begin_prompt(), 0x9C94B8, 1);
+        draw_text_centered(fb, 240, 246, self.world.input.input_device.tutorial_begin_prompt(), 0x9C94B8, 1);
         apply_vignette_lut(fb, &self.vignette_lut, 0x05030B);
     }
 
@@ -1308,7 +1308,7 @@ impl CubeGame {
             &["Begin Journey", "Controls", "Exit"]
         };
         for (i, &lbl) in labels.iter().enumerate() {
-            let sel = i as u8 == self.world.title_cursor;
+            let sel = i as u8 == self.world.menu.title_cursor;
             let y = 142 + i as i32 * 18;
             if sel {
                 fill_rect_alpha(fb, 42, y - 3, 140, 14, 0x7CF3FF, 48);
@@ -1316,7 +1316,7 @@ impl CubeGame {
             }
             draw_text_centered(fb, 112, y, lbl, if sel { 0xFFFFFF } else { 0x9C94B8 }, 1);
         }
-        let dev = self.world.input_device;
+        let dev = self.world.input.input_device;
         if self.meta.has_save {
             draw_text_centered(fb, 112, 244, &format!("Sanctuary Save · {}%", self.meta.completion_pct(self.world.rooms.len())), 0x7CF3FF, 1);
         } else {
@@ -1324,7 +1324,7 @@ impl CubeGame {
             draw_text_centered(fb, 112, 244, &msg, 0x9C94B8, 1);
         }
 
-        if self.world.show_controls {
+        if self.world.menu.show_controls {
             self.draw_controls_overlay(fb);
         }
 
@@ -1334,7 +1334,7 @@ impl CubeGame {
             stroke_rect(fb, 128, 92, 224, 84, 0x5E4A59);
             draw_text_centered(fb, 240, 106, "Overwrite Sanctuary Save?", 0xFFD257, 1);
             for (i, lbl) in ["Yes, Begin Anew", "No, Keep Save"].iter().enumerate() {
-                let sel = i as u8 == self.world.overwrite_cursor;
+                let sel = i as u8 == self.world.menu.overwrite_cursor;
                 draw_text_centered(fb, 240, 128 + i as i32 * 18, lbl, if sel { 0xFFFFFF } else { 0x9C94B8 }, 1);
             }
         }
@@ -1342,7 +1342,7 @@ impl CubeGame {
     }
 
     fn draw_controls_overlay(&self, fb: &mut [u32]) {
-        let dev = self.world.input_device;
+        let dev = self.world.input.input_device;
         fill_rect_alpha(fb, 34, 58, 412, 156, 0x07040E, 244);
         stroke_rect(fb, 34, 58, 412, 156, 0x4E5A78);
         draw_gothic_header(fb, 240, 72, "CONTROLS", 0x9DEFFF, 2, 3);
@@ -1390,9 +1390,9 @@ impl CubeGame {
 
     fn render_pause_menu(&self, fb: &mut [u32]) {
         fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06040D, 208);
-        if self.world.show_controls {
+        if self.world.menu.show_controls {
             self.draw_controls_overlay(fb);
-            let dev = self.world.input_device;
+            let dev = self.world.input.input_device;
             let back_hint = if dev == InputDevice::KeyboardMouse {
                 "Click / X / R-Click: Back".to_string()
             } else {
@@ -1416,14 +1416,14 @@ impl CubeGame {
             "Title Screen",
         ];
         for (i, &lbl) in items.iter().enumerate() {
-            let sel = i as u8 == self.world.pause_cursor;
+            let sel = i as u8 == self.world.menu.pause_cursor;
             let y = 88 + i as i32 * 17;
             if sel {
                 fill_rect_alpha(fb, 148, y - 3, 184, 14, 0x7CF3FF, 52);
             }
             draw_text_centered(fb, 240, y, lbl, if sel { 0xFFFFFF } else { 0xB8C6DB }, 1);
         }
-        let dev = self.world.input_device;
+        let dev = self.world.input.input_device;
         let footer = if dev == InputDevice::KeyboardMouse {
             "X/R-Click Back   Tab Map   Z/L-Click Select".to_string()
         } else {
@@ -1443,22 +1443,22 @@ impl CubeGame {
             54,
             &format!(
                 "HP {}/{}   Armor {}   Gold {}   Gates {}/2   {}:{:02}",
-                self.world.hp, self.world.stats.max_hp, self.world.soul_hp, self.world.gold, self.world.gates_open.count_ones(), secs / 60, secs % 60
+                self.world.player.hp, self.world.progress.stats.max_hp, self.world.player.soul_hp, self.world.progress.gold, self.world.progress.gates_open.count_ones(), secs / 60, secs % 60
             ),
             0xFFE26A,
             1,
         );
-        if self.world.items.is_empty() {
+        if self.world.progress.items.is_empty() {
             draw_text_centered(fb, 240, 124, "No relics yet.", 0x8F88A8, 1);
         } else {
-            for (i, &it) in self.world.items.iter().take(7).enumerate() {
+            for (i, &it) in self.world.progress.items.iter().take(7).enumerate() {
                 let y = 84 + i as i32 * 20;
                 draw_item_icon(fb, 48, y - 1, it);
                 draw_text_shadow(fb, 66, y, it.name(), it.color(), 1);
                 draw_text_shadow(fb, 206, y, it.desc(), 0xC8D4E8, 1);
             }
         }
-        let dev = self.world.input_device;
+        let dev = self.world.input.input_device;
         let footer = if dev == InputDevice::KeyboardMouse {
             "X/R-Click Back   Tab Map".to_string()
         } else {

@@ -17,10 +17,10 @@ use super::{
 
 impl CubeGame {
     pub(super) fn trigger_bell_clapper_aoe(&mut self, bx: f32, by: f32) {
-        if !self.world.stats.bell_shockwave {
+        if !self.world.progress.stats.bell_shockwave {
             return;
         }
-        self.world.shockwaves.push((bx, by, 20, 0xFFE27A));
+        self.world.fx.shockwaves.push((bx, by, 20, 0xFFE27A));
         let mut hits = Vec::new();
         for (ei, e) in self.world.enemies.iter().enumerate() {
             if e.alive && (e.x - bx).hypot((e.y - 12.0) - by) < 88.0 {
@@ -35,13 +35,13 @@ impl CubeGame {
 
     pub(super) fn update_bumpers(&mut self) {
         let cur = self.world.cur_room;
-        let cy = self.world.py - 12.0;
+        let cy = self.world.player.py - 12.0;
         let mut hit = None;
         for b in &mut self.world.rooms[cur].bumpers {
             if b.hit_flash > 0 {
                 b.hit_flash -= 1;
             }
-            let dx = self.world.px - b.x;
+            let dx = self.world.player.px - b.x;
             let dy = cy - b.y;
             let d = (dx * dx + dy * dy).sqrt();
             if d < b.r + 11.0 && b.hit_flash == 0 {
@@ -58,9 +58,9 @@ impl CubeGame {
                 (raw_ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
             // Never slam the player straight down into the floor under a bell (prevents infinite ping-pong!)
             if ny > 0.35 && nx.abs() < 0.55 {
-                let side = if self.world.vx.abs() > 0.2 {
-                    self.world.vx.signum()
-                } else if self.world.facing_right {
+                let side = if self.world.player.vx.abs() > 0.2 {
+                    self.world.player.vx.signum()
+                } else if self.world.player.facing_right {
                     1.0
                 } else {
                     -1.0
@@ -71,15 +71,15 @@ impl CubeGame {
                     -3.0 * std::f32::consts::FRAC_PI_4
                 };
             }
-            self.world.vx = snap_ang.cos() * launch;
-            self.world.vy = snap_ang.sin() * launch;
-            self.world.slide_timer = 16;
-            self.world.is_heavy_launch = true;
-            self.world.air_launches_left = 1;
-            self.world.shade_glint = 12;
-            self.world.hitstop = 3;
-            self.world.shake = 4;
-            self.world.shockwaves.push((bx, by, 15, 0xFFF2A6));
+            self.world.player.vx = snap_ang.cos() * launch;
+            self.world.player.vy = snap_ang.sin() * launch;
+            self.world.player.slide_timer = 16;
+            self.world.player.is_heavy_launch = true;
+            self.world.player.air_launches_left = 1;
+            self.world.player.shade_glint = 12;
+            self.world.fx.hitstop = 3;
+            self.world.fx.shake = 4;
+            self.world.fx.shockwaves.push((bx, by, 15, 0xFFF2A6));
             self.spawn_burst(bx, by, 0x9DEFFF, 10);
             self.audio.trigger_bounce(2);
             self.trigger_bell_clapper_aoe(bx, by);
@@ -88,7 +88,7 @@ impl CubeGame {
 
     pub(super) fn update_rime_barriers(&mut self) {
         let cur = self.world.cur_room;
-        let cy = self.world.py - 12.0;
+        let cy = self.world.player.py - 12.0;
         let mut shattered = Vec::new();
         let mut bumped = Vec::new();
         for b in &mut self.world.rooms[cur].barriers {
@@ -101,34 +101,34 @@ impl CubeGame {
             let left = b.x - b.w * 0.5;
             let right = b.x + b.w * 0.5;
             let top = b.y - b.h;
-            let overlap_x = self.world.px + HALF_W > left && self.world.px - HALF_W < right;
-            let overlap_y = self.world.py > top && cy - 10.0 < b.y;
+            let overlap_x = self.world.player.px + HALF_W > left && self.world.player.px - HALF_W < right;
+            let overlap_y = self.world.player.py > top && cy - 10.0 < b.y;
             if overlap_x && overlap_y {
-                if self.world.slide_timer > 0 && self.world.spikes_out {
+                if self.world.player.slide_timer > 0 && self.world.player.spikes_out {
                     b.broken = true;
                     shattered.push((b.id, b.x, b.y - b.h * 0.5));
                 } else {
                     b.shake = 10;
-                    let push = if self.world.px < b.x { -1.0 } else { 1.0 };
-                    self.world.px = if push < 0.0 {
+                    let push = if self.world.player.px < b.x { -1.0 } else { 1.0 };
+                    self.world.player.px = if push < 0.0 {
                         left - HALF_W - 1.0
                     } else {
                         right + HALF_W + 1.0
                     };
-                    if self.world.slide_timer > 0 {
+                    if self.world.player.slide_timer > 0 {
                         bumped.push(push);
                     } else {
-                        self.world.vx = 0.0;
-                        self.world.skating = false;
+                        self.world.player.vx = 0.0;
+                        self.world.player.skating = false;
                     }
                 }
             }
         }
         for (bid, bx, by) in shattered {
-            self.world.broken_crystals_mask |= 1u32 << bid;
-            self.world.hitstop = 5;
-            self.world.shake = 7;
-            self.world.shockwaves.push((bx, by, 18, 0xA8F8FF));
+            self.world.progress.broken_crystals_mask |= 1u32 << bid;
+            self.world.fx.hitstop = 5;
+            self.world.fx.shake = 7;
+            self.world.fx.shockwaves.push((bx, by, 18, 0xA8F8FF));
             self.spawn_burst(bx, by, 0x7CF3FF, 20);
             self.audio.trigger(Sfx::Shatter);
             self.sync_save();
@@ -140,12 +140,12 @@ impl CubeGame {
     }
 
     pub(super) fn update_urns_and_levers(&mut self) {
-        if self.world.slide_timer == 0 {
+        if self.world.player.slide_timer == 0 {
             return;
         }
         let cur = self.world.cur_room;
-        let px = self.world.px;
-        let py = self.world.py;
+        let px = self.world.player.px;
+        let py = self.world.player.py;
 
         let mut broken_urns = Vec::new();
         for u in &mut self.world.rooms[cur].urns {
@@ -154,7 +154,7 @@ impl CubeGame {
                 broken_urns.push((u.x, u.y));
             }
         }
-        let coin_mult = if self.world.stats.double_gold { 4 } else { 2 };
+        let coin_mult = if self.world.progress.stats.double_gold { 4 } else { 2 };
         for (ux, uy) in broken_urns {
             self.spawn_burst(ux, uy - 8.0, 0xC99A49, 10);
             self.audio.trigger(Sfx::Shatter);
@@ -175,7 +175,7 @@ impl CubeGame {
             .levers
             .iter()
             .find(|lv| {
-                (self.world.gates_open & (1u8 << lv.flag_id)) == 0
+                (self.world.progress.gates_open & (1u8 << lv.flag_id)) == 0
                     && (px - lv.x).abs() < HALF_W + 12.0
                     && (py - lv.y).abs() < 28.0
             })
@@ -191,11 +191,11 @@ impl CubeGame {
         let (rw, rh) = (r.w as i32, r.h as i32);
         let room_w = (rw * TILE) as f32;
         let floor_y = (rh - 2) as f32 * 16.0;
-        let px = self.world.px;
-        let py = self.world.py;
-        let sliding = self.world.slide_timer > 0;
+        let px = self.world.player.px;
+        let py = self.world.player.py;
+        let sliding = self.world.player.slide_timer > 0;
         let base_dmg =
-            (if self.world.is_heavy_launch { 2 } else { 1 }) + self.world.stats.bonus_damage;
+            (if self.world.player.is_heavy_launch { 2 } else { 1 }) + self.world.progress.stats.bonus_damage;
 
         let mut wall_turn = vec![false; self.world.enemies.len()];
         for (ei, e) in self.world.enemies.iter().enumerate() {
@@ -385,16 +385,16 @@ impl CubeGame {
             };
             if (px - e.x).abs() < HALF_W + ehw && ((py - 12.0) - ey_mid).abs() < 12.0 + eh * 0.5 {
                 if sliding {
-                    if self.world.enemy_hit_cd == 0 {
+                    if self.world.player.enemy_hit_cd == 0 {
                         let b_dir = if px < e.x { -1.0 } else { 1.0 };
-                        let from_above = (py - 5.0) < (e.y - eh + 6.0) && self.world.vy > 0.2;
+                        let from_above = (py - 5.0) < (e.y - eh + 6.0) && self.world.player.vy > 0.2;
                         let blocked_by_shield = e.kind == EnemyKind::ShieldAcolyte
                             && ((px >= e.x) == e.facing_right)
                             && !from_above
-                            && !self.world.spikes_out;
+                            && !self.world.player.spikes_out;
                         let dmg = if blocked_by_shield {
                             0
-                        } else if self.world.spikes_out {
+                        } else if self.world.player.spikes_out {
                             base_dmg + 2
                         } else {
                             base_dmg
@@ -410,34 +410,34 @@ impl CubeGame {
         self.world.projectiles.extend(shots);
 
         if let Some((sx, sy)) = slam_fx {
-            self.world.shake = self.world.shake.max(4);
-            self.world.shockwaves.push((sx, sy - 3.0, 12, 0xFF8838));
+            self.world.fx.shake = self.world.fx.shake.max(4);
+            self.world.fx.shockwaves.push((sx, sy - 3.0, 12, 0xFF8838));
         }
 
         if let Some((ei, ex, ey, dmg, bounced_dir, refreshes_air)) = hit_event {
-            self.world.enemy_hit_cd = 7;
+            self.world.player.enemy_hit_cd = 7;
             if refreshes_air {
-                self.world.air_launches_left = 1;
+                self.world.player.air_launches_left = 1;
             }
             if dmg == 0 {
-                self.world.vx = bounced_dir * 4.4;
-                self.world.vy = -2.8;
-                self.world.slide_timer = 10;
-                self.world.shade_glint = 8;
-                self.world.hitstop = 3;
-                self.world.shake = 3;
+                self.world.player.vx = bounced_dir * 4.4;
+                self.world.player.vy = -2.8;
+                self.world.player.slide_timer = 10;
+                self.world.player.shade_glint = 8;
+                self.world.fx.hitstop = 3;
+                self.world.fx.shake = 3;
                 if let Some(e) = self.world.enemies.get_mut(ei) {
                     e.stagger = 10;
                 }
                 self.spawn_burst(ex + bounced_dir * 8.0, ey, 0xFFE27A, 8);
                 self.audio.trigger(Sfx::Deflect);
             } else {
-                self.world.vx = bounced_dir * 5.2;
-                self.world.vy = if refreshes_air { -4.6 } else { -3.6 };
-                self.world.slide_timer = 16;
-                self.world.shade_glint = 12;
-                self.world.hitstop = 4;
-                self.world.shake = 5;
+                self.world.player.vx = bounced_dir * 5.2;
+                self.world.player.vy = if refreshes_air { -4.6 } else { -3.6 };
+                self.world.player.slide_timer = 16;
+                self.world.player.shade_glint = 12;
+                self.world.fx.hitstop = 4;
+                self.world.fx.shake = 5;
                 self.damage_enemy(ei, dmg, ex, ey);
                 if refreshes_air {
                     self.trigger_bell_clapper_aoe(ex, ey);
@@ -463,7 +463,7 @@ impl CubeGame {
             if is_boss && prev_hp > e.max_hp / 2 && e.hp <= e.max_hp / 2 && e.hp > 0 {
                 entered_p2 = true;
             }
-            if is_boss && (dmg >= 3 || self.world.spikes_out) {
+            if is_boss && (dmg >= 3 || self.world.player.spikes_out) {
                 e.stagger = 20;
             } else if !is_boss {
                 e.stagger = 10;
@@ -474,11 +474,11 @@ impl CubeGame {
             }
         }
         if entered_p2 {
-            self.world.shake = 9;
-            self.world.hitstop = 6;
-            self.world.shockwaves.push((ex, ey - 16.0, 26, 0xFF6B2B));
+            self.world.fx.shake = 9;
+            self.world.fx.hitstop = 6;
+            self.world.fx.shockwaves.push((ex, ey - 16.0, 26, 0xFF6B2B));
             self.spawn_burst(ex, ey - 16.0, 0xFF8838, 22);
-            self.world.dmg_pops.push(DamagePop {
+            self.world.fx.dmg_pops.push(DamagePop {
                 x: ex,
                 y: ey - 40.0,
                 text: "PHASE II".to_string(),
@@ -487,7 +487,7 @@ impl CubeGame {
             });
             self.audio.trigger(Sfx::Deflect);
         }
-        self.world.dmg_pops.push(DamagePop {
+        self.world.fx.dmg_pops.push(DamagePop {
             x: ex,
             y: ey - 18.0,
             text: format!("{dmg}"),
@@ -495,9 +495,9 @@ impl CubeGame {
             life: 24,
         });
         if killed {
-            self.world.shake = if is_boss { 10 } else { 4 };
-            self.world.hitstop = if is_boss { 7 } else { 3 };
-            self.world.shockwaves.push((
+            self.world.fx.shake = if is_boss { 10 } else { 4 };
+            self.world.fx.hitstop = if is_boss { 7 } else { 3 };
+            self.world.fx.shockwaves.push((
                 ex,
                 ey,
                 if is_boss { 20 } else { 12 },
@@ -506,7 +506,7 @@ impl CubeGame {
             self.spawn_burst(ex, ey, 0x7CF3FF, if is_boss { 28 } else { 12 });
             self.audio.trigger(Sfx::Kill);
             if !is_boss {
-                let drops = if self.world.stats.double_gold { 6 } else { 3 };
+                let drops = if self.world.progress.stats.double_gold { 6 } else { 3 };
                 for k in 0..drops {
                     self.world.pickups.push(Pickup {
                         kind: PickupKind::Coin,
@@ -528,10 +528,10 @@ impl CubeGame {
         let mut keep = Vec::with_capacity(self.world.projectiles.len());
         let mut hurt = false;
         let mut hits = Vec::new();
-        let px = self.world.px;
-        let py = self.world.py - 12.0;
-        let sliding = self.world.slide_timer > 0;
-        let mirror = self.world.stats.mirror_parry;
+        let px = self.world.player.px;
+        let py = self.world.player.py - 12.0;
+        let sliding = self.world.player.slide_timer > 0;
+        let mirror = self.world.progress.stats.mirror_parry;
         for mut pr in std::mem::take(&mut self.world.projectiles) {
             if pr.life == 0 {
                 continue;
@@ -567,9 +567,9 @@ impl CubeGame {
                     pr.damage = if mirror { 4 } else { 2 };
                     pr.color = if mirror { 0xE2C8FF } else { 0x7CF3FF };
                     if mirror {
-                        self.world.soul_hp = (self.world.soul_hp + 1).min(6);
+                        self.world.player.soul_hp = (self.world.player.soul_hp + 1).min(6);
                     }
-                    self.world.shade_glint = 12;
+                    self.world.player.shade_glint = 12;
                     self.audio.trigger(Sfx::Deflect);
                     self.spawn_burst(pr.x, pr.y, 0x9DEFFF, 6);
                     keep.push(pr);
@@ -590,8 +590,8 @@ impl CubeGame {
     }
 
     pub(super) fn update_pickups(&mut self) {
-        let px = self.world.px;
-        let py = self.world.py - 12.0;
+        let px = self.world.player.px;
+        let py = self.world.player.py - 12.0;
         let floor_y = (self.world.rooms[self.world.cur_room].h as i32 - 2) as f32 * 16.0;
         let mut gold = 0;
         let mut keep = Vec::with_capacity(self.world.pickups.len());
@@ -630,38 +630,38 @@ impl CubeGame {
         }
         self.world.pickups = keep;
         if gold > 0 {
-            self.world.gold += gold;
+            self.world.progress.gold += gold;
             self.audio.trigger(Sfx::Pickup);
         }
     }
 
     pub(super) fn hurt_player_dmg(&mut self, dmg: i32) {
-        if self.world.hurt_timer > 0 || self.world.mode != Mode::Playing {
+        if self.world.player.hurt_timer > 0 || self.world.mode != Mode::Playing {
             return;
         }
-        self.world.hurt_timer = 48;
-        self.world.vy = -3.8;
-        self.world.hold_charge = 0;
-        self.world.aiming = false;
-        self.world.skating = false;
-        self.world.shake = 6;
-        if self.world.soul_hp > 0 {
-            self.world.soul_hp -= 1;
+        self.world.player.hurt_timer = 48;
+        self.world.player.vy = -3.8;
+        self.world.player.hold_charge = 0;
+        self.world.player.aiming = false;
+        self.world.player.skating = false;
+        self.world.fx.shake = 6;
+        if self.world.player.soul_hp > 0 {
+            self.world.player.soul_hp -= 1;
             self.audio.trigger(Sfx::Deflect);
-            self.spawn_burst(self.world.px, self.world.py - 12.0, 0x5CEBFF, 10);
+            self.spawn_burst(self.world.player.px, self.world.player.py - 12.0, 0x5CEBFF, 10);
             return;
         }
-        self.world.hp -= dmg;
-        if self.world.hp <= 0 {
-            self.world.hp = 0;
-            self.world.deaths = self.world.deaths.saturating_add(1);
+        self.world.player.hp -= dmg;
+        if self.world.player.hp <= 0 {
+            self.world.player.hp = 0;
+            self.world.progress.deaths = self.world.progress.deaths.saturating_add(1);
             self.sync_save();
             self.world.mode = Mode::Dead;
             self.audio.trigger(Sfx::Death);
-            self.spawn_burst(self.world.px, self.world.py - 12.0, 0x7CF3FF, 24);
+            self.spawn_burst(self.world.player.px, self.world.player.py - 12.0, 0x7CF3FF, 24);
         } else {
             self.audio.trigger(Sfx::Hurt);
-            self.spawn_burst(self.world.px, self.world.py - 12.0, 0xFF7B7B, 8);
+            self.spawn_burst(self.world.player.px, self.world.player.py - 12.0, 0xFF7B7B, 8);
         }
     }
 

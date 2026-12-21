@@ -104,20 +104,20 @@ mod tests {
     fn double_tap_ice_skate_glide_carries_momentum_into_long_jump_and_skids_on_turn() {
         let mut g = CubeGame::new(48_000, 0);
         g.restart(0, true);
-        g.world.fade_dir = 0;
-        g.world.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        g.world.fx.fade_alpha = 0;
 
         // Single hold RIGHT = normal walk (~2.65)
         let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
-        assert!(!g.world.skating);
-        let walk_v = g.world.vx;
+        assert!(!g.world.player.skating);
+        let walk_v = g.world.player.vx;
         assert!((walk_v - 2.65).abs() < 0.1);
 
         // Release briefly, then second tap RIGHT within window -> enters Ice-Skate (~4.25)!
         let _ = g.step_frame(InputState::default(), false, false);
         let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
-        assert!(g.world.skating, "Double-tapping Right must engage Ice-Skate glide!");
-        assert!(g.world.vx > 4.1, "Skate speed must exceed 4.1 (got {})", g.world.vx);
+        assert!(g.world.player.skating, "Double-tapping Right must engage Ice-Skate glide!");
+        assert!(g.world.player.vx > 4.1, "Skate speed must exceed 4.1 (got {})", g.world.player.vx);
 
         // Jump while skating -> preserves high horizontal momentum mid-air!
         let _ = g.step_frame(
@@ -127,91 +127,91 @@ mod tests {
             false,
             false,
         );
-        assert!(!g.world.on_ground && g.world.skating && g.world.vx > 4.1);
+        assert!(!g.world.player.on_ground && g.world.player.skating && g.world.player.vx > 4.1);
 
         // Land and tap opposite direction (LEFT) -> triggers turn-skid puff!
-        g.world.on_ground = true;
-        g.world.py = 240.0;
-        g.world.vy = 0.0;
+        g.world.player.on_ground = true;
+        g.world.player.py = 240.0;
+        g.world.player.vy = 0.0;
         let _ = g.step_frame(InputState { buttons: btn::LEFT }, false, false);
-        assert!(!g.world.skating && g.world.skid_timer > 0);
+        assert!(!g.world.player.skating && g.world.player.skid_timer > 0);
     }
 
     #[test]
     fn quick_tap_tackle_hold_aim_360_preview_and_grounded_mouse_upward_dash() {
         let mut g = CubeGame::new(48_000, 0);
         g.restart(0, true);
-        g.world.fade_dir = 0;
-        g.world.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        g.world.fx.fade_alpha = 0;
 
         // 1. Quick-Tap (< 8f): instant zero-slowdown Ice Tackle!
         let _ = g.step_frame(InputState { buttons: btn::RIGHT }, true, false);
-        assert!(!g.world.aiming && g.world.hold_charge == 1);
+        assert!(!g.world.player.aiming && g.world.player.hold_charge == 1);
         let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
-        assert!(g.world.slide_timer > 0 && !g.world.is_heavy_launch && g.world.vx > 5.0);
+        assert!(g.world.player.slide_timer > 0 && !g.world.player.is_heavy_launch && g.world.player.vx > 5.0);
 
         // 2. Hold (>= 8f): Bullet-Time Aim & pixel-exact 360° preview parity!
         g.restart(0, true);
-        g.world.fade_dir = 0;
-        g.world.fade_alpha = 0;
-        g.world.px = 120.0;
-        g.world.py = 200.0;
-        g.world.on_ground = false;
-        g.world.vy = 0.0;
+        g.world.fx.fade_dir = 0;
+        g.world.fx.fade_alpha = 0;
+        g.world.player.px = 120.0;
+        g.world.player.py = 200.0;
+        g.world.player.on_ground = false;
+        g.world.player.vy = 0.0;
         g.set_analog_aim(0.866, -0.5);
         for _ in 0..8 {
             let _ = g.step_frame(InputState::default(), true, false);
         }
-        assert!(g.world.aiming);
+        assert!(g.world.player.aiming);
         let (pts, _) = g.simulate_aim_preview();
         let _ = g.step_frame(InputState::default(), false, false);
         for _ in 0..7 {
             let _ = g.step_frame(InputState::default(), false, false);
         }
         let (pred_x, pred_y, _) = pts[3];
-        assert!((g.world.px - pred_x).abs() < 1.5);
-        assert!(((g.world.py - 12.0) - pred_y).abs() < 1.5);
+        assert!((g.world.player.px - pred_x).abs() < 1.5);
+        assert!(((g.world.player.py - 12.0) - pred_y).abs() < 1.5);
 
         // 3. Grounded mouse-only upward dash (both held release & quick-click)!
         g.restart(0, true);
-        g.world.fade_dir = 0;
-        g.world.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        g.world.fx.fade_alpha = 0;
         g.set_analog_aim(0.25, -0.96);
         for _ in 0..9 {
             let _ = g.step_frame(InputState::default(), true, false);
         }
         g.set_analog_aim(0.0, 0.0);
         let _ = g.step_frame(InputState::default(), false, false);
-        assert!(!g.world.on_ground && g.world.vy < -5.0 && g.world.py < 236.0);
+        assert!(!g.world.player.on_ground && g.world.player.vy < -5.0 && g.world.player.py < 236.0);
 
         g.restart(0, true);
-        g.world.fade_dir = 0;
-        g.world.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        g.world.fx.fade_alpha = 0;
         g.set_analog_aim(0.0, -1.0);
         let _ = g.step_frame(InputState::default(), true, false);
         g.set_analog_aim(0.0, 0.0);
         let _ = g.step_frame(InputState::default(), false, false);
-        assert!(!g.world.on_ground && g.world.vy < -4.5 && g.world.py < 236.0);
+        assert!(!g.world.player.on_ground && g.world.player.vy < -4.5 && g.world.player.py < 236.0);
     }
 
     #[test]
     fn shield_acolyte_flank_physical_cube_relics_and_cube2_save_round_trip() {
         let mut g = CubeGame::new(48_000, 0);
         g.restart(0, true);
-        g.world.fade_dir = 0;
-        g.world.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        g.world.fx.fade_alpha = 0;
 
         // Grant GlacierCore (+1 impact damage) & RimeHeart (+2 Max HP)
         g.grant_item(ItemId::GlacierCore);
         g.grant_item(ItemId::RimeHeart);
-        assert_eq!(g.world.stats.max_hp, 8);
-        assert_eq!(g.world.stats.bonus_damage, 1);
+        assert_eq!(g.world.progress.stats.max_hp, 8);
+        assert_eq!(g.world.progress.stats.bonus_damage, 1);
 
         // Frontal block on ShieldAcolyte vs. 3-dmg flank punish (2 heavy + 1 GlacierCore)!
-        g.world.px = 228.0;
-        g.world.py = 240.0;
-        g.world.slide_timer = 12;
-        g.world.is_heavy_launch = true;
+        g.world.player.px = 228.0;
+        g.world.player.py = 240.0;
+        g.world.player.slide_timer = 12;
+        g.world.player.is_heavy_launch = true;
         g.world.enemies = vec![types::Enemy {
             kind: rooms::EnemyKind::ShieldAcolyte,
             x: 240.0,
@@ -230,36 +230,36 @@ mod tests {
         let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.enemies[0].hp, 4);
 
-        g.world.hitstop = 0;
-        g.world.px = 252.0;
-        g.world.py = 240.0;
-        g.world.slide_timer = 12;
-        g.world.is_heavy_launch = true;
-        g.world.enemy_hit_cd = 0;
+        g.world.fx.hitstop = 0;
+        g.world.player.px = 252.0;
+        g.world.player.py = 240.0;
+        g.world.player.slide_timer = 12;
+        g.world.player.is_heavy_launch = true;
+        g.world.player.enemy_hit_cd = 0;
         g.world.enemies[0].stagger = 0;
         let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.enemies[0].hp, 1, "Flank heavy launch + GlacierCore must deal 3 dmg!");
 
         // Boss room top exit (`door_u`) stays sealed until The Kiln Warden falls!
-        g.world.hitstop = 0;
+        g.world.fx.hitstop = 0;
         g.enter_room(20, 240.0, 240.0, None);
         assert!(g.is_door_gated_closed(20, DoorSide::Up), "Boss top exit must be sealed before kill!");
         assert!(g.is_door_gated_closed(21, DoorSide::Down), "Cooling Flue bottom must be sealed before kill!");
         assert!(g.world.rooms[22].barriers[0].h >= 208.0, "RimeReliquary barrier must seal floor-to-ceiling!");
-        g.world.boss_drop_timer = 0;
+        g.world.fx.boss_drop_timer = 0;
         g.world.enemies.clear();
         let _ = g.step_frame(InputState::default(), false, false);
-        assert!(g.world.spikes_unlocked);
+        assert!(g.world.progress.spikes_unlocked);
         assert!(!g.is_door_gated_closed(20, DoorSide::Up), "Boss top exit must open after kill!");
         assert!(!g.is_door_gated_closed(21, DoorSide::Down));
         g.world.dialogue = None;
 
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, true);
-        assert!(g.world.spikes_out && g.world.spike_face == SpikeFace::Up);
+        assert!(g.world.player.spikes_out && g.world.player.spike_face == SpikeFace::Up);
 
         g.enter_room(22, 376.0, 240.0, None);
-        g.world.slide_timer = 14;
-        g.world.vx = 5.4;
+        g.world.player.slide_timer = 14;
+        g.world.player.vx = 5.4;
         let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, true);
         assert!(g.world.rooms[22].barriers[0].broken);
 
@@ -268,8 +268,8 @@ mod tests {
         let mut g2 = CubeGame::new(48_000, 0);
         g2.load_meta(&enc);
         g2.continue_from_save();
-        assert!(g2.world.spikes_unlocked);
-        assert_eq!(g2.world.stats.max_hp, 8);
+        assert!(g2.world.progress.spikes_unlocked);
+        assert_eq!(g2.world.progress.stats.max_hp, 8);
         assert!(g2.world.rooms[22].barriers[0].broken);
     }
 
@@ -277,28 +277,28 @@ mod tests {
     fn stele_ignores_up_while_airborne_or_hurt_and_ashton_cameo_works() {
         let mut g = CubeGame::new(48_000, 0);
         g.restart(0, true);
-        g.world.fade_dir = 0;
-        g.world.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        g.world.fx.fade_alpha = 0;
 
         // Place directly on Room 1's stele while airborne -> UP must NOT trigger!
         g.enter_room(1, 152.0, 224.0, None);
-        g.world.on_ground = false;
-        g.world.vy = -3.0;
+        g.world.player.on_ground = false;
+        g.world.player.vy = -3.0;
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
         assert!(g.world.dialogue.is_none(), "Stele must NOT open while jumping!");
 
         // Grounded + hurt knockback -> UP must NOT trigger!
         let _ = g.step_frame(InputState::default(), false, false);
-        g.world.py = 240.0;
-        g.world.on_ground = true;
-        g.world.vy = 0.0;
-        g.world.hurt_timer = 20;
+        g.world.player.py = 240.0;
+        g.world.player.on_ground = true;
+        g.world.player.vy = 0.0;
+        g.world.player.hurt_timer = 20;
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
         assert!(g.world.dialogue.is_none(), "Stele must NOT open during hurt knockback!");
 
         // Grounded + calm -> UP opens stele cleanly!
         let _ = g.step_frame(InputState::default(), false, false);
-        g.world.hurt_timer = 0;
+        g.world.player.hurt_timer = 0;
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
         assert!(g.world.dialogue.is_some());
         g.world.dialogue = None;
@@ -306,9 +306,9 @@ mod tests {
         // Ashton cameo in Room 4 (`CRYO SANCTUARY`) trades Cube <-> Ashton banter!
         let _ = g.step_frame(InputState::default(), false, false);
         g.enter_room(4, 388.0, 240.0, None);
-        g.world.on_ground = true;
-        g.world.vy = 0.0;
-        g.world.hurt_timer = 0;
+        g.world.player.on_ground = true;
+        g.world.player.vy = 0.0;
+        g.world.player.hurt_timer = 0;
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
         let dlg = g.world.dialogue.as_ref().expect("Ashton must talk when grounded UP is pressed!");
         assert_eq!(dlg.current_speaker(), Speaker::Cube);
@@ -317,7 +317,7 @@ mod tests {
 
         // Talking again after a death triggers reactive death banter!
         let _ = g.step_frame(InputState::default(), false, false);
-        g.world.deaths = 1;
+        g.world.progress.deaths = 1;
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
         let dlg2 = g.world.dialogue.as_ref().expect("Ashton must react to player death!");
         assert!(dlg2.pages[0].contains("melted out there"));
@@ -325,7 +325,7 @@ mod tests {
 
         // Talking again after defeating the boss triggers reactive boss banter!
         let _ = g.step_frame(InputState::default(), false, false);
-        g.world.bosses_defeated = 1;
+        g.world.progress.bosses_defeated = 1;
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
         let dlg3 = g.world.dialogue.as_ref().expect("Ashton must react to boss kill!");
         assert!(dlg3.pages[0].contains("furnace knight"));
@@ -345,11 +345,11 @@ mod tests {
         let mut g = CubeGame::new(48_000, 0);
         // On Title screen, trigger New Game (slot 0, no existing save)
         g.world.mode = Mode::Title;
-        g.world.fade_alpha = 0;
-        g.world.fade_dir = 0;
-        g.world.title_cursor = 0;
+        g.world.fx.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        g.world.menu.title_cursor = 0;
         let _ = g.step_frame(InputState { buttons: btn::JUMP }, false, false);
-        assert!(g.world.pending_start_new);
+        assert!(g.world.menu.pending_start_new);
 
         // Advance through title fade-out into Mode::DashTutorial
         for _ in 0..30 {
@@ -359,14 +359,14 @@ mod tests {
             }
         }
         assert_eq!(g.world.mode, Mode::DashTutorial, "New Game must open the dash tutorial!");
-        let start_tick = g.world.tutorial_tick;
+        let start_tick = g.world.menu.tutorial_tick;
 
         // Advance past frame 18 and confirm tick loops cleanly at 540
         for _ in 0..545 {
             let _ = g.step_frame(InputState::default(), false, false);
         }
         assert_eq!(g.world.mode, Mode::DashTutorial);
-        assert!(g.world.tutorial_tick < 20 && g.world.tutorial_tick >= start_tick);
+        assert!(g.world.menu.tutorial_tick < 20 && g.world.menu.tutorial_tick >= start_tick);
 
         // Ensure tick > 18 and skip via JUMP -> enters Mode::Playing with biome card
         for _ in 0..25 {
@@ -379,27 +379,27 @@ mod tests {
     #[test]
     fn input_device_switches_prompts_cleanly_across_modes() {
         let mut g = CubeGame::new(48_000, 0);
-        assert_eq!(g.world.input_device, InputDevice::KeyboardMouse);
-        assert_eq!(g.world.input_device.jump(), "Z");
-        assert_eq!(g.world.input_device.dash(), "X");
+        assert_eq!(g.world.input.input_device, InputDevice::KeyboardMouse);
+        assert_eq!(g.world.input.input_device.jump(), "Z");
+        assert_eq!(g.world.input.input_device.dash(), "X");
 
         g.set_input_device(InputDevice::PlayStation);
-        assert_eq!(g.world.input_device.jump(), "X");
-        assert_eq!(g.world.input_device.dash(), "Square");
-        assert_eq!(g.world.input_device.spikes(), "L1");
-        assert_eq!(g.world.input_device.map(), "Share");
-        assert_eq!(g.world.input_device.pause(), "Options");
+        assert_eq!(g.world.input.input_device.jump(), "X");
+        assert_eq!(g.world.input.input_device.dash(), "Square");
+        assert_eq!(g.world.input.input_device.spikes(), "L1");
+        assert_eq!(g.world.input.input_device.map(), "Share");
+        assert_eq!(g.world.input.input_device.pause(), "Options");
 
         g.set_input_device(InputDevice::Xbox);
-        assert_eq!(g.world.input_device.jump(), "A");
-        assert_eq!(g.world.input_device.back(), "B");
-        assert_eq!(g.world.input_device.spikes(), "LB");
-        assert_eq!(g.world.input_device.map(), "View");
-        assert_eq!(g.world.input_device.pause(), "Menu");
+        assert_eq!(g.world.input.input_device.jump(), "A");
+        assert_eq!(g.world.input.input_device.back(), "B");
+        assert_eq!(g.world.input.input_device.spikes(), "LB");
+        assert_eq!(g.world.input.input_device.map(), "View");
+        assert_eq!(g.world.input.input_device.pause(), "Menu");
 
         g.set_input_device(InputDevice::Touch);
-        assert_eq!(g.world.input_device.tutorial_tap_chip(), "SWIPE");
-        assert_eq!(g.world.input_device.tutorial_begin_prompt(), "Tap Jump to begin");
+        assert_eq!(g.world.input.input_device.tutorial_tap_chip(), "SWIPE");
+        assert_eq!(g.world.input.input_device.tutorial_begin_prompt(), "Tap Jump to begin");
 
         // Smoke-render every prompt-bearing screen under each device
         for id in 0..4u8 {
@@ -414,7 +414,7 @@ mod tests {
                 Mode::Won,
             ] {
                 g.world.mode = mode;
-                g.world.show_controls = mode == Mode::Title;
+                g.world.menu.show_controls = mode == Mode::Title;
                 g.render();
             }
         }
@@ -424,38 +424,38 @@ mod tests {
     fn mouse_wheel_hover_and_clicks_navigate_menus_cleanly() {
         let mut g = CubeGame::new(48_000, 0);
         g.world.mode = Mode::Title;
-        g.world.fade_alpha = 0;
-        g.world.fade_dir = 0;
-        g.world.title_cursor = 0;
+        g.world.fx.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        g.world.menu.title_cursor = 0;
 
         // Scroll wheel down moves title cursor 0 -> 1
         g.mouse_scroll(1);
         let _ = g.step_frame(InputState::default(), false, false);
-        assert_eq!(g.world.title_cursor, 1);
+        assert_eq!(g.world.menu.title_cursor, 1);
 
         // Scroll wheel up moves title cursor 1 -> 0
         g.mouse_scroll(-1);
         let _ = g.step_frame(InputState::default(), false, false);
-        assert_eq!(g.world.title_cursor, 0);
+        assert_eq!(g.world.menu.title_cursor, 0);
 
         // Hover over "Controls" (index 1 when no save -> y = 160)
         g.mouse_menu_move(112.0, 160.0);
-        assert_eq!(g.world.title_cursor, 1);
+        assert_eq!(g.world.menu.title_cursor, 1);
 
         // Left-click "Controls" opens Controls overlay; right-click closes it
         g.mouse_menu_click(112.0, 160.0, false);
         let _ = g.step_frame(InputState::default(), false, false);
-        assert!(g.world.show_controls);
+        assert!(g.world.menu.show_controls);
         g.mouse_menu_click(112.0, 160.0, true);
         let _ = g.step_frame(InputState::default(), false, false);
-        assert!(!g.world.show_controls);
+        assert!(!g.world.menu.show_controls);
 
         // Pause menu scroll + right-click resumes Playing
         g.world.mode = Mode::PauseMenu;
-        g.world.pause_cursor = 0;
+        g.world.menu.pause_cursor = 0;
         g.mouse_scroll(1);
         let _ = g.step_frame(InputState::default(), false, false);
-        assert_eq!(g.world.pause_cursor, 1);
+        assert_eq!(g.world.menu.pause_cursor, 1);
         g.mouse_menu_click(240.0, 120.0, true);
         let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.mode, Mode::Playing);
