@@ -240,6 +240,7 @@ impl CubeGame {
 
         draw_biome_backdrop(
             fb,
+            room.id,
             b_info,
             room.kind,
             self.world.tick,
@@ -1109,7 +1110,7 @@ impl CubeGame {
 
         // Twilight Belfry backdrop
         let b = floor_biome(2);
-        draw_biome_backdrop(fb, b, RoomKind::Start, self.world.tick, 0.0, 0.0, 0, 0);
+        draw_biome_backdrop(fb, 0, b, RoomKind::Start, self.world.tick, 0.0, 0.0, 0, 0);
         // Clean solid stone demo floor (y = 200..270)
         fill_rect(fb, 0, 200, SCREEN_W as i32, 70, 0x15121F);
         fill_rect(fb, 0, 200, SCREEN_W as i32, 3, b.stone_hi);

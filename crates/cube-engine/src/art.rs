@@ -49,10 +49,51 @@ fn draw_lancet(fb: &mut [u32], cx: i32, top_y: i32, hw: i32, h: i32, col: u32, a
     }
 }
 
+/// Draw a swaying tattered gothic banner hanging from `top_y`.
+fn draw_banner(fb: &mut [u32], cx: i32, top_y: i32, h: i32, col: u32, trim: u32, tick: u32, seed: u32) {
+    fill_rect(fb, cx - 10, top_y - 2, 20, 3, 0x4A455C);
+    fill_rect(fb, cx - 11, top_y - 3, 2, 5, 0x8F8466);
+    fill_rect(fb, cx + 9, top_y - 3, 2, 5, 0x8F8466);
+    for r in 0..h {
+        let sway = (((tick as f32 * 0.035 + seed as f32 * 1.9 + r as f32 * 0.08).sin()) * (r as f32 / 34.0))
+            .round() as i32;
+        let hw = if r < h - 10 { 7 } else { ((h - r) * 7 / 10).max(1) };
+        let py = top_y + r;
+        fill_rect_alpha(fb, cx - hw + sway, py, hw * 2, 1, col, 210);
+        if r < h - 10 {
+            put_px(fb, cx - hw + sway, py, trim);
+            put_px(fb, cx + hw - 1 + sway, py, trim);
+        }
+        if r == h / 3 || r == h / 3 + 1 {
+            fill_rect_alpha(fb, cx - 3 + sway, py, 6, 1, trim, 175);
+        }
+    }
+}
+
+/// Draw a glowing circular rose window with leaded spokes.
+fn draw_rose_window(fb: &mut [u32], cx: i32, cy: i32, r: i32, frame_c: u32, glass_c: u32, hi_c: u32) {
+    radial_glow(fb, cx, cy, r + 32, glass_c, 48);
+    fill_circle(fb, cx, cy, r + 3, frame_c);
+    fill_circle_alpha(fb, cx, cy, r, glass_c, 195);
+    fill_circle_alpha(fb, cx, cy, r - 6, hi_c, 140);
+    // Leaded stone cross & diagonal spokes
+    fill_rect(fb, cx - 1, cy - r, 2, r * 2, frame_c);
+    fill_rect(fb, cx - r, cy - 1, r * 2, 2, frame_c);
+    for d in -r + 4..=r - 4 {
+        let p = (d as f32 * 0.707).round() as i32;
+        put_px(fb, cx + p, cy + p, frame_c);
+        put_px(fb, cx + p, cy - p, frame_c);
+    }
+    draw_ring(fb, cx, cy, r, 2, frame_c, 255);
+    draw_ring(fb, cx, cy, r / 2, 2, frame_c, 235);
+    fill_circle(fb, cx, cy, 4, hi_c);
+}
+
 /// Rich twilight gothic parallax backdrop for each of Act I's 5 zones (`480×270`).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_biome_backdrop(
     fb: &mut [u32],
+    room_id: usize,
     b: Biome,
     kind: RoomKind,
     tick: u32,
@@ -134,37 +175,119 @@ pub fn draw_biome_backdrop(
             }
         }
         1 => {
-            // The Ashen Belfry: tall twilight stained-glass lancets, moonbeams, silent bells & plum pillars
-            for &wx in &[88, 240, 392] {
-                let x = wx + par;
-                radial_glow(fb, x, 92 + sy_off, 62, 0x627AC2, 42);
-                draw_lancet(fb, x, 46 + sy_off, 22, 108, 0x120F21, 256);
-                draw_lancet(fb, x, 51 + sy_off, 18, 99, 0x3B4F82, 185);
-                draw_lancet(fb, x, 56 + sy_off, 13, 90, 0x5C7CC2, 135);
-                // Delicate leaded glass mullions & rose medallion
-                fill_rect(fb, x - 1, 50 + sy_off, 2, 100, 0x151126);
-                fill_rect(fb, x - 18, 98 + sy_off, 36, 2, 0x151126);
-                draw_ring(fb, x, 73 + sy_off, 9, 2, 0x151126, 240);
-                // Warm amber-moonlight diagonal godray
-                draw_godray(fb, x, 130 + sy_off, 26, 62, 128, 34, 0xA8C6F0, 26);
-            }
-            for &bx in &[164, 316] {
-                let x = bx + par_far;
-                fill_rect_alpha(fb, x - 1, 24 + sy_off, 2, 34, 0x181326, 225);
-                fill_circle(fb, x, 66 + sy_off, 12, 0x181326);
-                fill_rect_alpha(fb, x - 15, 70 + sy_off, 30, 8, 0x181326, 230);
+            // The Ashen Belfry: distinct per-room gothic interiors!
+            if kind == RoomKind::Shop {
+                // Cozy Candle Nook: warm timber alcove, apothecary shelves & draped cloth
+                radial_glow(fb, 256 + par_far, 152 + sy_off, 145, 0xFF9F43, 40);
+                // Timber wainscot backing behind merchant & pedestals
+                for sx in (152..410).step_by(32) {
+                    fill_rect_alpha(fb, sx + par, 128 + sy_off, 28, 112, 0x261A28, 220);
+                    fill_rect_alpha(fb, sx + par, 128 + sy_off, 28, 2, 0x5C4050, 210);
+                }
+                // Apothecary wall shelves with tiny glowing vials
+                for &(sh_y, seed) in &[(138, 1u32), (168, 2u32)] {
+                    fill_rect(fb, 184 + par, sh_y + sy_off, 200, 3, 0x4A313D);
+                    for i in 0..7i32 {
+                        let bx = 196 + i * 26 + par;
+                        let h = tile_hash(i, sh_y, seed);
+                        let vcol = match h % 4 {
+                            0 => 0x7CF3FF,
+                            1 => 0xFFB042,
+                            2 => 0xC47AFF,
+                            _ => 0x72E89B,
+                        };
+                        fill_rect(fb, bx, sh_y - 8 + sy_off, 5, 8, 0x1A1320);
+                        fill_rect_alpha(fb, bx + 1, sh_y - 5 + sy_off, 3, 4, vcol, 215);
+                    }
+                }
+                draw_banner(fb, 108 + par, 78 + sy_off, 68, 0x5A2338, 0xC99E52, tick, 4);
+            } else {
+                // Alternate 3 unmistakable gothic silhouettes across Belfry rooms
+                let variant = match room_id {
+                    4 | 10 | 11 => 1, // Rose-window Sanctuary / Chapel / Overlook
+                    5 | 8 | 9 | 23 => 2, // Tattered Banner Gallery / Shafts / Lift
+                    _ => 0, // Classic Triple-Lancet Narthex
+                };
+                match variant {
+                    1 => {
+                        // Massive central rose window + narrow flanking lancets
+                        draw_rose_window(fb, 240 + par, 92 + sy_off, 36, 0x151126, 0x3E5A99, 0x82B6F5);
+                        draw_godray(fb, 240 + par, 128 + sy_off, 38, 86, 118, 44, 0xB8D4F8, 28);
+                        for &wx in &[84, 396] {
+                            let x = wx + par;
+                            draw_lancet(fb, x, 64 + sy_off, 14, 86, 0x120F21, 256);
+                            draw_lancet(fb, x, 69 + sy_off, 10, 78, 0x324675, 165);
+                            fill_rect(fb, x - 1, 68 + sy_off, 2, 78, 0x151126);
+                        }
+                        draw_banner(fb, 148 + par_far, 42 + sy_off, 64, 0x3D234D, 0x8F7CA8, tick, room_id as u32);
+                        draw_banner(fb, 332 + par_far, 42 + sy_off, 64, 0x3D234D, 0x8F7CA8, tick, room_id as u32 + 3);
+                    }
+                    2 => {
+                        // Asymmetric twin tall lancets + hanging plum banners & iron chain trusses
+                        for &wx in &[128, 352] {
+                            let x = wx + par;
+                            radial_glow(fb, x, 92 + sy_off, 58, 0x627AC2, 38);
+                            draw_lancet(fb, x, 40 + sy_off, 24, 116, 0x120F21, 256);
+                            draw_lancet(fb, x, 45 + sy_off, 20, 106, 0x3B4F82, 185);
+                            draw_lancet(fb, x, 50 + sy_off, 15, 96, 0x5C7CC2, 130);
+                            fill_rect(fb, x - 1, 45 + sy_off, 2, 108, 0x151126);
+                            fill_rect(fb, x - 20, 96 + sy_off, 40, 2, 0x151126);
+                            draw_ring(fb, x, 70 + sy_off, 10, 2, 0x151126, 240);
+                            draw_godray(fb, x, 132 + sy_off, 24, 58, 126, 30, 0xA8C6F0, 22);
+                        }
+                        // Center hanging wrought-iron chain truss + bell/banner
+                        let cx = 240 + par_far;
+                        for link in (26..118).step_by(8) {
+                            fill_rect(fb, cx - 1, link + sy_off, 2, 5, if (link / 8) % 2 == 0 { 0x4A4461 } else { 0x221C33 });
+                        }
+                        draw_banner(fb, 60 + par_far, 36 + sy_off, 78, 0x4A2236, 0xA88856, tick, room_id as u32 + 1);
+                        draw_banner(fb, 420 + par_far, 36 + sy_off, 78, 0x4A2236, 0xA88856, tick, room_id as u32 + 5);
+                    }
+                    _ => {
+                        // Classic Triple-Lancet Narthex with twin distant bells
+                        for &wx in &[88, 240, 392] {
+                            let x = wx + par;
+                            radial_glow(fb, x, 92 + sy_off, 62, 0x627AC2, 42);
+                            draw_lancet(fb, x, 46 + sy_off, 22, 108, 0x120F21, 256);
+                            draw_lancet(fb, x, 51 + sy_off, 18, 99, 0x3B4F82, 185);
+                            draw_lancet(fb, x, 56 + sy_off, 13, 90, 0x5C7CC2, 135);
+                            fill_rect(fb, x - 1, 50 + sy_off, 2, 100, 0x151126);
+                            fill_rect(fb, x - 18, 98 + sy_off, 36, 2, 0x151126);
+                            draw_ring(fb, x, 73 + sy_off, 9, 2, 0x151126, 240);
+                            draw_godray(fb, x, 130 + sy_off, 26, 62, 128, 34, 0xA8C6F0, 26);
+                        }
+                        for &bx in &[164, 316] {
+                            let x = bx + par_far;
+                            fill_rect_alpha(fb, x - 1, 24 + sy_off, 2, 34, 0x181326, 225);
+                            fill_circle(fb, x, 66 + sy_off, 12, 0x181326);
+                            fill_rect_alpha(fb, x - 15, 70 + sy_off, 30, 8, 0x181326, 230);
+                        }
+                    }
+                }
             }
         }
         2 => {
-            // Sunken Undercroft: vaulted damp crypt colonnades, chains & drifting fog
+            // Sunken Undercroft: alternating vaulted aqueduct piers & iron-chain cage rooms
+            let cage_style = room_id % 2 == 1;
             for &ax in &[72, 192, 312, 432] {
                 let x = ax + par;
                 fill_rect_alpha(fb, x - 22, 44 + sy_off, 12, 180, 0x131924, 195);
                 fill_rect_alpha(fb, x + 10, 44 + sy_off, 12, 180, 0x131924, 195);
                 draw_lancet(fb, x, 46 + sy_off, 18, 120, 0x0E131C, 160);
-                let cx = x + 28;
-                for link in (34..154).step_by(8) {
-                    fill_rect(fb, cx, link + sy_off, 2, 5, if (link / 8) % 2 == 0 { 0x5A667A } else { 0x2B3340 });
+                if cage_style {
+                    let cx = x + 28;
+                    for link in (34..136).step_by(8) {
+                        fill_rect(fb, cx, link + sy_off, 2, 5, if (link / 8) % 2 == 0 { 0x5A667A } else { 0x2B3340 });
+                    }
+                    // Hanging iron lantern-cage silhouette
+                    fill_rect_alpha(fb, cx - 5, 136 + sy_off, 12, 2, 0x2A3240, 220);
+                    fill_rect_alpha(fb, cx - 4, 138 + sy_off, 2, 14, 0x2A3240, 200);
+                    fill_rect_alpha(fb, cx + 4, 138 + sy_off, 2, 14, 0x2A3240, 200);
+                    fill_rect_alpha(fb, cx - 5, 152 + sy_off, 12, 2, 0x2A3240, 220);
+                } else {
+                    // Subtle weeping damp aqueduct streak inside arch
+                    let sx = x + ((room_id as i32 * 5) % 9) - 4;
+                    fill_rect_alpha(fb, sx, 68 + sy_off, 2, 130, 0x3D5670, 52);
                 }
             }
             for m in 0..5i32 {
@@ -316,13 +439,44 @@ pub fn draw_room_tiles(
                         fill_rect(fb, x + 2, y + 1, TILE - 4, 3, pulse);
                         fill_rect(fb, x + 4, y + 2, 2, 2, 0xFFFFFF);
                     } else {
+                        let left_plat = at(tx - 1, ty) == RoomTile::Platform;
+                        let right_plat = at(tx + 1, ty) == RoomTile::Platform;
+                        let left_solid = at(tx - 1, ty) == RoomTile::Solid;
+                        let right_solid = at(tx + 1, ty) == RoomTile::Solid;
                         fill_rect(fb, x, y, TILE, 7, b.stone_edge);
                         fill_rect(fb, x + 1, y + 1, TILE - 2, 3, b.plat_top);
                         fill_rect(fb, x + 1, y + 1, TILE - 2, 1, tint(b.plat_top, 38));
                         fill_rect(fb, x + 1, y + 4, TILE - 2, 2, b.plat_bot);
-                        if tx % 2 == 0 {
-                            fill_rect(fb, x + 1, y + 7, 3, 3, b.stone_edge);
-                            put_px(fb, x + 2, y + 7, b.plat_bot);
+                        // Iron corner rivets on outer end-caps so beams feel bolted & handcrafted
+                        if !left_plat {
+                            fill_rect(fb, x, y, 2, 8, tint(b.stone_edge, 14));
+                            put_px(fb, x + 1, y + 2, 0xB8C0D0);
+                            if !left_solid {
+                                // Subtle diagonal knee-brace underneath left end
+                                fill_rect(fb, x + 3, y + 7, 3, 2, b.stone_edge);
+                                fill_rect(fb, x + 2, y + 9, 2, 2, b.stone_edge);
+                            }
+                        }
+                        if !right_plat {
+                            fill_rect(fb, x + TILE - 2, y, 2, 8, tint(b.stone_edge, 14));
+                            put_px(fb, x + TILE - 2, y + 2, 0xB8C0D0);
+                            if !right_solid {
+                                // Subtle diagonal knee-brace underneath right end
+                                fill_rect(fb, x + TILE - 6, y + 7, 3, 2, b.stone_edge);
+                                fill_rect(fb, x + TILE - 4, y + 9, 2, 2, b.stone_edge);
+                            }
+                        }
+                        if left_plat && right_plat && tx % 2 == 0 {
+                            // Subtle vertical plank join / iron bolt along span
+                            fill_rect(fb, x + 7, y + 1, 1, 5, b.stone_edge);
+                            put_px(fb, x + 2, y + 2, tint(b.plat_top, 52));
+                        }
+                        // Faint upward iron suspension chains on Undercroft & Kiln platforms
+                        if (b.id == 2 || b.id == 3) && (!left_plat || !right_plat) && ty > 3 {
+                            let cx = if !left_plat { x + 4 } else { x + TILE - 5 };
+                            for cy in (2 * TILE..y).step_by(6) {
+                                fill_rect_alpha(fb, cx, cy, 1, 3, 0x7A8499, 78);
+                            }
                         }
                     }
                 }
