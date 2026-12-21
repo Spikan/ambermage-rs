@@ -407,13 +407,13 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                                 urns.push(Urn { x: ex, y: ey, broken: false });
                             }
                             "Lever" => {
-                                let fid = json_int_field(ent, "__value").unwrap_or(0) as u8;
+                                let fid = json_int_field(ent, "__value").unwrap_or(0).clamp(0, 7) as u8;
                                 levers.push(GateLever { x: ex, y: ey, flag_id: fid });
                             }
                             "Barrier" => {
                                 let w = json_int_field(ent, "width").unwrap_or(20) as f32;
                                 let h = json_int_field(ent, "height").unwrap_or(96) as f32;
-                                let bid = json_int_field(ent, "__value").unwrap_or(0) as u8;
+                                let bid = json_int_field(ent, "__value").unwrap_or(0).clamp(0, 31) as u8;
                                 barriers.push(RimeBarrier {
                                     id: bid,
                                     x: ex,

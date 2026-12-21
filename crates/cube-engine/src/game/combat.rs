@@ -612,8 +612,23 @@ impl CubeGame {
                 pk.vy = (pk.vy + 0.28).min(5.2);
                 pk.vx *= 0.96;
             }
+            let prev_y = pk.y;
             pk.x += pk.vx;
             pk.y += pk.vy;
+            if pk.vy >= 0.0 {
+                let tx = (pk.x / 16.0).floor() as i32;
+                let ty = (pk.y / 16.0).floor() as i32;
+                let t = self.tile_at(tx, ty);
+                let hit_plat = t == RoomTile::Platform && prev_y <= ty as f32 * 16.0 + 4.0;
+                if t == RoomTile::Solid || hit_plat {
+                    pk.y = ty as f32 * 16.0;
+                    if pk.vy.abs() > 1.2 {
+                        pk.vy = -pk.vy * 0.45;
+                    } else {
+                        pk.vy = 0.0;
+                    }
+                }
+            }
             if pk.y >= floor_y {
                 pk.y = floor_y;
                 if pk.vy.abs() > 1.2 {
@@ -640,6 +655,7 @@ impl CubeGame {
             return;
         }
         self.world.player.hurt_timer = 48;
+        self.world.player.clinging_wall = 0;
         self.world.player.vy = -3.8;
         self.world.player.hold_charge = 0;
         self.world.player.aiming = false;
@@ -654,6 +670,9 @@ impl CubeGame {
         self.world.player.hp -= dmg;
         if self.world.player.hp <= 0 {
             self.world.player.hp = 0;
+            self.world.player.vx = 0.0;
+            self.world.player.vy = 0.0;
+            self.world.player.slide_timer = 0;
             self.world.progress.deaths = self.world.progress.deaths.saturating_add(1);
             self.sync_save();
             self.world.mode = Mode::Dead;

@@ -104,8 +104,12 @@ impl ChiptuneEngine {
     /// Override any SFX slot with an uncompressed 16-bit PCM `.wav` file!
     pub fn load_sfx_wav(&mut self, kind: Sfx, bytes: &[u8]) -> bool {
         if let Some(clip) = WavClip::from_bytes(bytes) {
-            let id = self.wavs.add_clip(clip);
-            self.sfx_wav_map[kind as usize] = Some(id);
+            if let Some(existing) = self.sfx_wav_map[kind as usize] {
+                self.wavs.replace_clip(existing, clip);
+            } else {
+                let id = self.wavs.add_clip(clip);
+                self.sfx_wav_map[kind as usize] = Some(id);
+            }
             true
         } else {
             false

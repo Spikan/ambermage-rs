@@ -8,7 +8,7 @@ const STICK_DEADZONE: f32 = 0.35;
 
 #[derive(Default)]
 pub struct GamepadActions {
-    pub buttons: u8,
+    pub buttons: u16,
     pub slide_held: bool,
     pub spikes_held: bool,
     pub aim_x: f32,
@@ -82,7 +82,7 @@ impl GamepadManager {
                 let mut gp_used = false;
                 let mut gp_aim_x = 0.0f32;
                 let mut gp_aim_y = 0.0f32;
-                let mut gp_btns = 0u8;
+                let mut gp_btns = 0u16;
                 let mut gp_slide = false;
                 let mut gp_spikes = false;
 
@@ -104,10 +104,16 @@ impl GamepadManager {
                     gp_used = true;
                 }
 
-                if gp.is_pressed(Button::South) || gp.is_pressed(Button::East) {
+                if gp.is_pressed(Button::South) {
                     gp_btns |= btn::JUMP;
                 }
-                if gp.is_pressed(Button::West) || gp.is_pressed(Button::RightTrigger) {
+                if gp.is_pressed(Button::East) {
+                    gp_btns |= btn::CANCEL;
+                }
+                if gp.is_pressed(Button::West)
+                    || gp.is_pressed(Button::RightTrigger)
+                    || gp.is_pressed(Button::RightTrigger2)
+                {
                     gp_btns |= btn::SLIDE;
                     gp_slide = true;
                 }

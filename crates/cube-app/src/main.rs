@@ -49,33 +49,26 @@ impl AudioOutput {
         let stream_config: cpal::StreamConfig = config.clone().into();
         let buf_cb = Arc::clone(&buffer);
         let err_fn = |err| eprintln!("Audio stream error: {err}");
-        let last_l = Arc::new(Mutex::new(0.0f32));
-        let last_r = Arc::new(Mutex::new(0.0f32));
-        let last_l_i16 = Arc::new(Mutex::new(0i32));
-        let last_r_i16 = Arc::new(Mutex::new(0i32));
 
         let stream_res = match config.sample_format() {
             cpal::SampleFormat::F32 => {
-                let ll = Arc::clone(&last_l);
-                let lr = Arc::clone(&last_r);
+                let mut pl = 0.0f32;
+                let mut pr = 0.0f32;
                 device.build_output_stream(
                     &stream_config,
                     move |out: &mut [f32], _| {
                         let mut q = buf_cb.lock().unwrap();
-                        let mut pl = ll.lock().unwrap();
-                        let mut pr = lr.lock().unwrap();
-                        // Wait for a small cushion before draining to prevent startup crackles
                         for frame in out.chunks_mut(channels) {
                             let (l, r) = if q.len() >= 2 {
                                 let lv = q.pop_front().unwrap() as f32 / 32768.0;
                                 let rv = q.pop_front().unwrap() as f32 / 32768.0;
-                                *pl = lv;
-                                *pr = rv;
+                                pl = lv;
+                                pr = rv;
                                 (lv, rv)
                             } else {
-                                *pl *= 0.992;
-                                *pr *= 0.992;
-                                (*pl, *pr)
+                                pl *= 0.992;
+                                pr *= 0.992;
+                                (pl, pr)
                             };
                             if channels >= 2 {
                                 frame[0] = l;
@@ -93,25 +86,23 @@ impl AudioOutput {
                 )
             }
             cpal::SampleFormat::I16 => {
-                let ll = Arc::clone(&last_l_i16);
-                let lr = Arc::clone(&last_r_i16);
+                let mut pl = 0i32;
+                let mut pr = 0i32;
                 device.build_output_stream(
                     &stream_config,
                     move |out: &mut [i16], _| {
                         let mut q = buf_cb.lock().unwrap();
-                        let mut pl = ll.lock().unwrap();
-                        let mut pr = lr.lock().unwrap();
                         for frame in out.chunks_mut(channels) {
                             let (l, r) = if q.len() >= 2 {
                                 let lv = q.pop_front().unwrap() as i32;
                                 let rv = q.pop_front().unwrap() as i32;
-                                *pl = lv;
-                                *pr = rv;
+                                pl = lv;
+                                pr = rv;
                                 (lv, rv)
                             } else {
-                                *pl = (*pl * 992) / 1000;
-                                *pr = (*pr * 992) / 1000;
-                                (*pl, *pr)
+                                pl = (pl * 992) / 1000;
+                                pr = (pr * 992) / 1000;
+                                (pl, pr)
                             };
                             if channels >= 2 {
                                 frame[0] = l as i16;
@@ -205,8 +196,8 @@ impl AudioOutput {
     }
 }
 
-fn read_keyboard(win: &Window) -> (u8, bool, bool) {
-    let mut m = 0u8;
+fn read_keyboard(win: &Window, in_menu: bool) -> (u16, bool, bool) {
+    let mut m = 0u16;
     if win.is_key_down(Key::Left) || win.is_key_down(Key::A) {
         m |= btn::LEFT;
     }
@@ -227,6 +218,9 @@ fn read_keyboard(win: &Window) -> (u8, bool, bool) {
     }
     if win.is_key_down(Key::Enter) {
         m |= btn::PAUSE;
+    }
+    if win.is_key_down(Key::Escape) {
+        m |= if in_menu { btn::CANCEL } else { btn::PAUSE };
     }
     if win.is_key_down(Key::Tab) || win.is_key_down(Key::P) {
         m |= btn::MAP;
@@ -384,7 +378,7 @@ fn main() {
     let mut prev_m_right = false;
     let mut mouse_aim_active = false;
 
-    while win.is_open() && !win.is_key_down(Key::Escape) && !game.should_quit {
+    while win.is_open() && !game.should_quit {
         if win.is_key_pressed(Key::M, KeyRepeat::No) {
             game.audio.music_enabled = !game.audio.music_enabled;
         }
@@ -404,7 +398,9 @@ fn main() {
         if win.is_key_pressed(Key::F9, KeyRepeat::No) {
             muted = !muted;
         }
-        if win.is_key_pressed(Key::R, KeyRepeat::No) {
+        let ctrl_shift = (win.is_key_down(Key::LeftCtrl) || win.is_key_down(Key::RightCtrl))
+            && (win.is_key_down(Key::LeftShift) || win.is_key_down(Key::RightShift));
+        if ctrl_shift && win.is_key_pressed(Key::R, KeyRepeat::No) {
             let ns = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_nanos() as u64)
@@ -412,7 +408,8 @@ fn main() {
             game.restart(ns, true);
         }
 
-        let (kb_mask, kb_slide, kb_spikes) = read_keyboard(&win);
+        let in_menu = game.world.mode != cube_engine::Mode::Playing;
+        let (kb_mask, kb_slide, kb_spikes) = read_keyboard(&win, in_menu);
         let pad = pads.poll();
         let (mut aim_x, mut aim_y) = (pad.aim_x, pad.aim_y);
         let mouse_slide = win.get_mouse_down(MouseButton::Left);
@@ -422,7 +419,6 @@ fn main() {
         prev_m_left = mouse_slide;
         prev_m_right = mouse_spikes;
         let mpos = win.get_mouse_pos(MouseMode::Clamp);
-        let in_menu = game.world.mode != cube_engine::Mode::Playing;
         if let Some((_sx, sy)) = win.get_scroll_wheel() {
             if sy.abs() > 0.01 {
                 game.mouse_scroll(if sy > 0.0 { -1 } else { 1 });
@@ -503,5 +499,8 @@ fn main() {
         } else {
             next_frame = now;
         }
+    }
+    if game.meta.has_save {
+        let _ = std::fs::write(SAVE_FILE, game.export_meta());
     }
 }

@@ -3,6 +3,7 @@
 *.pdb
 *.log
 web/*.wasm
+web/sfx/
 *_save.txt
 soundfonts/*.sf2
 *.zip

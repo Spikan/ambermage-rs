@@ -102,6 +102,12 @@ impl WavMixer {
         id
     }
 
+    pub fn replace_clip(&mut self, id: usize, clip: WavClip) {
+        if let Some(slot) = self.clips.get_mut(id) {
+            *slot = clip;
+        }
+    }
+
     pub fn play(&mut self, clip_id: usize, target_sr: u32, vol: f32) {
         if let Some(c) = self.clips.get(clip_id) {
             if self.active.len() >= 12 {

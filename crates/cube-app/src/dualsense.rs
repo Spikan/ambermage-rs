@@ -36,7 +36,7 @@ mod imp {
 
     #[derive(Default, Clone, Copy)]
     struct RawButtons {
-        buttons: u8,
+        buttons: u16,
         aim_x: f32,
         aim_y: f32,
         slide_held: bool,
@@ -93,7 +93,7 @@ mod imp {
                     continue;
                 }
 
-                let mut buf = vec![0u8; required as usize];
+                let mut buf = vec![0u32; (required as usize + 3) / 4];
                 let detail = buf.as_mut_ptr() as *mut SP_DEVICE_INTERFACE_DETAIL_DATA_W;
                 (*detail).cbSize = if mem::size_of::<usize>() == 8 { 8 } else { 6 };
 
@@ -110,18 +110,23 @@ mod imp {
                 }
 
                 let path_ptr = (*detail).DevicePath.as_ptr();
+                let max_wchars = (required as usize).saturating_sub(4) / 2;
                 let mut wlen = 0usize;
-                while *path_ptr.add(wlen) != 0 {
+                while wlen < max_wchars && *path_ptr.add(wlen) != 0 {
                     wlen += 1;
                 }
                 let slice = std::slice::from_raw_parts(path_ptr, wlen);
                 let os = OsString::from_wide(slice);
                 if let Some(s) = os.to_str() {
                     if is_dualsense_path(s) {
+                        let lower = s.to_ascii_lowercase();
+                        let is_primary = !lower.contains("&col") || lower.contains("&col01#");
                         let mut wide = slice.to_vec();
                         wide.push(0);
                         found = Some(wide);
-                        break;
+                        if is_primary {
+                            break;
+                        }
                     }
                 }
             }
@@ -162,7 +167,7 @@ mod imp {
             _ => return None,
         };
 
-        let mut buttons = 0u8;
+        let mut buttons = 0u16;
         let sx = lx as i32 - 128;
         let sy = ly as i32 - 128;
         if sx < -STICK_DEADZONE {
@@ -196,8 +201,11 @@ mod imp {
         if square {
             buttons |= btn::SLIDE;
         }
-        if (b_face & 0x20) != 0 || (b_face & 0x40) != 0 {
+        if (b_face & 0x20) != 0 {
             buttons |= btn::JUMP;
+        }
+        if (b_face & 0x40) != 0 {
+            buttons |= btn::CANCEL;
         }
         let triangle = (b_face & 0x80) != 0;
         let lb = (b_shoulder & 0x01) != 0;

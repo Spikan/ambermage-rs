@@ -111,9 +111,13 @@ pub extern "C" fn set_aim(ax: f32, ay: f32) {
 
 #[no_mangle]
 pub extern "C" fn sfx_upload_prepare(len: u32) -> *mut u8 {
+    const MAX_WAV_BYTES: usize = 2 * 1024 * 1024;
+    if len == 0 || (len as usize) > MAX_WAV_BYTES {
+        return std::ptr::null_mut();
+    }
     STATE.with(|s| {
         if let Some(ref mut st) = *s.borrow_mut() {
-            let n = (len as usize).min(2 * 1024 * 1024);
+            let n = len as usize;
             st.sfx_buf.clear();
             st.sfx_buf.resize(n, 0);
             st.sfx_buf.as_mut_ptr()
@@ -202,7 +206,7 @@ pub extern "C" fn is_in_menu() -> u32 {
 
 #[no_mangle]
 pub extern "C" fn step(
-    buttons_mask: u8,
+    buttons_mask: u16,
     slide_held: u8,
     spikes_held: u8,
     music_enabled: u8,
@@ -285,9 +289,13 @@ pub extern "C" fn meta_buf_ptr() -> *const u8 {
 
 #[no_mangle]
 pub extern "C" fn meta_import_prepare(len: u32) -> *mut u8 {
+    const MAX_META_BYTES: usize = 256;
+    if len == 0 || (len as usize) > MAX_META_BYTES {
+        return std::ptr::null_mut();
+    }
     STATE.with(|s| {
         if let Some(ref mut st) = *s.borrow_mut() {
-            let n = (len as usize).min(256);
+            let n = len as usize;
             st.meta_buf.clear();
             st.meta_buf.resize(n, 0);
             st.meta_buf.as_mut_ptr()

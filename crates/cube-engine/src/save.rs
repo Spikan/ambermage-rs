@@ -20,12 +20,13 @@ pub struct MetaSave {
     pub run_ticks: u32,
     pub biomes_discovered: u8,
     pub seen_flags: u16,
+    pub ashton_seen: u8,
 }
 
 impl MetaSave {
     pub fn encode(&self) -> String {
         format!(
-            "cube2,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+            "cube2,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
             if self.has_save { 1 } else { 0 },
             self.shrine_room,
             self.visited_mask,
@@ -42,12 +43,13 @@ impl MetaSave {
             self.run_ticks,
             self.biomes_discovered,
             self.seen_flags,
+            self.ashton_seen,
         )
     }
 
     pub fn decode(s: &str) -> Self {
         let p: Vec<&str> = s.trim().split(',').collect();
-        if p.first() == Some(&"cube2") && p.len() == 17 {
+        if p.first() == Some(&"cube2") && (p.len() == 17 || p.len() == 18) {
             return Self {
                 has_save: p[1] == "1",
                 shrine_room: p[2].parse().unwrap_or(0),
@@ -65,6 +67,7 @@ impl MetaSave {
                 run_ticks: p[14].parse().unwrap_or(0),
                 biomes_discovered: p[15].parse().unwrap_or(0),
                 seen_flags: p[16].parse().unwrap_or(0),
+                ashton_seen: p.get(17).and_then(|v| v.parse().ok()).unwrap_or(0),
             };
         }
         Self::default()
@@ -75,11 +78,11 @@ impl MetaSave {
     }
 
     pub fn completion_pct(&self, total_rooms: usize) -> u32 {
-        let vis = self.visited_mask.count_ones() as f32 / total_rooms.max(1) as f32;
+        let vis = (self.visited_mask.count_ones() as f32 / total_rooms.max(1) as f32).min(1.0);
         let bos = if (self.bosses_defeated & 1) != 0 { 1.0 } else { 0.0 };
         let sp = if self.spikes_unlocked { 1.0 } else { 0.0 };
-        let gt = (self.gates_open.count_ones() as f32 / 2.0).min(1.0);
-        let itm = (self.items_count() as f32 / 4.0).min(1.0);
+        let gt = ((self.gates_open & 0b11).count_ones() as f32 / 2.0).min(1.0);
+        let itm = (self.items_count() as f32 / ItemId::ALL.len().max(1) as f32).min(1.0);
         ((vis * 45.0 + bos * 20.0 + sp * 15.0 + gt * 10.0 + itm * 10.0).min(100.0)).round() as u32
     }
 

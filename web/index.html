@@ -189,7 +189,7 @@
 
   <script>
   (() => {
-    const BTN = { A: 1, B: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128 };
+    const BTN = { A: 1, B: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128, CANCEL: 256 };
     const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d', { alpha: false });
     const loading = document.getElementById('loading');
@@ -283,7 +283,7 @@
 
     let wasmSetSampleRate = () => {};
     const ensureAudio = (() => {
-      let ac = null, ringL = new Float32Array(32768), ringR = new Float32Array(32768);
+      let ac = null, procNode = null, ringL = new Float32Array(32768), ringR = new Float32Array(32768);
       let rIdx = 0, wIdx = 0, primed = false, lastL = 0, lastR = 0;
       const MASK = 32767;
       const queued = () => (wIdx - rIdx) & MASK;
@@ -299,8 +299,8 @@
           if (!AC) return;
           ac = new AC({ latencyHint: 'playback' });
           wasmSetSampleRate(ac.sampleRate);
-          const node = ac.createScriptProcessor(2048, 0, 2);
-          node.onaudioprocess = (ev) => {
+          procNode = ac.createScriptProcessor(2048, 0, 2);
+          procNode.onaudioprocess = (ev) => {
             const outL = ev.outputBuffer.getChannelData(0);
             const outR = ev.outputBuffer.getChannelData(1);
             if (!primed) {
@@ -324,7 +324,7 @@
               outR[i] = lastR;
             }
           };
-          node.connect(ac.destination);
+          procNode.connect(ac.destination);
         },
         push(l, r) {
           if (!ac) return;
@@ -358,7 +358,7 @@
       if (!e.repeat) {
         if (e.code === 'KeyM') { musicEnabled = !musicEnabled; togMusic.classList.toggle('on', musicEnabled); }
         if (e.code === 'F6') { stereoWarm = !stereoWarm; }
-        if (e.code === 'KeyR' && wasmRestart) { wasmRestart(); }
+        if (e.ctrlKey && e.shiftKey && e.code === 'KeyR' && wasmRestart) { wasmRestart(); }
       }
       keys.add(e.code);
     });
@@ -430,6 +430,7 @@
       if (keys.has('KeyZ') || keys.has('Space')) m |= BTN.A;
       if (keys.has('KeyX') || keys.has('KeyJ')) m |= BTN.B;
       if (keys.has('Enter') || menuPulse > 0) { m |= BTN.START; if (menuPulse > 0) menuPulse--; }
+      if (keys.has('Escape')) { m |= wasmIsInMenu() ? BTN.CANCEL : BTN.START; }
       if (keys.has('Tab') || keys.has('KeyP') || mapPulse > 0) { m |= BTN.SELECT; if (mapPulse > 0) mapPulse--; }
       let slide = touchSlide || mouseSlideHeld || canvasAimActive || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK') || keys.has('KeyX') || keys.has('KeyJ');
       let prism = touchPrism || mousePrismHeld || keys.has('KeyC') || keys.has('KeyQ') || keys.has('KeyE');
@@ -467,9 +468,10 @@
         if (gp.buttons[15]?.pressed || ax > 0.35) { m |= BTN.RIGHT; gpUsed = true; }
         if (gp.buttons[12]?.pressed || ay < -0.35) { m |= BTN.UP; gpUsed = true; }
         if (gp.buttons[13]?.pressed || ay > 0.35) { m |= BTN.DOWN; gpUsed = true; }
-        if (gp.buttons[0]?.pressed || gp.buttons[1]?.pressed) { m |= BTN.A; gpUsed = true; }
-        if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed) { slide = true; gpUsed = true; }
-        if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed) { prism = true; gpUsed = true; }
+        if (gp.buttons[0]?.pressed) { m |= BTN.A; gpUsed = true; }
+        if (gp.buttons[1]?.pressed) { m |= BTN.CANCEL; gpUsed = true; }
+        if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed || gp.buttons[7]?.pressed) { slide = true; gpUsed = true; }
+        if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed || gp.buttons[6]?.pressed) { prism = true; gpUsed = true; }
         if (gp.buttons[9]?.pressed) { m |= BTN.START; gpUsed = true; }
         if (gp.buttons[8]?.pressed) { m |= BTN.SELECT; gpUsed = true; }
         if (gpUsed) activeInputDevice = isPlayStationPad(gp) ? 2 : 1;
@@ -603,7 +605,15 @@
     }
 
     start().catch((e) => {
-      loading.innerHTML = `<div style="color:#ff6b6b">Failed to load WASM</div><div style="font-size:11px;color:#ccc">${e}</div>`;
+      loading.innerHTML = '';
+      const t = document.createElement('div');
+      t.style.color = '#ff6b6b';
+      t.textContent = 'Failed to load WASM';
+      const d = document.createElement('div');
+      d.style.fontSize = '11px';
+      d.style.color = '#ccc';
+      d.textContent = String(e);
+      loading.append(t, d);
     });
   })();
   </script>

@@ -46,11 +46,17 @@ impl SpriteBank {
     }
 
     pub fn set_rgba(&mut self, key: SpriteKey, w: usize, h: usize, rgba: &[u8]) -> bool {
-        if w == 0 || h == 0 || rgba.len() < w * h * 4 {
+        let Some(px_count) = w.checked_mul(h) else {
+            return false;
+        };
+        let Some(byte_len) = px_count.checked_mul(4) else {
+            return false;
+        };
+        if w == 0 || h == 0 || w > 512 || h > 512 || rgba.len() < byte_len {
             return false;
         }
-        let mut pixels = Vec::with_capacity(w * h);
-        for i in 0..(w * h) {
+        let mut pixels = Vec::with_capacity(px_count);
+        for i in 0..px_count {
             let o = i * 4;
             let a = rgba[o + 3] as u32;
             let r = rgba[o] as u32;

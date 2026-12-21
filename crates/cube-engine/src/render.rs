@@ -79,8 +79,8 @@ impl CubeGame {
             0.0
         };
         let sp = if self.world.progress.spikes_unlocked { 1.0 } else { 0.0 };
-        let gt = (self.world.progress.gates_open.count_ones() as f32 / 2.0).min(1.0);
-        let itm = (self.world.progress.items.len() as f32 / 4.0).min(1.0);
+        let gt = ((self.world.progress.gates_open & 0b11).count_ones() as f32 / 2.0).min(1.0);
+        let itm = (self.world.progress.items.len() as f32 / crate::items::ItemId::ALL.len().max(1) as f32).min(1.0);
         ((vis * 45.0 + bos * 20.0 + sp * 15.0 + gt * 10.0 + itm * 10.0).min(100.0)).round() as u32
     }
 
@@ -614,6 +614,33 @@ impl CubeGame {
     }
 
     pub fn render(&mut self) {
+        if matches!(self.world.mode, Mode::Title | Mode::ConfirmOverwrite) {
+            let mut t_fb = std::mem::take(&mut self.fb);
+            if t_fb.len() != SCREEN_W * SCREEN_H {
+                t_fb.resize(SCREEN_W * SCREEN_H, 0);
+            }
+            self.render_title_screen(&mut t_fb);
+            if self.world.fx.fade_alpha > 0 {
+                fill_rect_alpha(&mut t_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fx.fade_alpha as u32);
+            }
+            self.draw_mouse_cursor(&mut t_fb);
+            self.fb = t_fb;
+            return;
+        }
+        if self.world.mode == Mode::DashTutorial {
+            let mut tut_fb = std::mem::take(&mut self.fb);
+            if tut_fb.len() != SCREEN_W * SCREEN_H {
+                tut_fb.resize(SCREEN_W * SCREEN_H, 0);
+            }
+            self.render_dash_tutorial(&mut tut_fb);
+            if self.world.fx.fade_alpha > 0 {
+                fill_rect_alpha(&mut tut_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fx.fade_alpha as u32);
+            }
+            self.draw_mouse_cursor(&mut tut_fb);
+            self.fb = tut_fb;
+            return;
+        }
+
         let mut cur_buf = std::mem::take(&mut self.cur_room_fb);
         if cur_buf.len() != SCREEN_W * SCREEN_H {
             cur_buf.resize(SCREEN_W * SCREEN_H, 0);
@@ -644,43 +671,14 @@ impl CubeGame {
         }
         self.cur_room_fb = cur_buf;
 
-        if matches!(self.world.mode, Mode::Title | Mode::ConfirmOverwrite) {
-            let mut t_fb = vec![0u32; SCREEN_W * SCREEN_H];
-            self.render_title_screen(&mut t_fb);
-            if self.world.fx.fade_alpha > 0 {
-                fill_rect_alpha(&mut t_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fx.fade_alpha as u32);
+        if matches!(self.world.mode, Mode::Paused | Mode::PauseMenu | Mode::StatsView) {
+            let mut copy = std::mem::take(&mut self.fb);
+            match self.world.mode {
+                Mode::Paused => self.render_pause_map(&mut copy),
+                Mode::PauseMenu => self.render_pause_menu(&mut copy),
+                Mode::StatsView => self.render_stats_view(&mut copy),
+                _ => {}
             }
-            self.draw_mouse_cursor(&mut t_fb);
-            self.fb = t_fb;
-            return;
-        }
-        if self.world.mode == Mode::DashTutorial {
-            let mut tut_fb = vec![0u32; SCREEN_W * SCREEN_H];
-            self.render_dash_tutorial(&mut tut_fb);
-            if self.world.fx.fade_alpha > 0 {
-                fill_rect_alpha(&mut tut_fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030A, self.world.fx.fade_alpha as u32);
-            }
-            self.draw_mouse_cursor(&mut tut_fb);
-            self.fb = tut_fb;
-            return;
-        }
-        if self.world.mode == Mode::Paused {
-            let mut copy = self.fb.clone();
-            self.render_pause_map(&mut copy);
-            self.draw_mouse_cursor(&mut copy);
-            self.fb = copy;
-            return;
-        }
-        if self.world.mode == Mode::PauseMenu {
-            let mut copy = self.fb.clone();
-            self.render_pause_menu(&mut copy);
-            self.draw_mouse_cursor(&mut copy);
-            self.fb = copy;
-            return;
-        }
-        if self.world.mode == Mode::StatsView {
-            let mut copy = self.fb.clone();
-            self.render_stats_view(&mut copy);
             self.draw_mouse_cursor(&mut copy);
             self.fb = copy;
             return;
@@ -1443,7 +1441,7 @@ impl CubeGame {
             54,
             &format!(
                 "HP {}/{}   Armor {}   Gold {}   Gates {}/2   {}:{:02}",
-                self.world.player.hp, self.world.progress.stats.max_hp, self.world.player.soul_hp, self.world.progress.gold, self.world.progress.gates_open.count_ones(), secs / 60, secs % 60
+                self.world.player.hp, self.world.progress.stats.max_hp, self.world.player.soul_hp, self.world.progress.gold, (self.world.progress.gates_open & 0b11).count_ones(), secs / 60, secs % 60
             ),
             0xFFE26A,
             1,
@@ -1451,8 +1449,8 @@ impl CubeGame {
         if self.world.progress.items.is_empty() {
             draw_text_centered(fb, 240, 124, "No relics yet.", 0x8F88A8, 1);
         } else {
-            for (i, &it) in self.world.progress.items.iter().take(7).enumerate() {
-                let y = 84 + i as i32 * 20;
+            for (i, &it) in self.world.progress.items.iter().take(8).enumerate() {
+                let y = 76 + i as i32 * 18;
                 draw_item_icon(fb, 48, y - 1, it);
                 draw_text_shadow(fb, 66, y, it.name(), it.color(), 1);
                 draw_text_shadow(fb, 206, y, it.desc(), 0xC8D4E8, 1);

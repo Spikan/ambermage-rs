@@ -277,7 +277,12 @@ impl CubeGame {
                 vx *= 0.985;
             }
             if vy.abs() > 0.25 || !on_ground {
-                vy = (vy + GRAVITY * 0.58).min(MAX_FALL);
+                let grav = if frame < SLIDE_FRAMES {
+                    GRAVITY * 0.58
+                } else {
+                    GRAVITY
+                };
+                vy = (vy + grav).min(MAX_FALL);
             }
 
             px += vx;
@@ -353,7 +358,7 @@ impl CubeGame {
                     if t == RoomTile::Solid || hit_plat {
                         py = bot as f32 * 16.0;
                         if vy > 4.2 {
-                            vy = -vy * 0.85;
+                            vy = -vy * 0.65;
                             if !bounced {
                                 bounced = true;
                                 bounce_pt = Some((px, py));
@@ -382,7 +387,7 @@ impl CubeGame {
                         pts.push((px, py - 12.0, true));
                         break;
                     } else if vy < -3.5 {
-                        vy = -vy * 0.85;
+                        vy = -vy * 0.72;
                         if !bounced {
                             bounced = true;
                             bounce_pt = Some((px, py - CUBE_H));
@@ -399,9 +404,21 @@ impl CubeGame {
                     .iter()
                     .find(|b| (px - b.x).hypot(cy - b.y) < b.r + 11.0)
                 {
-                    let ang = (cy - b.y).atan2(px - b.x);
-                    let snap =
-                        (ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
+                    let dx = px - b.x;
+                    let dy = cy - b.y;
+                    let dist = dx.hypot(dy).max(0.001);
+                    let (nx, ny) = (dx / dist, dy / dist);
+                    let snap = if ny > 0.35 && nx.abs() < 0.55 {
+                        if dx < 0.0 {
+                            -3.0 * std::f32::consts::FRAC_PI_4
+                        } else {
+                            -std::f32::consts::FRAC_PI_4
+                        }
+                    } else {
+                        let ang = dy.atan2(dx);
+                        (ang / std::f32::consts::FRAC_PI_4).round()
+                            * std::f32::consts::FRAC_PI_4
+                    };
                     vx = snap.cos() * 6.8;
                     vy = snap.sin() * 6.8;
                     bounced = true;

@@ -106,6 +106,14 @@ impl CubeGame {
     /// Hot-reload Act I room tiles & entities from an LDtk 1.5.3 JSON string.
     pub fn load_ldtk_json(&mut self, json: &str) -> Result<usize, String> {
         let n = apply_ldtk_overrides(&mut self.world.rooms, json)?;
+        let broken_mask = self.world.progress.broken_crystals_mask;
+        for r in &mut self.world.rooms {
+            for b in &mut r.barriers {
+                if b.id < 32 && (broken_mask & (1u32 << b.id)) != 0 {
+                    b.broken = true;
+                }
+            }
+        }
         let cur = self.world.cur_room;
         let (px, py) = (self.world.player.px, self.world.player.py);
         self.enter_room(cur, px, py, None);
@@ -170,6 +178,7 @@ impl CubeGame {
         w.run_ticks = self.meta.run_ticks;
         w.progress.biomes_discovered = self.meta.biomes_discovered;
         w.progress.seen_flags = self.meta.seen_flags;
+        w.progress.ashton_seen = self.meta.ashton_seen;
         w.progress.items = self.meta.items_vec();
         w.progress.stats = Stats::from_items(&w.progress.items);
         w.player.hp = w.progress.stats.max_hp;
@@ -219,6 +228,7 @@ impl CubeGame {
         self.meta.run_ticks = self.world.run_ticks;
         self.meta.biomes_discovered = self.world.progress.biomes_discovered;
         self.meta.seen_flags = self.world.progress.seen_flags;
+        self.meta.ashton_seen = self.world.progress.ashton_seen;
         let mut vis = 0u32;
         let mut taken = 0u32;
         for (i, r) in self.world.rooms.iter().enumerate() {
@@ -324,6 +334,7 @@ impl CubeGame {
                 prev_right: false,
                 prev_start: false,
                 prev_map: false,
+                prev_cancel: false,
                 input_device: InputDevice::default(),
                 analog_x: 0.0,
                 analog_y: 0.0,
@@ -510,7 +521,11 @@ impl CubeGame {
             if self.world.fx.fade_dir > 0 && self.world.fx.fade_alpha >= 256 {
                 if self.world.menu.pending_start_new {
                     self.world.menu.pending_start_new = false;
-                    self.meta = MetaSave::default();
+                    let prev_wins = self.meta.wins;
+                    self.meta = MetaSave {
+                        wins: prev_wins,
+                        ..MetaSave::default()
+                    };
                     self.meta_dirty = true;
                     self.restart(0, false);
                     self.world.mode = Mode::DashTutorial;
@@ -546,6 +561,7 @@ impl CubeGame {
         let right_now = (b & btn::RIGHT) != 0;
         let pause_now = (b & btn::PAUSE) != 0;
         let map_now = (b & btn::MAP) != 0;
+        let cancel_now = (b & btn::CANCEL) != 0;
         let slide_now = slide_held || slide_btn;
 
         let jump_edge = jump_now && !self.world.input.prev_a;
@@ -556,6 +572,7 @@ impl CubeGame {
         let right_edge = right_now && !self.world.input.prev_right;
         let pause_edge = pause_now && !self.world.input.prev_start;
         let map_edge = map_now && !self.world.input.prev_map;
+        let cancel_edge = cancel_now && !self.world.input.prev_cancel;
 
         self.world.input.prev_a = jump_now;
         self.world.input.prev_b = slide_now;
@@ -566,6 +583,7 @@ impl CubeGame {
         self.world.input.prev_right = right_now;
         self.world.input.prev_start = pause_now;
         self.world.input.prev_map = map_now;
+        self.world.input.prev_cancel = cancel_now;
 
         let in_boss = self.room_boss_locked();
 
@@ -615,7 +633,7 @@ impl CubeGame {
         let up_edge = up_edge || wheel < 0;
         let down_edge = down_edge || wheel > 0;
         let menu_ok = jump_edge || pause_edge || m_confirm;
-        let menu_back = slide_edge || m_cancel;
+        let menu_back = slide_edge || cancel_edge || m_cancel;
 
         match self.world.mode {
             Mode::Title => {
@@ -751,10 +769,24 @@ impl CubeGame {
                             let (sx, sy) = self.world.rooms[sh].shrine.unwrap_or((74.0, 240.0));
                             self.world.mode = Mode::Playing;
                             self.world.player.hp = self.world.progress.stats.max_hp;
+                            self.world.player.soul_hp = self
+                                .world
+                                .player
+                                .soul_hp
+                                .max(self.world.progress.stats.base_armor)
+                                .min(6);
+                            self.world.player.vx = 0.0;
+                            self.world.player.vy = 0.0;
+                            self.world.player.slide_timer = 0;
+                            self.world.player.clinging_wall = 0;
                             self.reset_regular_enemies_on_rest();
+                            self.sync_save();
                             self.enter_room(sh, sx, sy, None);
                         }
                         _ => {
+                            if self.meta.has_save {
+                                self.sync_save();
+                            }
                             self.world.mode = Mode::Title;
                             self.world.menu.title_cursor = 0;
                         }
