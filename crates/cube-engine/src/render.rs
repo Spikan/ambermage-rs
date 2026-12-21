@@ -967,9 +967,9 @@ impl CubeGame {
         let visited_cnt = self.world.rooms.iter().filter(|r| r.visited).count();
         draw_text_shadow(
             fb,
-            258,
+            246,
             22,
-            &format!("{}/{} · {}% · {}:{:02}", visited_cnt, self.world.rooms.len(), self.live_completion_pct(), secs / 60, secs % 60),
+            &format!("{}/{} rooms   {}%   {}:{:02}", visited_cnt, self.world.rooms.len(), self.live_completion_pct(), secs / 60, secs % 60),
             0xFFE26A,
             1,
         );
@@ -996,12 +996,21 @@ impl CubeGame {
         }
 
         // 2. Draw visited rooms & ALL 4 doorway connectors (amber stub = unexplored exit!)
+        let mut hovered_name: Option<&str> = None;
         for (i, r) in self.world.rooms.iter().enumerate() {
             if !r.visited {
                 continue;
             }
             let rx = ox + r.gx * sx;
             let ry = oy + r.gy * sy;
+            if self.world.mouse_visible
+                && self.world.mouse_x >= rx as f32
+                && self.world.mouse_x <= (rx + cw) as f32
+                && self.world.mouse_y >= ry as f32
+                && self.world.mouse_y <= (ry + ch) as f32
+            {
+                hovered_name = Some(r.name);
+            }
 
             // Left door stub if leading to unvisited room
             if r.door_l && self.neighbor_visited(r.gx - 1, r.gy) == Some(false) {
@@ -1052,10 +1061,27 @@ impl CubeGame {
                 }
             };
             fill_rect(fb, rx, ry, cw, ch, col);
-            let border = if i == self.world.cur_room && (self.world.tick / 10) % 2 == 0 { 0xFFFFFF } else { 0x7CF3FF };
+            let biome_border = match r.biome {
+                1 => 0x8FD8FF,
+                2 => 0x9C8EE8,
+                3 => 0x6F9BB8,
+                4 => 0xE86F68,
+                _ => 0xFFE27A,
+            };
+            let border = if i == self.world.cur_room && (self.world.tick / 10) % 2 == 0 { 0xFFFFFF } else { biome_border };
             stroke_rect(fb, rx, ry, cw, ch, border);
+            // Tiny shaft/wide gallery markers so vertical shafts & long halls stand out!
+            if r.h > 17 {
+                fill_rect(fb, rx + 2, ry + 3, 2, ch - 6, biome_border);
+            } else if r.w > 30 {
+                fill_rect(fb, rx + 4, ry + ch - 3, cw - 8, 1, biome_border);
+            }
             if r.shrine.is_some() {
                 draw_text_centered(fb, rx + cw / 2, ry + 4, "S", 0xB8FFCA, 1);
+                if r.ashton.is_some() {
+                    // Show Ashton's pink dot next to the Sanctuary Font so players know he's there!
+                    fill_rect(fb, rx + cw - 7, ry + 4, 4, 4, 0xFF8C9E);
+                }
             } else if r.merchant.is_some() {
                 draw_text_centered(fb, rx + cw / 2, ry + 4, "M", 0xFFE27A, 1);
             } else if r.ashton.is_some() {
@@ -1063,7 +1089,7 @@ impl CubeGame {
             } else if r.kind == RoomKind::Boss {
                 draw_text_centered(fb, rx + cw / 2, ry + 4, "B", 0xFF9E9E, 1);
             } else if r.id == 24 {
-                draw_text_centered(fb, rx + cw / 2, ry + 4, "^", 0xFFFFFF, 1);
+                draw_text_centered(fb, rx + cw / 2, ry + 4, "R", 0xFFE27A, 1);
             } else if r.kind == RoomKind::Treasure {
                 draw_text_centered(fb, rx + cw / 2, ry + 4, "R", 0xFFD23F, 1);
             }
@@ -1071,8 +1097,8 @@ impl CubeGame {
 
         draw_text_centered(fb, 240, 206, "Amber ?: Unvisited exit   Red: Locked gate", pulse_amber, 1);
         draw_text_centered(fb, 240, 220, "S Font  M Shop  A Ashton  B Boss  R Relic", 0x9CA6BF, 1);
-        let cur = &self.world.rooms[self.world.cur_room];
-        draw_text_centered(fb, 240, 236, cur.name, 0xE6FCFF, 1);
+        let cur_lbl = hovered_name.unwrap_or(self.world.rooms[self.world.cur_room].name);
+        draw_text_centered(fb, 240, 236, cur_lbl, 0xE6FCFF, 1);
     }
 
     /// Short 9-second live-rendered 3-beat animated dash tutorial shown on New Game!
