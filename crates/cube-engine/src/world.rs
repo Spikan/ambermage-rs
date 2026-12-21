@@ -135,7 +135,7 @@ pub fn build_world() -> Vec<WorldRoom> {
         blank_room(14, "SOOT AQUEDUCT", 3, 0, 2, 48, ROOM_H, RoomKind::Combat),
         blank_room(15, "SEALED VAULT", 3, 1, 2, ROOM_W, ROOM_H, RoomKind::Treasure),
         blank_room(16, "CINDER STAIR", 3, 2, 1, ROOM_W, ROOM_H, RoomKind::Combat),
-        blank_room(17, "FURNACE ANTECHAMBER", 4, 2, 2, ROOM_W, ROOM_H, RoomKind::Combat),
+        blank_room(17, "FURNACE ANTECHAMBER", 3, 2, 2, ROOM_W, ROOM_H, RoomKind::Combat),
         blank_room(18, "KILN THRESHOLD", 4, -1, 3, ROOM_W, ROOM_H, RoomKind::Start),
         blank_room(19, "BRIDGE OF CHAINS", 3, -1, 2, ROOM_W, ROOM_H, RoomKind::Start),
         // 20..=24: Boss 1, Sheer Cooling Flue Escape, Shortcut Lift & High Spire Vista!

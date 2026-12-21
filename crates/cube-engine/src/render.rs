@@ -1347,7 +1347,7 @@ impl CubeGame {
                 ),
                 InputDevice::PlayStation => (
                     "Move / Double-Tap Skate  Left Stick / D-Pad",
-                    "Jump / Long-Jump         Cross",
+                    "Jump / Long-Jump         X",
                     "Ice Tackle (1 dmg)       Tap Square / R1",
                     "Aimed Launch (2 dmg)     Hold Square / R1, release",
                     "Frost Spikes (1 side)    Hold L1 / L2 / Triangle",

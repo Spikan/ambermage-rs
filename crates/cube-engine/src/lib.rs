@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(g.world.input_device.dash(), "X");
 
         g.set_input_device(InputDevice::PlayStation);
-        assert_eq!(g.world.input_device.jump(), "Cross");
+        assert_eq!(g.world.input_device.jump(), "X");
         assert_eq!(g.world.input_device.dash(), "Square");
         assert_eq!(g.world.input_device.spikes(), "L1");
         assert_eq!(g.world.input_device.map(), "Share");

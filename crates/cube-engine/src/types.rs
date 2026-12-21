@@ -57,7 +57,7 @@ impl InputDevice {
         match self {
             Self::KeyboardMouse => "Z",
             Self::Xbox => "A",
-            Self::PlayStation => "Cross",
+            Self::PlayStation => "X",
             Self::Touch => "Jump",
         }
     }
@@ -66,7 +66,7 @@ impl InputDevice {
         match self {
             Self::KeyboardMouse => "Z / Space",
             Self::Xbox => "A",
-            Self::PlayStation => "Cross",
+            Self::PlayStation => "X",
             Self::Touch => "Jump",
         }
     }
@@ -93,7 +93,7 @@ impl InputDevice {
         match self {
             Self::KeyboardMouse => "Z",
             Self::Xbox => "A",
-            Self::PlayStation => "Cross",
+            Self::PlayStation => "X",
             Self::Touch => "Tap",
         }
     }
@@ -102,7 +102,7 @@ impl InputDevice {
         match self {
             Self::KeyboardMouse => "Enter/Z",
             Self::Xbox => "Menu/A",
-            Self::PlayStation => "Opt/Cross",
+            Self::PlayStation => "Opt/X",
             Self::Touch => "Jump",
         }
     }
@@ -195,7 +195,7 @@ impl InputDevice {
         match self {
             Self::KeyboardMouse => "Z / Enter / Click to begin",
             Self::Xbox => "A / Menu to begin",
-            Self::PlayStation => "Cross / Options to begin",
+            Self::PlayStation => "X / Options to begin",
             Self::Touch => "Tap Jump to begin",
         }
     }
