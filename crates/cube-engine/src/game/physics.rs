@@ -197,6 +197,56 @@ impl CubeGame {
         self.audio.trigger(Sfx::Deflect);
     }
 
+    /// Pure 90-degree mirror reflection across a 45-degree Ice Prism (`/` or `\`),
+    /// shared by both live physics and the 360-degree Aim Preview.
+    pub(super) fn reflect_prism(slash: bool, vx: f32, vy: f32) -> (f32, f32) {
+        let (rx, ry) = if slash { (-vy, -vx) } else { (vy, vx) };
+        let mag = rx.hypot(ry).max(0.001);
+        let spd = vx.hypot(vy).max(6.8);
+        (rx / mag * spd, ry / mag * spd)
+    }
+
+    /// Check if a sliding Cube hits a 45-degree Ice Prism tile and redirect it cleanly at 90 degrees!
+    pub(super) fn check_prism_reflect(&mut self) -> bool {
+        if self.world.player.slide_timer == 0 || self.world.player.wall_hit_cd > 0 {
+            return false;
+        }
+        let cx = self.world.player.px;
+        let cy = self.world.player.py - 12.0;
+        let tx = (cx / 16.0).floor() as i32;
+        let ty = (cy / 16.0).floor() as i32;
+        let t = self.tile_at(tx, ty);
+        if !matches!(t, RoomTile::PrismSlash | RoomTile::PrismBackslash) {
+            return false;
+        }
+        let slash = t == RoomTile::PrismSlash;
+        let (nvx, nvy) = Self::reflect_prism(slash, self.world.player.vx, self.world.player.vy);
+        let p_cx = tx as f32 * 16.0 + 8.0;
+        let p_cy = ty as f32 * 16.0 + 8.0;
+        self.world.player.px = p_cx;
+        self.world.player.py = p_cy + 12.0;
+        self.world.player.vx = nvx;
+        self.world.player.vy = nvy;
+        if nvx > 0.2 {
+            self.world.player.facing_right = true;
+        } else if nvx < -0.2 {
+            self.world.player.facing_right = false;
+        }
+        self.world.player.on_ground = false;
+        self.world.player.slide_timer = SLIDE_FRAMES;
+        self.world.player.is_heavy_launch = true;
+        self.world.player.air_launches_left = 1;
+        self.world.player.wall_hit_cd = 7;
+        self.world.player.shade_glint = 12;
+        self.world.player.squash = -0.32;
+        self.world.fx.hitstop = 2;
+        self.world.fx.shake = 4;
+        self.world.fx.shockwaves.push((p_cx, p_cy, 15, 0x9DEFFF));
+        self.spawn_burst(p_cx, p_cy, 0xE8FCFF, 12);
+        self.audio.trigger(Sfx::Deflect);
+        true
+    }
+
     pub(super) fn ricochet_x(&mut self, dir: f32) {
         self.world.player.wall_hit_cd = 6;
         let spd = (self.world.player.vx.abs() * 0.88).max(3.6);
@@ -406,6 +456,23 @@ impl CubeGame {
             }
 
             let cy = py - 12.0;
+            // 45-degree Ice Prism reflection in aim preview (matches live `check_prism_reflect`!)
+            let p_tx = (px / 16.0).floor() as i32;
+            let p_ty = (cy / 16.0).floor() as i32;
+            let pt = self.tile_at(p_tx, p_ty);
+            if !bounced && matches!(pt, RoomTile::PrismSlash | RoomTile::PrismBackslash) {
+                let (nvx, nvy) = Self::reflect_prism(pt == RoomTile::PrismSlash, vx, vy);
+                px = p_tx as f32 * 16.0 + 8.0;
+                py = p_ty as f32 * 16.0 + 20.0;
+                vx = nvx;
+                vy = nvy;
+                on_ground = false;
+                sim_slide_timer = SLIDE_FRAMES;
+                bounced = true;
+                bounce_pt = Some((px, py - 12.0));
+                pts.push((px, py - 12.0, true));
+                continue;
+            }
             if !bounced {
                 if let Some(b) = bumpers
                     .iter()

@@ -103,7 +103,9 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
     out.push_str("        \"intGridValues\": [\n");
     out.push_str("          { \"value\": 1, \"identifier\": \"Solid\", \"color\": \"#4A4668\", \"tile\": null, \"groupUid\": 0 },\n");
     out.push_str("          { \"value\": 2, \"identifier\": \"Platform\", \"color\": \"#8A6D4F\", \"tile\": null, \"groupUid\": 0 },\n");
-    out.push_str("          { \"value\": 3, \"identifier\": \"Spike\", \"color\": \"#D94B5C\", \"tile\": null, \"groupUid\": 0 }\n");
+    out.push_str("          { \"value\": 3, \"identifier\": \"Spike\", \"color\": \"#D94B5C\", \"tile\": null, \"groupUid\": 0 },\n");
+    out.push_str("          { \"value\": 4, \"identifier\": \"PrismSlash\", \"color\": \"#7CF3FF\", \"tile\": null, \"groupUid\": 0 },\n");
+    out.push_str("          { \"value\": 5, \"identifier\": \"PrismBackslash\", \"color\": \"#5CEBFF\", \"tile\": null, \"groupUid\": 0 }\n");
     out.push_str("        ],\n");
     out.push_str("        \"intGridValuesGroups\": [], \"autoRuleGroups\": [], \"autoSourceLayerDefUid\": null, \"tilesetDefUid\": null, \"tilePivotX\": 0, \"tilePivotY\": 0, \"biomeFieldUid\": null\n");
     out.push_str("      }\n");
@@ -221,6 +223,8 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
                 RoomTile::Solid => '1',
                 RoomTile::Platform => '2',
                 RoomTile::Spike => '3',
+                RoomTile::PrismSlash => '4',
+                RoomTile::PrismBackslash => '5',
             };
             out.push(v);
         }
@@ -358,6 +362,8 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                             1 => RoomTile::Solid,
                             2 => RoomTile::Platform,
                             3 => RoomTile::Spike,
+                            4 => RoomTile::PrismSlash,
+                            5 => RoomTile::PrismBackslash,
                             _ => RoomTile::Air,
                         })
                         .collect();

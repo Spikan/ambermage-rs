@@ -10,8 +10,10 @@ pub const TILE: i32 = 16;
 pub enum RoomTile {
     Air,
     Solid,
-    Platform, // one-way jump-through ledge (hold Down to drop!)
+    Platform,       // one-way jump-through ledge (hold Down to drop!)
     Spike,
+    PrismSlash,     // 45-deg '/' crystal mirror: reflects slides 90 deg (Right<->Up, Left<->Down)
+    PrismBackslash, // 45-deg '\' crystal mirror: reflects slides 90 deg (Left<->Up, Right<->Down)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

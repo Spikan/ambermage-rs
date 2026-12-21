@@ -762,4 +762,38 @@ mod tests {
             "Continuous flat-ground sprint must smoothly flow into Ice-Skate!"
         );
     }
+
+    #[test]
+    fn prism_reflectors_redirect_slides_90_degrees_in_live_physics_and_aim_preview() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.world.mode = Mode::Playing;
+        // Room 1 has PrismSlash (/) at col 23, row 14 (x = 368..384, y = 224..240)
+        g.world.cur_room = 1;
+        g.world.player.px = 344.0;
+        g.world.player.py = 240.0;
+        g.world.player.on_ground = true;
+        g.world.player.aim_dx = 1.0;
+        g.world.player.aim_dy = 0.0;
+        let (pts, bounce) = g.simulate_aim_preview();
+        assert!(bounce.is_some(), "Aiming right into Room 1 PrismSlash must preview a bounce!");
+        let post: Vec<_> = pts.iter().filter(|p| p.2).collect();
+        assert!(
+            post.last().map(|p| p.1 < 200.0).unwrap_or(false),
+            "Sliding right into PrismSlash (/) must preview shooting straight UP!"
+        );
+
+        // Live physics: slide right into the same PrismSlash -> rockets straight UP (vy < -6.0)!
+        g.world.player.px = 364.0;
+        g.world.player.py = 240.0;
+        g.world.player.vx = 6.4;
+        g.world.player.vy = 0.0;
+        g.world.player.slide_timer = 20;
+        g.step_frame(InputState::default(), false, false);
+        assert!(
+            g.world.player.vy < -6.0 && g.world.player.vx.abs() < 0.5,
+            "Live slide right into PrismSlash (/) must launch straight UP! Got vx={}, vy={}",
+            g.world.player.vx,
+            g.world.player.vy
+        );
+    }
 }

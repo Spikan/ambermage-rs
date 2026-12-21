@@ -525,6 +525,33 @@ pub fn draw_room_tiles(
                         }
                     }
                 }
+                RoomTile::PrismSlash | RoomTile::PrismBackslash => {
+                    let slash = t == RoomTile::PrismSlash;
+                    let cx = x + TILE / 2;
+                    let cy = y + TILE / 2;
+                    let pulse = ((tick / 12) % 2) as i32;
+                    radial_glow(fb, cx, cy, 13 + pulse, 0x7CF3FF, 42);
+                    // Crystalline 45-degree beveled wedge
+                    if slash {
+                        fill_triangle(fb, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, x + TILE - 1, y, 0x162C42);
+                        fill_triangle(fb, x + 2, y + TILE - 2, x + TILE - 2, y + TILE - 2, x + TILE - 2, y + 2, 0x3D9AD1);
+                        for k in 0..TILE - 1 {
+                            put_px(fb, x + k, y + TILE - 1 - k, 0xE8FCFF);
+                            if k + 1 < TILE {
+                                put_px(fb, x + k + 1, y + TILE - 1 - k, 0x9DEFFF);
+                            }
+                        }
+                    } else {
+                        fill_triangle(fb, x, y, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, 0x162C42);
+                        fill_triangle(fb, x + 1, y + 2, x + 1, y + TILE - 2, x + TILE - 3, y + TILE - 2, 0x3D9AD1);
+                        for k in 0..TILE - 1 {
+                            put_px(fb, x + k, y + k, 0xE8FCFF);
+                            if k > 0 {
+                                put_px(fb, x + k - 1, y + k, 0x9DEFFF);
+                            }
+                        }
+                    }
+                }
                 RoomTile::Air => {}
             }
         }

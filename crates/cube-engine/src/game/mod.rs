@@ -1344,6 +1344,7 @@ impl CubeGame {
             self.world.player.on_ground = false;
             let block_down_drop = self.is_door_gated_closed(self.world.cur_room, DoorSide::Down);
             self.resolve_y(prev_y, down_now && !block_down_drop);
+            self.check_prism_reflect();
             if !was_ground && self.world.player.on_ground && fall_v > 2.2 {
                 self.world.player.squash = -0.32;
                 self.spawn_dust(self.world.player.px, self.world.player.py, 0.0, 4);
