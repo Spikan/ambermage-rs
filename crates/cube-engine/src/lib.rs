@@ -540,4 +540,128 @@ mod tests {
         g.world.mode = Mode::Playing;
         g.render();
     }
+
+    #[test]
+    fn held_escape_never_strobes_pause_and_cancel_dismisses_title_controls() {
+        let mut g = CubeGame::new(48_000, 0);
+        // Title Screen Controls dismissed cleanly by btn::CANCEL & btn::ESCAPE
+        g.world.mode = Mode::Title;
+        g.world.menu.show_controls = true;
+        g.step_frame(InputState { buttons: btn::CANCEL }, false, false);
+        assert!(!g.world.menu.show_controls, "btn::CANCEL must close Title Controls!");
+        g.step_frame(InputState::default(), false, false);
+
+        g.world.menu.show_controls = true;
+        g.step_frame(InputState { buttons: btn::ESCAPE }, false, false);
+        assert!(!g.world.menu.show_controls, "btn::ESCAPE must close Title Controls!");
+        g.step_frame(InputState::default(), false, false);
+
+        // Holding btn::ESCAPE across 10 consecutive frames in Playing must enter PauseMenu ONCE and stay paused!
+        g.world.mode = Mode::Playing;
+        for f in 0..10 {
+            g.step_frame(InputState { buttons: btn::ESCAPE }, false, false);
+            assert_eq!(
+                g.world.mode,
+                Mode::PauseMenu,
+                "Held Escape strobed out of PauseMenu on frame {f}!"
+            );
+        }
+        // Release Escape, then press again -> returns to Playing cleanly!
+        g.step_frame(InputState::default(), false, false);
+        g.step_frame(InputState { buttons: btn::ESCAPE }, false, false);
+        assert_eq!(g.world.mode, Mode::Playing);
+    }
+
+    #[test]
+    fn cancel_aborts_overwrite_save_and_ashton_seen_and_wins_persist() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.meta.has_save = true;
+        g.meta.wins = 2;
+        g.world.mode = Mode::ConfirmOverwrite;
+        g.world.menu.overwrite_cursor = 0; // "Yes, Begin Anew" highlighted
+        // Pressing B / Circle (btn::CANCEL) must cancel, NEVER confirm save wipe!
+        g.step_frame(InputState { buttons: btn::CANCEL }, false, false);
+        assert_eq!(g.world.mode, Mode::Title);
+        assert!(!g.world.menu.pending_start_new);
+
+        // Flush save preserves ashton_seen across encode/decode
+        g.world.mode = Mode::Playing;
+        g.world.progress.ashton_seen = 0b10101;
+        g.world.progress.gold = 77;
+        g.flush_save();
+        let enc = g.export_meta();
+        let dec = MetaSave::decode(&enc);
+        assert_eq!(dec.ashton_seen, 0b10101);
+        assert_eq!(dec.gold, 77);
+        assert_eq!(dec.wins, 2);
+
+        // Legacy 17-field cube2 saves still decode safely
+        let legacy = "cube2,1,4,31,0,0,1,0,1,0,0,50,2,1,3600,3,5";
+        let leg = MetaSave::decode(legacy);
+        assert!(leg.has_save);
+        assert_eq!(leg.gold, 50);
+        assert_eq!(leg.ashton_seen, 0);
+    }
+
+    #[test]
+    fn coins_bounce_off_solid_walls_and_land_on_platforms_without_embedding() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.world.mode = Mode::Playing;
+        // Room 0 has solid left wall at col 0 (x = 0..16) and platform at row 12 (y = 192, cols 10..15)
+        g.world.player.px = 400.0;
+        g.world.player.py = 240.0;
+        g.world.pickups.push(crate::types::Pickup {
+            kind: crate::types::PickupKind::Coin,
+            x: 20.0,
+            y: 200.0,
+            vx: -6.0,
+            vy: 0.0,
+            life: 540,
+        });
+        g.world.pickups.push(crate::types::Pickup {
+            kind: crate::types::PickupKind::Coin,
+            x: 200.0,
+            y: 188.0,
+            vx: 0.0,
+            vy: 2.0,
+            life: 540,
+        });
+        for _ in 0..8 {
+            g.step_frame(InputState::default(), false, false);
+        }
+        assert_eq!(g.world.pickups.len(), 2);
+        assert!(
+            g.world.pickups[0].x >= 16.0,
+            "Coin embedded into solid left wall: x={}",
+            g.world.pickups[0].x
+        );
+        assert!(
+            g.world.pickups[1].y <= 192.5,
+            "Coin fell through platform: y={}",
+            g.world.pickups[1].y
+        );
+    }
+
+    #[test]
+    fn underside_bell_aim_preview_matches_velocity_direction() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.world.mode = Mode::Playing;
+        // Enter Room 2 (has Tarnished Bell at x=240, y=148, r=12)
+        g.world.cur_room = 2;
+        g.world.player.px = 232.0; // slightly left of bell center (dx < 0)
+        g.world.player.py = 196.0; // below bell
+        g.world.player.on_ground = false;
+        g.world.player.aim_dx = 0.35; // aiming up-and-right (vx > 0) into bottom-left underside!
+        g.world.player.aim_dy = -0.94;
+        let (pts, bounce) = g.simulate_aim_preview();
+        assert!(bounce.is_some(), "Preview must hit the Tarnished Bell!");
+        let post: Vec<_> = pts.iter().filter(|p| p.2).collect();
+        assert!(post.len() >= 2, "Preview must emit post-bounce trajectory points!");
+        let last = post.last().unwrap();
+        assert!(
+            last.0 > 240.0,
+            "Aiming up-right into underside of bell must preview up-right (x > 240), got x={}",
+            last.0
+        );
+    }
 }

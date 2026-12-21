@@ -592,7 +592,7 @@ impl CubeGame {
     pub(super) fn update_pickups(&mut self) {
         let px = self.world.player.px;
         let py = self.world.player.py - 12.0;
-        let floor_y = (self.world.rooms[self.world.cur_room].h as i32 - 2) as f32 * 16.0;
+        let max_y = self.world.rooms[self.world.cur_room].h as f32 * 16.0;
         let mut gold = 0;
         let mut keep = Vec::with_capacity(self.world.pickups.len());
         for mut pk in std::mem::take(&mut self.world.pickups) {
@@ -612,15 +612,24 @@ impl CubeGame {
                 pk.vy = (pk.vy + 0.28).min(5.2);
                 pk.vx *= 0.96;
             }
+            // Horizontal solid-wall collision so coins never embed into masonry
+            let cur_ty = ((pk.y - 2.0) / 16.0).floor() as i32;
+            let next_x = pk.x + pk.vx;
+            let next_tx = (next_x / 16.0).floor() as i32;
+            if self.tile_at(next_tx, cur_ty) == RoomTile::Solid {
+                pk.vx = -pk.vx * 0.5;
+            } else {
+                pk.x = next_x;
+            }
+            // Vertical landing on solid floors & one-way platforms strictly from above
             let prev_y = pk.y;
-            pk.x += pk.vx;
             pk.y += pk.vy;
             if pk.vy >= 0.0 {
                 let tx = (pk.x / 16.0).floor() as i32;
                 let ty = (pk.y / 16.0).floor() as i32;
                 let t = self.tile_at(tx, ty);
-                let hit_plat = t == RoomTile::Platform && prev_y <= ty as f32 * 16.0 + 4.0;
-                if t == RoomTile::Solid || hit_plat {
+                let from_above = prev_y <= ty as f32 * 16.0 + 4.0;
+                if from_above && (t == RoomTile::Solid || t == RoomTile::Platform) {
                     pk.y = ty as f32 * 16.0;
                     if pk.vy.abs() > 1.2 {
                         pk.vy = -pk.vy * 0.45;
@@ -629,13 +638,8 @@ impl CubeGame {
                     }
                 }
             }
-            if pk.y >= floor_y {
-                pk.y = floor_y;
-                if pk.vy.abs() > 1.2 {
-                    pk.vy = -pk.vy * 0.45;
-                } else {
-                    pk.vy = 0.0;
-                }
+            if pk.y > max_y {
+                continue;
             }
             if can_collect && (pk.x - px).abs() < 14.0 && (pk.y - py).abs() < 18.0 {
                 gold += 1;

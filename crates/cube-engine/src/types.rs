@@ -439,6 +439,7 @@ pub struct InputTracker {
     pub prev_start: bool,
     pub prev_map: bool,
     pub prev_cancel: bool,
+    pub prev_escape: bool,
     pub input_device: InputDevice,
     pub analog_x: f32,
     pub analog_y: f32,

@@ -278,6 +278,18 @@ pub extern "C" fn meta_export_prepare() -> u32 {
 }
 
 #[no_mangle]
+pub extern "C" fn flush_save() -> u32 {
+    STATE.with(|s| {
+        if let Some(ref mut st) = *s.borrow_mut() {
+            st.game.flush_save();
+            if st.game.take_meta_dirty() { 1 } else { 0 }
+        } else {
+            0
+        }
+    })
+}
+
+#[no_mangle]
 pub extern "C" fn meta_buf_ptr() -> *const u8 {
     STATE.with(|s| {
         s.borrow()

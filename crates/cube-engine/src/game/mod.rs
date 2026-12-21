@@ -137,6 +137,13 @@ impl CubeGame {
         self.meta.encode()
     }
 
+    /// Flush live progress into `MetaSave` before closing the app or web tab.
+    pub fn flush_save(&mut self) {
+        if self.meta.has_save && self.world.mode != Mode::Title {
+            self.sync_save();
+        }
+    }
+
     pub fn take_meta_dirty(&mut self) -> bool {
         let d = self.meta_dirty;
         self.meta_dirty = false;
@@ -335,6 +342,7 @@ impl CubeGame {
                 prev_start: false,
                 prev_map: false,
                 prev_cancel: false,
+                prev_escape: false,
                 input_device: InputDevice::default(),
                 analog_x: 0.0,
                 analog_y: 0.0,
@@ -562,6 +570,7 @@ impl CubeGame {
         let pause_now = (b & btn::PAUSE) != 0;
         let map_now = (b & btn::MAP) != 0;
         let cancel_now = (b & btn::CANCEL) != 0;
+        let escape_now = (b & btn::ESCAPE) != 0;
         let slide_now = slide_held || slide_btn;
 
         let jump_edge = jump_now && !self.world.input.prev_a;
@@ -573,6 +582,7 @@ impl CubeGame {
         let pause_edge = pause_now && !self.world.input.prev_start;
         let map_edge = map_now && !self.world.input.prev_map;
         let cancel_edge = cancel_now && !self.world.input.prev_cancel;
+        let escape_edge = escape_now && !self.world.input.prev_escape;
 
         self.world.input.prev_a = jump_now;
         self.world.input.prev_b = slide_now;
@@ -584,6 +594,7 @@ impl CubeGame {
         self.world.input.prev_start = pause_now;
         self.world.input.prev_map = map_now;
         self.world.input.prev_cancel = cancel_now;
+        self.world.input.prev_escape = escape_now;
 
         let in_boss = self.room_boss_locked();
 
@@ -633,7 +644,7 @@ impl CubeGame {
         let up_edge = up_edge || wheel < 0;
         let down_edge = down_edge || wheel > 0;
         let menu_ok = jump_edge || pause_edge || m_confirm;
-        let menu_back = slide_edge || cancel_edge || m_cancel;
+        let menu_back = slide_edge || cancel_edge || escape_edge || m_cancel;
 
         match self.world.mode {
             Mode::Title => {
@@ -641,6 +652,8 @@ impl CubeGame {
                 if self.world.menu.show_controls {
                     if jump_edge
                         || slide_edge
+                        || cancel_edge
+                        || escape_edge
                         || pause_edge
                         || map_edge
                         || up_edge
@@ -848,7 +861,7 @@ impl CubeGame {
                 return self.audio.step_frame_stereo_floor(false, false, biome);
             }
             Mode::Playing => {
-                if pause_edge {
+                if pause_edge || escape_edge {
                     self.world.mode = Mode::PauseMenu;
                     self.world.menu.pause_cursor = 0;
                     self.audio.trigger(Sfx::UiConfirm);
@@ -899,11 +912,17 @@ impl CubeGame {
         // Boss 1 (`The Kiln Warden`) drop-in + third-person Cube intro
         if self.world.fx.boss_drop_timer > 0 {
             self.world.fx.boss_drop_timer -= 1;
+            let floor_y = (self.world.rooms[self.world.cur_room].h as i32 - 2) as f32 * 16.0;
             let mut slammed = None;
-            if let Some(boss) = self.world.enemies.first_mut() {
-                if boss.y < 240.0 {
-                    boss.y = (boss.y + 9.0).min(240.0);
-                    if boss.y >= 240.0 {
+            if let Some(boss) = self
+                .world
+                .enemies
+                .iter_mut()
+                .find(|e| e.kind == EnemyKind::KilnWarden)
+            {
+                if boss.y < floor_y {
+                    boss.y = (boss.y + 9.0).min(floor_y);
+                    if boss.y >= floor_y {
                         slammed = Some(boss.x);
                     }
                 }

@@ -189,7 +189,7 @@
 
   <script>
   (() => {
-    const BTN = { A: 1, B: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128, CANCEL: 256 };
+    const BTN = { A: 1, B: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128, CANCEL: 256, ESCAPE: 512 };
     const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d', { alpha: false });
     const loading = document.getElementById('loading');
@@ -358,7 +358,7 @@
       if (!e.repeat) {
         if (e.code === 'KeyM') { musicEnabled = !musicEnabled; togMusic.classList.toggle('on', musicEnabled); }
         if (e.code === 'F6') { stereoWarm = !stereoWarm; }
-        if (e.ctrlKey && e.shiftKey && e.code === 'KeyR' && wasmRestart) { wasmRestart(); }
+        if (e.altKey && e.shiftKey && e.code === 'KeyR' && wasmRestart) { e.preventDefault(); wasmRestart(); }
       }
       keys.add(e.code);
     });
@@ -430,7 +430,7 @@
       if (keys.has('KeyZ') || keys.has('Space')) m |= BTN.A;
       if (keys.has('KeyX') || keys.has('KeyJ')) m |= BTN.B;
       if (keys.has('Enter') || menuPulse > 0) { m |= BTN.START; if (menuPulse > 0) menuPulse--; }
-      if (keys.has('Escape')) { m |= wasmIsInMenu() ? BTN.CANCEL : BTN.START; }
+      if (keys.has('Escape')) { m |= BTN.ESCAPE; }
       if (keys.has('Tab') || keys.has('KeyP') || mapPulse > 0) { m |= BTN.SELECT; if (mapPulse > 0) mapPulse--; }
       let slide = touchSlide || mouseSlideHeld || canvasAimActive || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK') || keys.has('KeyX') || keys.has('KeyJ');
       let prism = touchPrism || mousePrismHeld || keys.has('KeyC') || keys.has('KeyQ') || keys.has('KeyE');
@@ -482,7 +482,7 @@
     let wasmRestart = null;
 
     async function start() {
-      let res = await fetch('./cube_web.wasm?v=20261220c');
+      let res = await fetch('./cube_web.wasm?v=20261220d');
       let instance;
       if (WebAssembly.instantiateStreaming) {
         try {
@@ -556,6 +556,22 @@
           }
         } catch {}
       }
+      function flushAndPersistSave() {
+        if (ex.flush_save && ex.flush_save()) {
+          try {
+            const n = ex.meta_export_prepare();
+            if (n > 0) {
+              const ptr = ex.meta_buf_ptr();
+              const text = new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ptr, n));
+              localStorage.setItem(META_KEY, text);
+            }
+          } catch {}
+        }
+      }
+      window.addEventListener('pagehide', flushAndPersistSave);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushAndPersistSave();
+      });
 
       wasmRestart = () => {
         ensureAudio.unlock();

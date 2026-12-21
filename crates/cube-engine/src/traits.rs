@@ -10,6 +10,7 @@ pub mod btn {
     pub const LEFT: u16 = 1 << 6;
     pub const RIGHT: u16 = 1 << 7;
     pub const CANCEL: u16 = 1 << 8;
+    pub const ESCAPE: u16 = 1 << 9;
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

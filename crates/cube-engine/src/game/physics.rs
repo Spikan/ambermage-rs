@@ -271,17 +271,22 @@ impl CubeGame {
         let cur = self.world.cur_room;
         let bumpers = &self.world.rooms[cur].bumpers;
         let barriers = &self.world.rooms[cur].barriers;
+        let mut sim_slide_timer = SLIDE_FRAMES;
 
         for frame in 1..=36u8 {
             if on_ground {
                 vx *= 0.985;
             }
+            let grav = if sim_slide_timer > 0 {
+                sim_slide_timer -= 1;
+                GRAVITY * 0.58
+            } else {
+                if !on_ground {
+                    vx *= 0.94;
+                }
+                GRAVITY
+            };
             if vy.abs() > 0.25 || !on_ground {
-                let grav = if frame < SLIDE_FRAMES {
-                    GRAVITY * 0.58
-                } else {
-                    GRAVITY
-                };
                 vy = (vy + grav).min(MAX_FALL);
             }
 
@@ -359,6 +364,7 @@ impl CubeGame {
                         py = bot as f32 * 16.0;
                         if vy > 4.2 {
                             vy = -vy * 0.65;
+                            sim_slide_timer = sim_slide_timer.min(8);
                             if !bounced {
                                 bounced = true;
                                 bounce_pt = Some((px, py));
@@ -388,6 +394,7 @@ impl CubeGame {
                         break;
                     } else if vy < -3.5 {
                         vy = -vy * 0.72;
+                        sim_slide_timer = sim_slide_timer.min(10);
                         if !bounced {
                             bounced = true;
                             bounce_pt = Some((px, py - CUBE_H));
@@ -409,7 +416,14 @@ impl CubeGame {
                     let dist = dx.hypot(dy).max(0.001);
                     let (nx, ny) = (dx / dist, dy / dist);
                     let snap = if ny > 0.35 && nx.abs() < 0.55 {
-                        if dx < 0.0 {
+                        let side = if vx.abs() > 0.2 {
+                            vx.signum()
+                        } else if self.world.player.facing_right {
+                            1.0
+                        } else {
+                            -1.0
+                        };
+                        if side < 0.0 {
                             -3.0 * std::f32::consts::FRAC_PI_4
                         } else {
                             -std::f32::consts::FRAC_PI_4

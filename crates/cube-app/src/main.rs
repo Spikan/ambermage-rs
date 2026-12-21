@@ -196,7 +196,7 @@ impl AudioOutput {
     }
 }
 
-fn read_keyboard(win: &Window, in_menu: bool) -> (u16, bool, bool) {
+fn read_keyboard(win: &Window) -> (u16, bool, bool) {
     let mut m = 0u16;
     if win.is_key_down(Key::Left) || win.is_key_down(Key::A) {
         m |= btn::LEFT;
@@ -220,7 +220,7 @@ fn read_keyboard(win: &Window, in_menu: bool) -> (u16, bool, bool) {
         m |= btn::PAUSE;
     }
     if win.is_key_down(Key::Escape) {
-        m |= if in_menu { btn::CANCEL } else { btn::PAUSE };
+        m |= btn::ESCAPE;
     }
     if win.is_key_down(Key::Tab) || win.is_key_down(Key::P) {
         m |= btn::MAP;
@@ -272,10 +272,28 @@ fn load_png_rgba(path: &str) -> Option<(usize, usize, Vec<u8>)> {
     Some((w, h, rgba))
 }
 
-fn reload_external_assets(game: &mut CubeGame) -> (usize, usize, usize) {
+fn resolve_asset_root() -> std::path::PathBuf {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            // If running from target/{debug,release}, step up to workspace root when assets exist there
+            if dir.join("sfx").exists() || dir.join("levels").exists() {
+                return dir.to_path_buf();
+            }
+            if let Some(parent) = dir.parent().and_then(|p| p.parent()) {
+                if parent.join("sfx").exists() || parent.join("levels").exists() {
+                    return parent.to_path_buf();
+                }
+            }
+            return dir.to_path_buf();
+        }
+    }
+    std::path::PathBuf::from(".")
+}
+
+fn reload_external_assets(game: &mut CubeGame, root: &std::path::Path) -> (usize, usize, usize) {
     // 1. LDtk level overrides (`levels/act1.ldtk`)
     let mut rooms_loaded = 0usize;
-    if let Ok(json) = std::fs::read_to_string("levels/act1.ldtk") {
+    if let Ok(json) = std::fs::read_to_string(root.join("levels/act1.ldtk")) {
         if let Ok(n) = game.load_ldtk_json(&json) {
             rooms_loaded = n;
         }
@@ -294,7 +312,8 @@ fn reload_external_assets(game: &mut CubeGame) -> (usize, usize, usize) {
     ];
     let mut sprites_loaded = 0usize;
     for &(path, key) in sprite_files {
-        if let Some((w, h, rgba)) = load_png_rgba(path) {
+        let full = root.join(path);
+        if let Some((w, h, rgba)) = full.to_str().and_then(load_png_rgba) {
             if game.sprites.set_rgba(key, w, h, &rgba) {
                 sprites_loaded += 1;
             }
@@ -323,7 +342,7 @@ fn reload_external_assets(game: &mut CubeGame) -> (usize, usize, usize) {
     ];
     let mut wavs_loaded = 0usize;
     for &(path, kind) in sfx_files {
-        if let Ok(bytes) = std::fs::read(path) {
+        if let Ok(bytes) = std::fs::read(root.join(path)) {
             if game.audio.load_sfx_wav(kind, &bytes) {
                 wavs_loaded += 1;
             }
@@ -347,12 +366,14 @@ fn main() {
     println!("  UP                   : Read Stele / Speak / Rest at Cryo Font / Claim Relic");
     println!("  Enter: Pause Menu    | Tab / P: World Map | M: Music");
 
+    let asset_root = resolve_asset_root();
+    let save_path = asset_root.join(SAVE_FILE);
     let audio = AudioOutput::open();
     let mut game = CubeGame::new(audio.sample_rate, seed);
-    if let Ok(saved) = std::fs::read_to_string(SAVE_FILE) {
+    if let Ok(saved) = std::fs::read_to_string(&save_path) {
         game.load_meta(&saved);
     }
-    let (r_cnt, s_cnt, w_cnt) = reload_external_assets(&mut game);
+    let (r_cnt, s_cnt, w_cnt) = reload_external_assets(&mut game, &asset_root);
     println!("Assets: {r_cnt} LDtk rooms, {s_cnt} PNG sprites, {w_cnt} WAV SFX (press F5 to hot-reload)");
     let mut pads = GamepadManager::new();
 
@@ -383,7 +404,7 @@ fn main() {
             game.audio.music_enabled = !game.audio.music_enabled;
         }
         if win.is_key_pressed(Key::F5, KeyRepeat::No) {
-            let (r_cnt, s_cnt, w_cnt) = reload_external_assets(&mut game);
+            let (r_cnt, s_cnt, w_cnt) = reload_external_assets(&mut game, &asset_root);
             println!("Hot-reloaded: {r_cnt} LDtk rooms, {s_cnt} PNG sprites, {w_cnt} WAV SFX");
             game.world.fx.banner = Some((
                 "Assets Reloaded".into(),
@@ -409,7 +430,7 @@ fn main() {
         }
 
         let in_menu = game.world.mode != cube_engine::Mode::Playing;
-        let (kb_mask, kb_slide, kb_spikes) = read_keyboard(&win, in_menu);
+        let (kb_mask, kb_slide, kb_spikes) = read_keyboard(&win);
         let pad = pads.poll();
         let (mut aim_x, mut aim_y) = (pad.aim_x, pad.aim_y);
         let mouse_slide = win.get_mouse_down(MouseButton::Left);
@@ -486,7 +507,7 @@ fn main() {
         }
 
         if game.take_meta_dirty() {
-            let _ = std::fs::write(SAVE_FILE, game.export_meta());
+            let _ = std::fs::write(&save_path, game.export_meta());
         }
 
         game.render();
@@ -500,7 +521,8 @@ fn main() {
             next_frame = now;
         }
     }
+    game.flush_save();
     if game.meta.has_save {
-        let _ = std::fs::write(SAVE_FILE, game.export_meta());
+        let _ = std::fs::write(&save_path, game.export_meta());
     }
 }
