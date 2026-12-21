@@ -539,7 +539,9 @@ const KILN_WARDEN_SPRITE: &[&str] = &[
 
 pub fn draw_kiln_warden(fb: &mut [u32], cx: i32, by: i32, hurt: bool, telegraph: bool, tick: u32) {
     let squash = if telegraph { 4 } else { ((tick / 18) % 2) as i32 };
-    fill_ellipse_alpha(fb, cx, by - 1, 23, 4, 0x05030B, 165);
+    if by >= 224 {
+        fill_ellipse_alpha(fb, cx, by - 1, 23, 4, 0x05030B, 165);
+    }
     radial_glow(fb, cx, by - 22 + squash, if telegraph { 42 } else { 32 }, 0xFF6B2B, if telegraph { 86 } else { 44 });
     let sway = ((tick as f32 * 0.12).sin() * 2.5) as i32;
     for row in 0..22i32 {

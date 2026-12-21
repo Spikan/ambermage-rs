@@ -296,16 +296,49 @@ pub fn draw_biome_backdrop(
             }
         }
         3 => {
-            // The First Kiln: glowing arched furnace grate, ember mist & warm stonework
+            // The First Kiln: glowing arched furnace grate clipped inside the lancet curve, ember bed & chains
             let kx = 240 + par_far;
-            let pulse = ((tick as f32 * 0.08).sin() * 10.0) as u32;
-            radial_glow(fb, kx, 168 + sy_off, 118, 0xFF6624, 52 + pulse);
-            draw_lancet(fb, kx, 88 + sy_off, 54, 146, 0x1A0B0F, 240);
-            for gx in (kx - 40..=kx + 40).step_by(12) {
-                fill_rect_alpha(fb, gx, 112 + sy_off, 5, 114, 0xFF7B33, 108);
+            let pulse = ((tick as f32 * 0.08).sin() * 12.0) as u32;
+            radial_glow(fb, kx, 168 + sy_off, 128, 0xFF5A1F, 56 + pulse);
+            draw_lancet(fb, kx, 84 + sy_off, 58, 152, 0x0F0709, 250);
+            draw_lancet(fb, kx, 88 + sy_off, 53, 146, 0x2B0C0E, 240);
+            // Inner glowing firebox clipped cleanly to the lancet span
+            let arch_h = 52 + 26;
+            for row in 0..144i32 {
+                let py = 90 + row + sy_off;
+                if !(0..SCREEN_H as i32).contains(&py) {
+                    continue;
+                }
+                let span = if row < arch_h {
+                    let t = row as f32 / arch_h as f32;
+                    (50.0 * t.sqrt()).round() as i32
+                } else {
+                    50
+                };
+                // Glowing ember core brighter near bottom
+                let ember_col = if row > 112 { 0xFF8C3B } else if row > 72 { 0xFF6024 } else { 0xB83218 };
+                let alpha = 44 + (row as u32 / 3).min(56);
+                fill_rect_alpha(fb, kx - span, py, span * 2, 1, ember_col, alpha);
+                // Vertical wrought-iron grate bars strictly inside arch curve
+                for gx in (kx - 36..=kx + 36).step_by(12) {
+                    if gx >= kx - span + 2 && gx <= kx + span - 5 {
+                        fill_rect(fb, gx, py, 3, 1, 0x1A0B0F);
+                        put_px(fb, gx + 3, py, 0x4A1D1B);
+                    }
+                }
+                // Horizontal iron crossbars clipped cleanly inside the arch span
+                if (row == 42 || row == 60 || row == 78 || row == 96 || row == 114 || row == 132) {
+                    fill_rect(fb, kx - span, py, span * 2, 3, 0x16090C);
+                }
             }
-            for gy in (132..220).step_by(18) {
-                fill_rect(fb, kx - 48, gy + sy_off, 96, 3, 0x1D0B0F);
+            // Glowing slag/ember bed at bottom of grate
+            fill_rect_alpha(fb, kx - 48, 224 + sy_off, 96, 8, 0xFF9E44, 105 + pulse);
+            // Flanking heavy hanging furnace chains
+            for &cx_off in &[-82, 82] {
+                let cx = kx + cx_off;
+                for link in (30..168).step_by(8) {
+                    fill_rect(fb, cx - 1, link + sy_off, 3, 5, if (link / 8) % 2 == 0 { 0x4E3336 } else { 0x241317 });
+                }
             }
         }
         _ => {

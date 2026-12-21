@@ -1238,12 +1238,10 @@ impl CubeGame {
     fn render_title_screen(&self, fb: &mut [u32]) {
         for y in 0..SCREEN_H {
             let t = y as u32;
-            let (r, g, b) = if t < 165 {
-                (10 + t / 9, 12 + t / 13, 30 + t / 8)
-            } else {
-                let h = t - 165;
-                (30 + h / 3, 18 + h / 6, 40 - (h / 5).min(20))
-            };
+            // Smooth twilight indigo-to-plum gradient with zero hard horizon seam
+            let r = 10 + t / 7 + (t.saturating_sub(150) / 5);
+            let g = 12 + t / 11;
+            let b = 28 + t / 10 - (t.saturating_sub(180) / 6).min(16);
             fb[y * SCREEN_W..(y + 1) * SCREEN_W].fill((r.min(255) << 16) | (g.min(255) << 8) | b.min(255));
         }
         for s in 0..54u32 {
@@ -1259,25 +1257,40 @@ impl CubeGame {
         fill_circle(fb, mx - 8, my - 6, 6, 0xBFE8F5);
         fill_circle(fb, mx + 10, my + 7, 5, 0xB2DFEE);
 
+        // Two-layer twilight mountain range behind the distant Belfry keep
         for x in 0..SCREEN_W as i32 {
-            let ridge = 188 + ((x as f32 * 0.018).sin() * 14.0) as i32 + ((x as f32 * 0.045).cos() * 6.0) as i32;
-            fill_rect(fb, x, ridge, 1, SCREEN_H as i32 - ridge, 0x161229);
+            let xf = x as f32;
+            let far_r = 166 + ((xf * 0.013 + 0.8).sin() * 18.0) as i32 + ((xf * 0.031).cos() * 7.0) as i32;
+            fill_rect(fb, x, far_r, 1, SCREEN_H as i32 - far_r, 0x1D1936);
+            let ridge = 190 + ((xf * 0.019).sin() * 13.0) as i32 + ((xf * 0.045).cos() * 5.0) as i32;
+            fill_rect(fb, x, ridge, 1, SCREEN_H as i32 - ridge, 0x141024);
+        }
+        // Distant curtain wall & crenellations tying the castle towers together
+        fill_rect(fb, 276, 178, 168, 50, 0x120D20);
+        for bx in (278..442).step_by(10) {
+            fill_rect(fb, bx, 173, 5, 5, 0x120D20);
         }
         for &(tx, th, w) in &[(266, 80, 20), (378, 138, 24), (426, 100, 28)] {
-            fill_rect(fb, tx, 228 - th, w, th, 0x120D20);
-            fill_triangle(fb, tx - 2, 228 - th, tx + w + 2, 228 - th, tx + w / 2, 228 - th - 26, 0x120D20);
+            fill_rect(fb, tx, 228 - th, w, th, 0x100B1C);
+            fill_triangle(fb, tx - 3, 228 - th, tx + w + 3, 228 - th, tx + w / 2, 228 - th - 28, 0x100B1C);
             let wcol = if (self.world.tick / 24 + tx as u32) % 3 == 0 { 0xFFD23F } else { 0xD9531A };
             fill_rect(fb, tx + w / 2 - 2, 228 - th + 16, 4, 12, wcol);
             radial_glow(fb, tx + w / 2, 228 - th + 22, 16, 0xFF9F43, 38);
         }
         fill_rect(fb, 0, 224, SCREEN_W as i32, 46, 0x110B1A);
         fill_rect(fb, 0, 224, SCREEN_W as i32, 3, 0x5C4D7D);
+        // Subtle drifting ground mist along causeway rim
+        for m in 0..4i32 {
+            let mxx = ((m * 130 + (self.world.tick as i32 / 5)) % (SCREEN_W as i32 + 100)) - 50;
+            fill_ellipse_alpha(fb, mxx, 223, 58, 7, 0x4A5C88, 36);
+        }
         for &fx in &[294, 412] {
             let fl = ((self.world.tick as f32 * 0.3 + fx as f32).sin() * 2.0) as i32;
             radial_glow(fb, fx, 206, 42 + fl * 2, 0xFF8838, 66);
             fill_rect(fb, fx - 6, 214, 12, 10, 0x2D233D);
             fill_ellipse_alpha(fb, fx, 209, 5, 6 + fl.max(0), 0xFF7B29, 250);
             fill_circle(fb, fx, 210, 3, 0xFFF7B8);
+            fill_rect_alpha(fb, fx - 14, 224, 28, 2, 0xFF9F43, 110);
         }
 
         draw_the_cube(fb, 336, 224, true, true, false, false, false, false, SpikeFace::Right, false, 0.0, if (self.world.tick / 35) % 4 == 0 { 8 } else { 0 }, self.world.tick);

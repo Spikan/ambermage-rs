@@ -17448,31 +17448,6 @@
             {
               "__identifier": "Torch",
               "__grid": [
-                15,
-                8
-              ],
-              "__pivot": [
-                0.5,
-                1
-              ],
-              "__tags": [],
-              "__tile": null,
-              "__smartColor": "#FFFFFF",
-              "iid": "00000000-0000-4000-8000-0000000004ac",
-              "width": 8,
-              "height": 16,
-              "defUid": 18,
-              "px": [
-                240,
-                132
-              ],
-              "fieldInstances": [],
-              "__worldX": 752,
-              "__worldY": 1652
-            },
-            {
-              "__identifier": "Torch",
-              "__grid": [
                 24,
                 9
               ],
