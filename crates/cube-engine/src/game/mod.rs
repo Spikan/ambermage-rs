@@ -304,7 +304,7 @@ impl CubeGame {
                 aim_dy: 0.0,
                 aim_ticks: 0,
                 air_launches_left: 1,
-                bell_combo: 0,
+                bell_pitch_step: 0,
                 run_ticks_dir: 0,
                 squash: 0.0,
                 shade_glint: 0,
@@ -1162,9 +1162,7 @@ impl CubeGame {
         } else if self.world.player.slide_timer > 0 {
             self.world.player.slide_timer -= 1;
             if self.world.tick % 2 == 0 {
-                let acol = if self.world.player.bell_combo > 0 {
-                    0xFFF2A6
-                } else if self.world.player.is_heavy_launch {
+                let acol = if self.world.player.is_heavy_launch {
                     0x9DEFFF
                 } else {
                     0x4CE3FF

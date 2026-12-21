@@ -746,7 +746,7 @@ mod tests {
     }
 
     #[test]
-    fn continuous_run_flows_into_ice_skate_and_bank_shot_awards_bonus_damage() {
+    fn continuous_run_flows_into_ice_skate() {
         let mut g = CubeGame::new(48_000, 0);
         g.world.mode = Mode::Playing;
         assert!(!g.world.player.skating);
@@ -756,35 +756,6 @@ mod tests {
         assert!(
             g.world.player.skating,
             "Continuous flat-ground sprint must smoothly flow into Ice-Skate!"
-        );
-
-        // Bank-shot off wall increments bell_combo and deals +1 bonus damage on impact
-        g.world.player.bell_combo = 1;
-        g.world.player.slide_timer = 14;
-        g.world.player.is_heavy_launch = true;
-        g.world.enemies.push(crate::types::Enemy {
-            kind: crate::rooms::EnemyKind::KilnBrute,
-            x: g.world.player.px + 4.0,
-            y: g.world.player.py,
-            vx: 0.0,
-            vy: 0.0,
-            hp: 7,
-            max_hp: 7,
-            facing_right: false,
-            alive: true,
-            hurt_flash: 0,
-            stagger: 0,
-            timer: 0,
-            telegraph: false,
-        });
-        g.step_frame(InputState::default(), false, false);
-        assert_eq!(
-            g.world.enemies[0].hp, 4,
-            "Heavy launch (2) + Bank-Shot bonus (1) must deal 3 dmg (7 -> 4)!"
-        );
-        assert!(
-            g.world.fx.dmg_pops.iter().any(|p| p.text == "BANK!"),
-            "Bank-Shot hit must display BANK! callout!"
         );
     }
 }
