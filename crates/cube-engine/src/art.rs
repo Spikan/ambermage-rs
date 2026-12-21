@@ -112,16 +112,19 @@ pub fn draw_biome_backdrop(
             fill_circle(fb, mx, 72 + sy_off, 23, 0xEAF8FF);
             fill_circle(fb, mx - 6, 67 + sy_off, 5, 0xC4DFED);
             fill_circle(fb, mx + 8, 79 + sy_off, 4, 0xC4DFED);
+            // Layered twilight snowy mountain silhouettes (far haze + deep foreground ridge)
             for x in 0..SCREEN_W as i32 {
                 let xf = (x - par_far) as f32;
-                let h = 166 + ((xf * 0.021).sin() * 16.0) as i32 + ((xf * 0.048).cos() * 6.0) as i32;
-                fill_rect_alpha(fb, x, h + sy_off, 1, SCREEN_H as i32 - h, 0x1E2E47, 215);
-                put_px(fb, x, h + sy_off, 0x8BA8CE);
+                let h_far = 148 + ((xf * 0.015).sin() * 22.0) as i32 + ((xf * 0.037).cos() * 8.0) as i32;
+                fill_rect(fb, x, h_far + sy_off, 1, SCREEN_H as i32 - h_far, 0x1A2540);
+                let h_near = 178 + ((xf * 0.023 + 1.2).sin() * 14.0) as i32 + ((xf * 0.052).cos() * 5.0) as i32;
+                fill_rect(fb, x, h_near + sy_off, 1, SCREEN_H as i32 - h_near, 0x0F1526);
+                put_px(fb, x, h_near + sy_off, 0x3D567A);
             }
             for &bx in &[96, 256, 412] {
                 let x = bx + par;
-                fill_rect_alpha(fb, x - 14, 110 + sy_off, 28, 130, 0x1A2538, 195);
-                fill_rect_alpha(fb, x - 16, 108 + sy_off, 32, 4, 0x99B6D9, 185);
+                fill_rect_alpha(fb, x - 14, 118 + sy_off, 28, 122, 0x12182B, 225);
+                fill_rect_alpha(fb, x - 16, 116 + sy_off, 32, 3, 0x4E6A8F, 190);
             }
             for s in 0..32u32 {
                 let sx = ((s * 67 + 13 + (tick / 2)) % (SCREEN_W as u32)) as i32;
@@ -240,10 +243,10 @@ pub fn draw_room_tiles(
             match t {
                 RoomTile::Solid => {
                     let h = tile_hash(tx, ty, b.id as u32 + 13);
-                    let jitter = ((h % 13) as i32) - 6;
-                    let base = tint(b.stone_dark, jitter);
-                    let face = tint(b.stone_mid, jitter);
-                    let mortar = tint(b.stone_edge, -8);
+                    let jitter = ((h % 9) as i32) - 4;
+                    let base = tint(b.stone_dark, jitter - 4);
+                    let face = tint(b.stone_mid, jitter - 6);
+                    let mortar = tint(b.stone_edge, -12);
 
                     fill_rect(fb, x, y, TILE, TILE, mortar);
                     let off = if (tx + ty) % 2 == 0 { 0 } else { 4 };
@@ -253,8 +256,8 @@ pub fn draw_room_tiles(
                     }
                     fill_rect(fb, x + 1, y + 8, 5, 7, base);
                     fill_rect(fb, x + 7, y + 8, 8, 7, face);
-                    fill_rect(fb, x + 1, y + 1, 6, 1, b.stone_hi);
-                    fill_rect(fb, x + 7, y + 8, 6, 1, tint(b.stone_hi, -16));
+                    fill_rect(fb, x + 1, y + 1, 6, 1, tint(b.stone_hi, -28));
+                    fill_rect(fb, x + 7, y + 8, 6, 1, tint(b.stone_hi, -38));
                     if h % 7 == 0 {
                         put_px(fb, x + 4, y + 4, mortar);
                         put_px(fb, x + 5, y + 5, mortar);
