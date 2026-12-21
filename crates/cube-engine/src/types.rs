@@ -387,7 +387,8 @@ pub struct PlayerState {
     pub aim_dy: f32,
     pub aim_ticks: u16,
     pub air_launches_left: u8, // 1 per ground/wall touch; refreshed by Tarnished Bells & Censer Wisps!
-    pub bell_combo: u8,
+    pub bell_combo: u8,        // Airborne bank-shot/bell/wisp chain count (+1 Bank-Shot dmg & ascending pitch!)
+    pub run_ticks_dir: u8,     // Continuous flat-ground run frames (smoothly flows into Ice-Skate!)
     pub squash: f32,
     pub shade_glint: u8,
     pub enemy_hit_cd: u8,

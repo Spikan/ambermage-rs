@@ -305,6 +305,7 @@ impl CubeGame {
                 aim_ticks: 0,
                 air_launches_left: 1,
                 bell_combo: 0,
+                run_ticks_dir: 0,
                 squash: 0.0,
                 shade_glint: 0,
                 enemy_hit_cd: 0,
@@ -1161,7 +1162,9 @@ impl CubeGame {
         } else if self.world.player.slide_timer > 0 {
             self.world.player.slide_timer -= 1;
             if self.world.tick % 2 == 0 {
-                let acol = if self.world.player.is_heavy_launch {
+                let acol = if self.world.player.bell_combo > 0 {
+                    0xFFF2A6
+                } else if self.world.player.is_heavy_launch {
                     0x9DEFFF
                 } else {
                     0x4CE3FF
@@ -1183,10 +1186,29 @@ impl CubeGame {
                     }
                 } else {
                     self.world.player.vx *= 0.985;
+                    // Flowing out of a grounded Ice Tackle while holding direction enters Ice-Skate seamlessly!
+                    if self.world.player.slide_timer == 0
+                        && ((right_now && self.world.player.vx > 1.5)
+                            || (left_now && self.world.player.vx < -1.5))
+                    {
+                        self.world.player.skating = true;
+                        self.world.player.run_ticks_dir = 26;
+                    }
                 }
             }
         } else if right_now && !left_now {
+            if !self.world.player.facing_right {
+                self.world.player.run_ticks_dir = 0;
+            }
             self.world.player.facing_right = true;
+            if self.world.player.on_ground && !self.world.player.skating && !self.world.player.spikes_out {
+                self.world.player.run_ticks_dir = self.world.player.run_ticks_dir.saturating_add(1);
+                if self.world.player.run_ticks_dir >= 26 {
+                    self.world.player.skating = true;
+                    self.spawn_dust(self.world.player.px - 6.0, self.world.player.py, -1.0, 2);
+                    self.audio.trigger(Sfx::Skate);
+                }
+            }
             if !self.world.player.on_ground && self.world.player.skating && self.world.player.vx > target_spd {
                 // Preserve high skate/launch air momentum!
             } else {
@@ -1196,7 +1218,18 @@ impl CubeGame {
                 self.spawn_dust(self.world.player.px - 6.0, self.world.player.py, -0.7, 1);
             }
         } else if left_now && !right_now {
+            if self.world.player.facing_right {
+                self.world.player.run_ticks_dir = 0;
+            }
             self.world.player.facing_right = false;
+            if self.world.player.on_ground && !self.world.player.skating && !self.world.player.spikes_out {
+                self.world.player.run_ticks_dir = self.world.player.run_ticks_dir.saturating_add(1);
+                if self.world.player.run_ticks_dir >= 26 {
+                    self.world.player.skating = true;
+                    self.spawn_dust(self.world.player.px + 6.0, self.world.player.py, 1.0, 2);
+                    self.audio.trigger(Sfx::Skate);
+                }
+            }
             if !self.world.player.on_ground && self.world.player.skating && self.world.player.vx < -target_spd {
                 // Preserve high skate/launch air momentum!
             } else {
@@ -1206,6 +1239,7 @@ impl CubeGame {
                 self.spawn_dust(self.world.player.px + 6.0, self.world.player.py, 0.7, 1);
             }
         } else if self.world.player.on_ground {
+            self.world.player.run_ticks_dir = 0;
             self.world.player.vx *= if self.world.player.skid_timer > 0 { 0.76 } else { 0.65 };
             if self.world.player.vx.abs() < 0.25 {
                 self.world.player.vx = 0.0;

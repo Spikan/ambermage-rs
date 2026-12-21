@@ -4889,6 +4889,31 @@
               "fieldInstances": [],
               "__worldX": 2140,
               "__worldY": 754
+            },
+            {
+              "__identifier": "Bell",
+              "__grid": [
+                15,
+                10
+              ],
+              "__pivot": [
+                0.5,
+                1
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FFFFFF",
+              "iid": "00000000-0000-4000-9000-0000000005b1",
+              "width": 24,
+              "height": 24,
+              "defUid": 11,
+              "px": [
+                240,
+                168
+              ],
+              "fieldInstances": [],
+              "__worldX": 1264,
+              "__worldY": 460
             }
           ]
         },
@@ -11133,6 +11158,31 @@
               "fieldInstances": [],
               "__worldX": 1622,
               "__worldY": 1060
+            },
+            {
+              "__identifier": "Bell",
+              "__grid": [
+                15,
+                9
+              ],
+              "__pivot": [
+                0.5,
+                1
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FFFFFF",
+              "iid": "00000000-0000-4000-9000-0000000012b1",
+              "width": 24,
+              "height": 24,
+              "defUid": 11,
+              "px": [
+                240,
+                152
+              ],
+              "fieldInstances": [],
+              "__worldX": 1264,
+              "__worldY": 460
             }
           ]
         },
@@ -19624,6 +19674,47 @@
               "fieldInstances": [],
               "__worldX": 600,
               "__worldY": 1058
+            },
+            {
+              "__identifier": "Enemy",
+              "__grid": [
+                16,
+                15
+              ],
+              "__pivot": [
+                0.5,
+                1
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FFFFFF",
+              "iid": "00000000-0000-4000-8000-0000000022e1",
+              "width": 16,
+              "height": 24,
+              "defUid": 10,
+              "px": [
+                256,
+                240
+              ],
+              "fieldInstances": [
+                {
+                  "__identifier": "kind",
+                  "__type": "String",
+                  "__value": "ShieldAcolyte",
+                  "__tile": null,
+                  "defUid": 30,
+                  "realEditorValues": [
+                    {
+                      "id": "V_String",
+                      "params": [
+                        "ShieldAcolyte"
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "__worldX": 2252,
+              "__worldY": 1152
             }
           ]
         },

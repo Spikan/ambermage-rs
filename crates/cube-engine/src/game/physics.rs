@@ -203,6 +203,7 @@ impl CubeGame {
         self.world.player.vx = dir * spd;
         self.world.player.facing_right = dir > 0.0;
         self.world.player.slide_timer = (self.world.player.slide_timer + 6).min(SLIDE_FRAMES);
+        self.world.player.bell_combo = (self.world.player.bell_combo + 1).min(8);
         self.world.player.shade_glint = 10;
         self.world.player.squash = -0.34;
         self.world.fx.hitstop = 2;
@@ -211,8 +212,8 @@ impl CubeGame {
         self.spawn_burst(
             self.world.player.px - dir * HALF_W,
             self.world.player.py - 12.0,
-            0x9DEFFF,
-            7,
+            0xFFF2A6,
+            8,
         );
     }
 
@@ -469,7 +470,9 @@ impl CubeGame {
                         self.world.player.vy = 0.0;
                         self.world.player.on_ground = true;
                         self.world.player.air_launches_left = 1;
-                        self.world.player.bell_combo = 0;
+                        if self.world.player.slide_timer == 0 {
+                            self.world.player.bell_combo = 0;
+                        }
                     }
                     break;
                 } else if t == RoomTile::Spike {

@@ -403,12 +403,13 @@ impl CubeGame {
                             && ((px >= e.x) == e.facing_right)
                             && !from_above
                             && !spike_aligned;
+                        let bank_bonus = if self.world.player.bell_combo > 0 { 1 } else { 0 };
                         let dmg = if blocked_by_shield {
                             0
                         } else if spike_aligned {
-                            base_dmg + 2
+                            base_dmg + 2 + bank_bonus
                         } else {
-                            base_dmg
+                            base_dmg + bank_bonus
                         };
                         let refreshes_air = e.kind == EnemyKind::CenserWisp;
                         hit_event = Some((ei, e.x, ey_mid, dmg, b_dir, refreshes_air));
@@ -427,8 +428,12 @@ impl CubeGame {
 
         if let Some((ei, ex, ey, dmg, bounced_dir, refreshes_air)) = hit_event {
             self.world.player.enemy_hit_cd = 7;
+            let chain = self.world.player.bell_combo;
             if refreshes_air {
                 self.world.player.air_launches_left = 1;
+                let pitch = self.world.player.bell_combo.min(8);
+                self.world.player.bell_combo = (self.world.player.bell_combo + 1).min(8);
+                self.audio.trigger_bounce(pitch);
             }
             if dmg == 0 {
                 self.world.player.vx = bounced_dir * 4.4;
@@ -447,8 +452,22 @@ impl CubeGame {
                 self.world.player.vy = if refreshes_air { -4.6 } else { -3.6 };
                 self.world.player.slide_timer = 16;
                 self.world.player.shade_glint = 12;
-                self.world.fx.hitstop = 4;
-                self.world.fx.shake = 5;
+                self.world.fx.hitstop = if chain > 0 { 5 } else { 4 };
+                self.world.fx.shake = if chain > 0 { 6 } else { 5 };
+                if chain > 0 {
+                    let label = if chain >= 2 {
+                        format!("CHAIN x{}", chain + 1)
+                    } else {
+                        "BANK!".to_string()
+                    };
+                    self.world.fx.dmg_pops.push(DamagePop {
+                        x: ex,
+                        y: ey - 30.0,
+                        text: label,
+                        color: 0xFFF2A6,
+                        life: 32,
+                    });
+                }
                 self.damage_enemy(ei, dmg, ex, ey);
                 if refreshes_air {
                     self.trigger_bell_clapper_aoe(ex, ey);
