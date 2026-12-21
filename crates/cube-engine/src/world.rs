@@ -303,10 +303,10 @@ pub fn build_world() -> Vec<WorldRoom> {
         x: 168.0,
         y: 240.0,
         flag_bit: 5,
-        inscription: "Beyond stands the First Warden, chained forever to stoke the ember.",
+        inscription: "Beyond stands the First Warden. Slide cleanly through his embers to hurl them back.",
         cube_lines: vec![
             "Getting real toasty next door. Shades are fogging up.",
-            "If Ashton rented a whole furnace knight for a bit, respect, uh, yeah?",
+            "Good thing there's a Cryo Font right here. If Ashton rented a furnace knight, respect, uh, yeah?",
         ],
     });
 

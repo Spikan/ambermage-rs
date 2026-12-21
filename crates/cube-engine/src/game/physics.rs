@@ -469,12 +469,16 @@ impl CubeGame {
                         self.world.player.vy = 0.0;
                         self.world.player.on_ground = true;
                         self.world.player.air_launches_left = 1;
+                        self.world.player.bell_combo = 0;
                     }
                     break;
                 } else if t == RoomTile::Spike {
-                    if self.world.player.slide_timer > 0 {
+                    let spike_pogo = self.world.player.spikes_out
+                        && self.world.player.spike_face == SpikeFace::Down;
+                    if self.world.player.slide_timer > 0 || spike_pogo {
                         self.world.player.py = bot as f32 * 16.0;
                         self.world.player.vy = -6.2;
+                        self.world.player.air_launches_left = 1;
                         self.audio.trigger(Sfx::Deflect);
                         self.spawn_burst(self.world.player.px, self.world.player.py - 2.0, 0x9DEFFF, 6);
                     } else {

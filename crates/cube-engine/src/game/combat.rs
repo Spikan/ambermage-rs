@@ -81,7 +81,9 @@ impl CubeGame {
             self.world.fx.shake = 4;
             self.world.fx.shockwaves.push((bx, by, 15, 0xFFF2A6));
             self.spawn_burst(bx, by, 0x9DEFFF, 10);
-            self.audio.trigger_bounce(2);
+            let combo = self.world.player.bell_combo.min(8);
+            self.world.player.bell_combo = (self.world.player.bell_combo + 1).min(8);
+            self.audio.trigger_bounce(combo);
             self.trigger_bell_clapper_aoe(bx, by);
         }
     }
@@ -388,13 +390,22 @@ impl CubeGame {
                     if self.world.player.enemy_hit_cd == 0 {
                         let b_dir = if px < e.x { -1.0 } else { 1.0 };
                         let from_above = (py - 5.0) < (e.y - eh + 6.0) && self.world.player.vy > 0.2;
+                        let dx_foe = e.x - px;
+                        let dy_foe = ey_mid - (py - 12.0);
+                        let spike_aligned = self.world.player.spikes_out
+                            && match self.world.player.spike_face {
+                                SpikeFace::Right => dx_foe >= -4.0,
+                                SpikeFace::Left => dx_foe <= 4.0,
+                                SpikeFace::Down => dy_foe >= -4.0,
+                                SpikeFace::Up => dy_foe <= 4.0,
+                            };
                         let blocked_by_shield = e.kind == EnemyKind::ShieldAcolyte
                             && ((px >= e.x) == e.facing_right)
                             && !from_above
-                            && !self.world.player.spikes_out;
+                            && !spike_aligned;
                         let dmg = if blocked_by_shield {
                             0
-                        } else if self.world.player.spikes_out {
+                        } else if spike_aligned {
                             base_dmg + 2
                         } else {
                             base_dmg
@@ -452,20 +463,24 @@ impl CubeGame {
         let mut killed = false;
         let mut is_boss = false;
         let mut entered_p2 = false;
+        let mut dead_kind = EnemyKind::AshHusk;
         if let Some(e) = self.world.enemies.get_mut(ei) {
             if !e.alive {
                 return;
             }
             is_boss = e.kind == EnemyKind::KilnWarden;
+            dead_kind = e.kind;
             let prev_hp = e.hp;
             e.hp -= dmg;
             e.hurt_flash = 6;
             if is_boss && prev_hp > e.max_hp / 2 && e.hp <= e.max_hp / 2 && e.hp > 0 {
                 entered_p2 = true;
             }
-            if is_boss && (dmg >= 3 || self.world.player.spikes_out) {
-                e.stagger = 20;
-            } else if !is_boss {
+            if is_boss {
+                if entered_p2 || (e.stagger == 0 && dmg >= 4) {
+                    e.stagger = 20;
+                }
+            } else {
                 e.stagger = 10;
             }
             if e.hp <= 0 {
@@ -505,18 +520,40 @@ impl CubeGame {
             ));
             self.spawn_burst(ex, ey, 0x7CF3FF, if is_boss { 28 } else { 12 });
             self.audio.trigger(Sfx::Kill);
-            if !is_boss {
-                let drops = if self.world.progress.stats.double_gold { 6 } else { 3 };
-                for k in 0..drops {
-                    self.world.pickups.push(Pickup {
-                        kind: PickupKind::Coin,
-                        x: ex,
-                        y: ey,
-                        vx: (k as f32 - (drops as f32 * 0.5)) * 0.9,
-                        vy: -2.6,
-                        life: 540,
-                    });
-                }
+            let base_gold = match dead_kind {
+                EnemyKind::AshHusk | EnemyKind::CenserWisp => 2,
+                EnemyKind::ShieldAcolyte => 4,
+                EnemyKind::KilnBrute => 6,
+                EnemyKind::KilnWarden => 10,
+            };
+            let drops = if self.world.progress.stats.double_gold {
+                base_gold * 2
+            } else {
+                base_gold
+            };
+            for k in 0..drops {
+                self.world.pickups.push(Pickup {
+                    kind: PickupKind::Coin,
+                    x: ex,
+                    y: ey,
+                    vx: (k as f32 - (drops as f32 * 0.5)) * 0.7,
+                    vy: -2.6,
+                    life: 540,
+                });
+            }
+            if !is_boss
+                && self.world.player.hp < self.world.progress.stats.max_hp
+                && (dead_kind == EnemyKind::KilnBrute
+                    || (self.world.tick + self.world.progress.gold) % 4 == 0)
+            {
+                self.world.pickups.push(Pickup {
+                    kind: PickupKind::Heart,
+                    x: ex,
+                    y: ey - 4.0,
+                    vx: 0.0,
+                    vy: -3.2,
+                    life: 540,
+                });
             }
         } else {
             self.spawn_burst(ex, ey, 0xFFFFFF, 7);
@@ -594,6 +631,7 @@ impl CubeGame {
         let py = self.world.player.py - 12.0;
         let max_y = self.world.rooms[self.world.cur_room].h as f32 * 16.0;
         let mut gold = 0;
+        let mut healed = 0;
         let mut keep = Vec::with_capacity(self.world.pickups.len());
         for mut pk in std::mem::take(&mut self.world.pickups) {
             if pk.life == 0 {
@@ -642,7 +680,10 @@ impl CubeGame {
                 continue;
             }
             if can_collect && (pk.x - px).abs() < 14.0 && (pk.y - py).abs() < 18.0 {
-                gold += 1;
+                match pk.kind {
+                    PickupKind::Coin => gold += 1,
+                    PickupKind::Heart => healed += 1,
+                }
             } else {
                 keep.push(pk);
             }
@@ -651,6 +692,11 @@ impl CubeGame {
         if gold > 0 {
             self.world.progress.gold += gold;
             self.audio.trigger(Sfx::Pickup);
+        }
+        if healed > 0 {
+            self.world.player.hp = (self.world.player.hp + healed).min(self.world.progress.stats.max_hp);
+            self.audio.trigger(Sfx::ItemGet);
+            self.spawn_burst(px, py, 0xFF5A8A, 8);
         }
     }
 

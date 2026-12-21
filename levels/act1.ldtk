@@ -4753,7 +4753,7 @@
               "__identifier": "Enemy",
               "__grid": [
                 21,
-                15
+                14
               ],
               "__pivot": [
                 0.5,
@@ -4768,7 +4768,7 @@
               "defUid": 10,
               "px": [
                 348,
-                240
+                224
               ],
               "fieldInstances": [
                 {
@@ -16056,6 +16056,31 @@
               "fieldInstances": [],
               "__worldX": 1108,
               "__worldY": 1666
+            },
+            {
+              "__identifier": "Shrine",
+              "__grid": [
+                16,
+                15
+              ],
+              "__pivot": [
+                0.5,
+                1
+              ],
+              "__tags": [],
+              "__tile": null,
+              "__smartColor": "#FFFFFF",
+              "iid": "00000000-0000-4000-9000-000000001818",
+              "width": 24,
+              "height": 32,
+              "defUid": 15,
+              "px": [
+                256,
+                240
+              ],
+              "fieldInstances": [],
+              "__worldX": 1156,
+              "__worldY": 848
             }
           ]
         },

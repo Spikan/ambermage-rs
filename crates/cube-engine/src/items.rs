@@ -46,7 +46,7 @@ impl ItemId {
             ItemId::IroncladRime => "+2 Frost Armor at Font",
             ItemId::BellClapper => "Bell/Wisp bounces pulse wave",
             ItemId::GlacierCore => "+1 Tackle & Launch dmg",
-            ItemId::MirrorShades => "Parry: 4 dmg & +1 Armor",
+            ItemId::MirrorShades => "Slide-parry shots: 4 dmg & +1 Armor",
             ItemId::GildedFrost => "2x Gold from coffers & foes",
             ItemId::SpireKeystone => "Act I Keystone: +1 dmg & speed",
         }

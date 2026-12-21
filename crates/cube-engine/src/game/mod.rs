@@ -304,6 +304,7 @@ impl CubeGame {
                 aim_dy: 0.0,
                 aim_ticks: 0,
                 air_launches_left: 1,
+                bell_combo: 0,
                 squash: 0.0,
                 shade_glint: 0,
                 enemy_hit_cd: 0,
@@ -1096,28 +1097,34 @@ impl CubeGame {
                 self.fire_slide(false, left_now, right_now);
             }
         } else if self.world.player.aiming {
-            self.world.player.aim_ticks = self.world.player.aim_ticks.saturating_add(1);
-            if slide_now {
-                let (ax, ay) = Self::resolve_aim_dir(
-                    self.world.input.analog_x,
-                    self.world.input.analog_y,
-                    left_now,
-                    right_now,
-                    up_now,
-                    down_now,
-                    self.world.player.facing_right,
-                );
-                self.world.player.aim_dx = ax;
-                self.world.player.aim_dy = ay;
-                if ax > 0.1 {
-                    self.world.player.facing_right = true;
-                } else if ax < -0.1 {
-                    self.world.player.facing_right = false;
-                }
-            }
-            if !slide_now || self.world.player.aim_ticks >= 96 {
+            if cancel_edge {
                 self.world.player.aiming = false;
-                self.fire_slide(true, left_now, right_now);
+                self.world.player.aim_ticks = 0;
+                self.audio.trigger(Sfx::UiCancel);
+            } else {
+                self.world.player.aim_ticks = self.world.player.aim_ticks.saturating_add(1);
+                if slide_now {
+                    let (ax, ay) = Self::resolve_aim_dir(
+                        self.world.input.analog_x,
+                        self.world.input.analog_y,
+                        left_now,
+                        right_now,
+                        up_now,
+                        down_now,
+                        self.world.player.facing_right,
+                    );
+                    self.world.player.aim_dx = ax;
+                    self.world.player.aim_dy = ay;
+                    if ax > 0.1 {
+                        self.world.player.facing_right = true;
+                    } else if ax < -0.1 {
+                        self.world.player.facing_right = false;
+                    }
+                }
+                if !slide_now || self.world.player.aim_ticks >= 96 {
+                    self.world.player.aiming = false;
+                    self.fire_slide(true, left_now, right_now);
+                }
             }
         }
 
@@ -1129,8 +1136,16 @@ impl CubeGame {
         let slow_step = !self.world.player.aiming || (self.world.tick % 4) == 0;
 
         // --- Horizontal Movement (Walk vs. Double-Tap Ice-Skate Glide + Air Momentum!) ---
-        let walk_spd = WALK_SPD + self.world.progress.stats.skate_bonus * 0.45;
-        let skate_spd = SKATE_SPD + self.world.progress.stats.skate_bonus;
+        let spike_drag = if self.world.player.spikes_out
+            && self.world.player.on_ground
+            && self.world.player.slide_timer == 0
+        {
+            0.78
+        } else {
+            1.0
+        };
+        let walk_spd = (WALK_SPD + self.world.progress.stats.skate_bonus * 0.45) * spike_drag;
+        let skate_spd = (SKATE_SPD + self.world.progress.stats.skate_bonus) * spike_drag;
         let target_spd = if self.world.player.skating {
             skate_spd
         } else {

@@ -71,17 +71,14 @@ fn draw_wrapped_typewriter(
 
 impl CubeGame {
     pub fn live_completion_pct(&self) -> u32 {
-        let total = self.world.rooms.len().max(1) as f32;
-        let vis = self.world.rooms.iter().filter(|r| r.visited).count() as f32 / total;
-        let bos = if (self.world.progress.bosses_defeated & 1) != 0 {
-            1.0
-        } else {
-            0.0
-        };
-        let sp = if self.world.progress.spikes_unlocked { 1.0 } else { 0.0 };
-        let gt = ((self.world.progress.gates_open & 0b11).count_ones() as f32 / 2.0).min(1.0);
-        let itm = (self.world.progress.items.len() as f32 / crate::items::ItemId::ALL.len().max(1) as f32).min(1.0);
-        ((vis * 45.0 + bos * 20.0 + sp * 15.0 + gt * 10.0 + itm * 10.0).min(100.0)).round() as u32
+        crate::save::compute_completion_pct(
+            self.world.rooms.iter().filter(|r| r.visited).count(),
+            self.world.rooms.len(),
+            self.world.progress.bosses_defeated,
+            self.world.progress.spikes_unlocked,
+            self.world.progress.gates_open,
+            self.world.progress.items.len(),
+        )
     }
 
     fn neighbor_visited(&self, gx: i32, gy: i32) -> Option<bool> {
@@ -474,8 +471,16 @@ impl CubeGame {
         for pk in &self.world.pickups {
             let x = pk.x as i32 + ox;
             let y = pk.y as i32 - 5 + oy;
-            radial_glow(fb, x, y, 8, 0xFFD23F, 44);
-            draw_coin_icon(fb, x, y, self.world.tick);
+            match pk.kind {
+                crate::types::PickupKind::Coin => {
+                    radial_glow(fb, x, y, 8, 0xFFD23F, 44);
+                    draw_coin_icon(fb, x, y, self.world.tick);
+                }
+                crate::types::PickupKind::Heart => {
+                    radial_glow(fb, x, y, 10, 0xFF5A8A, 60);
+                    crate::sprites::draw_heart_potion_icon(fb, x - 5, y - 5);
+                }
+            }
         }
 
         for e in &self.world.enemies {
@@ -528,6 +533,19 @@ impl CubeGame {
 
         if self.world.player.aiming && self.world.mode == Mode::Playing {
             fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06081A, 128);
+            // Shrinking bullet-time stamina ring telegraphing the 96-frame (1.6s) auto-fire window
+            let rem = 96i32.saturating_sub(self.world.player.aim_ticks as i32);
+            let ring_r = 15 + (rem * 16) / 96;
+            let ring_col = if rem <= 24 { 0xFF7B47 } else { 0x7CF3FF };
+            draw_ring(
+                fb,
+                self.world.player.px as i32 + ox,
+                self.world.player.py as i32 - 12 + oy,
+                ring_r,
+                1,
+                ring_col,
+                195,
+            );
             for b in &room.bumpers {
                 draw_tarnished_bell(fb, b.x as i32 + ox, b.y as i32 + oy, b.r as i32, b.hit_flash, self.world.tick);
             }

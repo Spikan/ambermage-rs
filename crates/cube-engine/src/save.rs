@@ -2,6 +2,23 @@
 
 use crate::items::ItemId;
 
+/// Shared Act I completion percentage formula used by both `MetaSave` and live HUD/Map.
+pub fn compute_completion_pct(
+    visited_rooms: usize,
+    total_rooms: usize,
+    bosses_defeated: u8,
+    spikes_unlocked: bool,
+    gates_open: u8,
+    items_count: usize,
+) -> u32 {
+    let vis = (visited_rooms as f32 / total_rooms.max(1) as f32).min(1.0);
+    let bos = if (bosses_defeated & 1) != 0 { 1.0 } else { 0.0 };
+    let sp = if spikes_unlocked { 1.0 } else { 0.0 };
+    let gt = ((gates_open & 0b11).count_ones() as f32 / 2.0).min(1.0);
+    let itm = (items_count as f32 / ItemId::ALL.len().max(1) as f32).min(1.0);
+    ((vis * 45.0 + bos * 20.0 + sp * 15.0 + gt * 10.0 + itm * 10.0).min(100.0)).round() as u32
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MetaSave {
     pub has_save: bool,
@@ -78,12 +95,14 @@ impl MetaSave {
     }
 
     pub fn completion_pct(&self, total_rooms: usize) -> u32 {
-        let vis = (self.visited_mask.count_ones() as f32 / total_rooms.max(1) as f32).min(1.0);
-        let bos = if (self.bosses_defeated & 1) != 0 { 1.0 } else { 0.0 };
-        let sp = if self.spikes_unlocked { 1.0 } else { 0.0 };
-        let gt = ((self.gates_open & 0b11).count_ones() as f32 / 2.0).min(1.0);
-        let itm = (self.items_count() as f32 / ItemId::ALL.len().max(1) as f32).min(1.0);
-        ((vis * 45.0 + bos * 20.0 + sp * 15.0 + gt * 10.0 + itm * 10.0).min(100.0)).round() as u32
+        compute_completion_pct(
+            self.visited_mask.count_ones() as usize,
+            total_rooms,
+            self.bosses_defeated,
+            self.spikes_unlocked,
+            self.gates_open,
+            self.items_count() as usize,
+        )
     }
 
     pub fn mark_item(&mut self, item: ItemId) {

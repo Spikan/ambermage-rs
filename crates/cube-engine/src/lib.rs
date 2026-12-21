@@ -670,4 +670,78 @@ mod tests {
             last.0
         );
     }
+
+    #[test]
+    fn all_25_rooms_spawn_entities_in_air_not_entombed_in_solid_masonry() {
+        let rooms = build_world();
+        for r in &rooms {
+            let tile_at = |x: f32, y: f32| {
+                let tx = (x / 16.0).floor() as isize;
+                let ty = (y / 16.0).floor() as isize;
+                if tx < 0 || ty < 0 || tx >= r.w as isize || ty >= r.h as isize {
+                    crate::rooms::RoomTile::Solid
+                } else {
+                    r.tiles[ty as usize * r.w + tx as usize]
+                }
+            };
+            for sp in &r.spawns {
+                let probe_y = if sp.kind == crate::rooms::EnemyKind::CenserWisp {
+                    sp.y
+                } else {
+                    sp.y - 6.0
+                };
+                assert_ne!(
+                    tile_at(sp.x, probe_y),
+                    crate::rooms::RoomTile::Solid,
+                    "Room {} ({}) has entombed {:?} at ({}, {})!",
+                    r.id, r.name, sp.kind, sp.x, sp.y
+                );
+            }
+            for u in &r.urns {
+                assert_ne!(
+                    tile_at(u.x, u.y - 6.0),
+                    crate::rooms::RoomTile::Solid,
+                    "Room {} ({}) has entombed Urn at ({}, {})!",
+                    r.id, r.name, u.x, u.y
+                );
+            }
+            if let Some((sx, sy)) = r.shrine {
+                assert_ne!(
+                    tile_at(sx, sy - 6.0),
+                    crate::rooms::RoomTile::Solid,
+                    "Room {} ({}) has entombed Shrine at ({}, {})!",
+                    r.id, r.name, sx, sy
+                );
+            }
+        }
+        // Verify Room 18 has pre-boss Cryo Font
+        assert!(rooms[18].shrine.is_some(), "Room 18 (Kiln Threshold) must have a Cryo Font!");
+    }
+
+    #[test]
+    fn aim_cancel_aborts_without_launching_and_spike_pogo_bounces_off_spikes() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.world.mode = Mode::Playing;
+        g.world.player.aiming = true;
+        g.world.player.aim_ticks = 40;
+        g.world.player.air_launches_left = 1;
+        g.step_frame(InputState { buttons: btn::CANCEL }, true, false);
+        assert!(!g.world.player.aiming, "btn::CANCEL must abort bullet-time aiming!");
+        assert_eq!(g.world.player.slide_timer, 0, "Aborted aim must not fire a slide!");
+        assert_eq!(g.world.player.air_launches_left, 1, "Aborted aim must not spend air launch!");
+
+        // Downward Frost Spikes pogo cleanly off RoomTile::Spike without taking damage
+        g.world.cur_room = 9; // Bell-Rope Crossing has floor spikes at row 14, cols 14..18 (x=224..304)
+        g.world.progress.spikes_unlocked = true;
+        g.world.player.spikes_out = true;
+        g.world.player.spike_face = SpikeFace::Down;
+        g.world.player.px = 248.0;
+        g.world.player.py = 220.0;
+        g.world.player.vy = 5.0;
+        g.world.player.slide_timer = 0;
+        let hp_before = g.world.player.hp;
+        g.step_frame(InputState { buttons: btn::DOWN }, false, true);
+        assert_eq!(g.world.player.hp, hp_before, "Downward Spike-Pogo must not hurt player!");
+        assert!(g.world.player.vy < 0.0, "Downward Spike-Pogo must bounce player upward!");
+    }
 }
