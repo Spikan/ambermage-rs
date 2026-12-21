@@ -197,13 +197,37 @@ impl CubeGame {
         self.audio.trigger(Sfx::Deflect);
     }
 
+    /// Minimum launch speed imparted by a 45-degree Ice Prism so a single
+    /// bank-shot effortlessly climbs 8-10 tiles (~180 px) without a second jump!
+    const PRISM_SPD: f32 = 9.0;
+
     /// Pure 90-degree mirror reflection across a 45-degree Ice Prism (`/` or `\`),
     /// shared by both live physics and the 360-degree Aim Preview.
     pub(super) fn reflect_prism(slash: bool, vx: f32, vy: f32) -> (f32, f32) {
         let (rx, ry) = if slash { (-vy, -vx) } else { (vy, vx) };
         let mag = rx.hypot(ry).max(0.001);
-        let spd = vx.hypot(vy).max(6.8);
+        let spd = vx.hypot(vy).max(Self::PRISM_SPD);
         (rx / mag * spd, ry / mag * spd)
+    }
+
+    /// Snap the Cube cleanly to a prism's axis while keeping its 20x24 hitbox
+    /// completely clear of any adjacent solid ceiling, floor, or wall tiles.
+    fn clamp_prism_clearance(&self, tx: i32, ty: i32, px: f32, py: f32) -> (f32, f32) {
+        let mut x = px;
+        let mut y = py;
+        if self.tile_at(tx, ty - 1) == RoomTile::Solid {
+            y = y.max(ty as f32 * 16.0 + CUBE_H);
+        }
+        if self.tile_at(tx, ty + 1) == RoomTile::Solid {
+            y = y.min((ty + 1) as f32 * 16.0);
+        }
+        if self.tile_at(tx - 1, ty) == RoomTile::Solid {
+            x = x.max(tx as f32 * 16.0 + HALF_W);
+        }
+        if self.tile_at(tx + 1, ty) == RoomTile::Solid {
+            x = x.min((tx + 1) as f32 * 16.0 - HALF_W);
+        }
+        (x, y)
     }
 
     /// Check if a sliding Cube hits a 45-degree Ice Prism tile and redirect it cleanly at 90 degrees!
@@ -223,8 +247,9 @@ impl CubeGame {
         let (nvx, nvy) = Self::reflect_prism(slash, self.world.player.vx, self.world.player.vy);
         let p_cx = tx as f32 * 16.0 + 8.0;
         let p_cy = ty as f32 * 16.0 + 8.0;
-        self.world.player.px = p_cx;
-        self.world.player.py = p_cy + 12.0;
+        let (sx, sy) = self.clamp_prism_clearance(tx, ty, p_cx, p_cy + 12.0);
+        self.world.player.px = sx;
+        self.world.player.py = sy;
         self.world.player.vx = nvx;
         self.world.player.vy = nvy;
         if nvx > 0.2 {
@@ -462,8 +487,14 @@ impl CubeGame {
             let pt = self.tile_at(p_tx, p_ty);
             if !bounced && matches!(pt, RoomTile::PrismSlash | RoomTile::PrismBackslash) {
                 let (nvx, nvy) = Self::reflect_prism(pt == RoomTile::PrismSlash, vx, vy);
-                px = p_tx as f32 * 16.0 + 8.0;
-                py = p_ty as f32 * 16.0 + 20.0;
+                let (sx, sy) = self.clamp_prism_clearance(
+                    p_tx,
+                    p_ty,
+                    p_tx as f32 * 16.0 + 8.0,
+                    p_ty as f32 * 16.0 + 20.0,
+                );
+                px = sx;
+                py = sy;
                 vx = nvx;
                 vy = nvy;
                 on_ground = false;

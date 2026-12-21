@@ -795,5 +795,35 @@ mod tests {
             g.world.player.vx,
             g.world.player.vy
         );
+
+        // Chained Prism elevator in Room 8: a single horizontal slide right into (26, 14) `/`
+        // must carry all the way into (26, 6) `\` and shoot LEFT with zero second jump or ceiling stick!
+        g.world.cur_room = 8;
+        g.world.player.px = 392.0; // left of col 26 (x=416..432)
+        g.world.player.py = 240.0;
+        g.world.player.vx = 6.4;
+        g.world.player.vy = 0.0;
+        g.world.player.slide_timer = 26;
+        g.world.player.wall_hit_cd = 0;
+        g.world.player.on_ground = true;
+        let mut shot_left = false;
+        for _ in 0..45 {
+            g.step_frame(InputState::default(), false, false);
+            if g.world.player.vx < -7.0 && g.world.player.py < 140.0 {
+                shot_left = true;
+                break;
+            }
+        }
+        assert!(
+            shot_left,
+            "R08 single slide into lower / prism must chain into upper \\ prism and launch LEFT! Ended at ({}, {}) v=({}, {})",
+            g.world.player.px, g.world.player.py, g.world.player.vx, g.world.player.vy
+        );
+        // Must never clip into solid ceiling (row 4 bottom = 80.0)
+        assert!(
+            g.world.player.py - 24.0 >= 80.0,
+            "R08 upper prism must never trap head inside row 4 ceiling! Head y={}",
+            g.world.player.py - 24.0
+        );
     }
 }

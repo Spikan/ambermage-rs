@@ -1337,14 +1337,16 @@ impl CubeGame {
         if slow_step && self.world.player.clinging_wall == 0 {
             let was_ground = self.world.player.on_ground;
             let fall_v = self.world.player.vy;
-            self.world.player.px += self.world.player.vx;
-            self.resolve_x();
             let prev_y = self.world.player.py;
+            self.world.player.px += self.world.player.vx;
             self.world.player.py += self.world.player.vy;
             self.world.player.on_ground = false;
-            let block_down_drop = self.is_door_gated_closed(self.world.cur_room, DoorSide::Down);
-            self.resolve_y(prev_y, down_now && !block_down_drop);
-            self.check_prism_reflect();
+            // Reflect off 45-degree Ice Prisms BEFORE wall/ceiling collision so flush ceilings never swallow `vy`!
+            if !self.check_prism_reflect() {
+                self.resolve_x();
+                let block_down_drop = self.is_door_gated_closed(self.world.cur_room, DoorSide::Down);
+                self.resolve_y(prev_y, down_now && !block_down_drop);
+            }
             if !was_ground && self.world.player.on_ground && fall_v > 2.2 {
                 self.world.player.squash = -0.32;
                 self.spawn_dust(self.world.player.px, self.world.player.py, 0.0, 4);
