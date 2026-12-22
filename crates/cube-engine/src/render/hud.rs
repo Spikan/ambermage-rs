@@ -7,7 +7,6 @@ use crate::font::{
 };
 use crate::game::CubeGame;
 use crate::gfx::fill_circle;
-use crate::items::draw_coin_icon;
 use crate::rooms::{floor_biome, EnemyKind, RoomKind, TILE};
 use crate::sprites::{draw_ashton_portrait, draw_cube_portrait};
 use crate::types::{InputDevice, Mode, Speaker};
@@ -95,8 +94,15 @@ impl CubeGame {
             hx += 11;
         }
 
-        draw_coin_icon(fb, 14, 26, self.world.tick);
-        draw_text_shadow(fb, 22, 22, &format!("{}", self.world.progress.gold), 0xFFD23F, 1);
+        let secs = self.world.run_ticks / 60;
+        draw_text_shadow(
+            fb,
+            10,
+            22,
+            &format!("{:02}:{:02}", secs / 60, secs % 60),
+            0xFFD23F,
+            1,
+        );
 
         let air_ready = self.world.player.on_ground || self.world.player.clinging_wall != 0 || self.world.player.air_launches_left > 0;
         fill_circle(fb, 52, 26, 3, INK);
@@ -253,13 +259,49 @@ impl CubeGame {
                 draw_text_centered(fb, 240, 150, &msg, 0x9C94B8, 1);
             }
             Mode::Won => {
-                fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x08040E, 200);
-                draw_gothic_header(fb, 240, 82, "ACT I COMPLETE", 0x9DEFFF, 2, 4);
+                fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06040D, 212);
+                crate::gfx::draw_bevel_panel(fb, 86, 46, 308, 174, 0x0C0918, 0x05030B, 0x7CF3FF, 0x2A4F7A);
+                draw_gothic_header(fb, 240, 62, "ACT I COMPLETE", 0x9DEFFF, 2, 4);
                 let secs = self.world.run_ticks / 60;
-                draw_text_centered(fb, 240, 114, &format!("{}% explored   {}:{:02}", live_pct, secs / 60, secs % 60), 0xFFF2A6, 1);
-                draw_text_centered(fb, 240, 134, "The Cube survived Ashton's kiln.", 0x7CF3FF, 1);
-                let msg = format!("{}  Keep Exploring    {}  New Game", dev.confirm_pair(), dev.up());
-                draw_text_centered(fb, 240, 162, &msg, 0xC8C0DE, 1);
+                draw_text_centered(
+                    fb,
+                    240,
+                    92,
+                    &format!("Time  {:02}:{:02}     Explored  {}%", secs / 60, secs % 60, live_pct),
+                    0xFFF2A6,
+                    1,
+                );
+                draw_text_centered(
+                    fb,
+                    240,
+                    112,
+                    &format!(
+                        "Relics  {}/{}     Deaths  {}",
+                        self.world.progress.items.len(),
+                        crate::save::ACT1_RELIC_COUNT,
+                        self.world.progress.deaths
+                    ),
+                    0xECFCFF,
+                    1,
+                );
+                draw_text_centered(
+                    fb,
+                    240,
+                    132,
+                    &format!("Yellow Circles  {}", self.world.progress.gold),
+                    0xFFD23F,
+                    1,
+                );
+                draw_text_centered(
+                    fb,
+                    240,
+                    158,
+                    "The Cube survived Ashton's kiln, uh yeah.",
+                    0x7CF3FF,
+                    1,
+                );
+                let msg = format!("{}  Keep Exploring    {}  New Run", dev.confirm_pair(), dev.up());
+                draw_text_centered(fb, 240, 188, &msg, 0xC8C0DE, 1);
             }
             _ => {}
         }

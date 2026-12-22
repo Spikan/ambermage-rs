@@ -1047,4 +1047,10 @@ mod tests {
             "Overlook must hold the SpireKeystone finale relic!"
         );
     }
+
+    #[test]
+    fn act1_completion_pct_reaches_100_with_three_relics() {
+        let pct = crate::save::compute_completion_pct(10, 10, 1, true, 0b11, crate::save::ACT1_RELIC_COUNT);
+        assert_eq!(pct, 100, "Completing all of Act I with its 3 relics must reach 100%!");
+    }
 }

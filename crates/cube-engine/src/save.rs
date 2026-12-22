@@ -2,6 +2,9 @@
 
 use crate::items::ItemId;
 
+/// Number of relics actually placed in Act I (`QuicksilverGlaze`, `RimeHeart`, `SpireKeystone`).
+pub const ACT1_RELIC_COUNT: usize = 3;
+
 /// Shared Act I completion percentage formula used by both `MetaSave` and live HUD/Map.
 pub fn compute_completion_pct(
     visited_rooms: usize,
@@ -15,7 +18,7 @@ pub fn compute_completion_pct(
     let bos = if (bosses_defeated & 1) != 0 { 1.0 } else { 0.0 };
     let sp = if spikes_unlocked { 1.0 } else { 0.0 };
     let gt = ((gates_open & 0b11).count_ones() as f32 / 2.0).min(1.0);
-    let itm = (items_count as f32 / ItemId::ALL.len().max(1) as f32).min(1.0);
+    let itm = (items_count as f32 / ACT1_RELIC_COUNT as f32).min(1.0);
     ((vis * 45.0 + bos * 20.0 + sp * 15.0 + gt * 10.0 + itm * 10.0).min(100.0)).round() as u32
 }
 
