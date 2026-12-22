@@ -1056,4 +1056,68 @@ mod tests {
         let pct = crate::save::compute_completion_pct(10, 10, 1, true, 0b11, crate::save::ACT1_RELIC_COUNT);
         assert_eq!(pct, 100, "Completing all of Act I with its 3 relics must reach 100%!");
     }
+
+    /// Reusable scripted-input runner for fast headless QA checks.
+    fn run_inputs(g: &mut CubeGame, script: &[(u16, usize)]) {
+        for &(buttons, frames) in script {
+            for _ in 0..frames {
+                let _ = g.step_frame(InputState { buttons }, false, false);
+            }
+        }
+    }
+
+    #[test]
+    fn qa_moat_walk_off_falls_damages_and_recovers_before_pit() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fx.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        g.world.player.px = 486.0;
+        g.world.player.py = 240.0;
+        g.world.player.on_ground = true;
+        let start_total = g.world.player.hp + g.world.player.soul_hp;
+
+        let mut recovered = false;
+        for _ in 0..60 {
+            run_inputs(&mut g, &[(btn::RIGHT, 1)]);
+            if g.world.player.hurt_timer > 0 {
+                recovered = true;
+                break;
+            }
+        }
+        assert!(recovered, "Walking off R0 sheer moat must fall through open air and trigger recovery!");
+        assert_eq!(g.world.player.hp + g.world.player.soul_hp, start_total - 1);
+        assert!(g.world.player.hurt_timer >= 55);
+        assert!(g.world.player.px < 460.0 && g.world.player.py <= 240.5);
+    }
+
+    #[test]
+    fn qa_kicker_aim_preview_matches_live_trajectory_within_1px() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fx.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        g.world.player.px = 420.0;
+        g.world.player.py = 240.0;
+        g.world.player.on_ground = true;
+        g.world.player.aim_dx = 1.0;
+        g.world.player.aim_dy = 0.0;
+        let (preview, bounce) = g.simulate_aim_preview();
+        assert!(bounce.is_some(), "Drawbridge kicker must trigger in aim preview!");
+
+        g.world.player.slide_timer = 26;
+        g.world.player.vx = 6.4;
+        g.world.player.vy = 0.0;
+        for (i, &(px, py, _)) in preview.iter().enumerate() {
+            run_inputs(&mut g, &[(0, 2)]);
+            let dx = (g.world.player.px - px).abs();
+            let dy = ((g.world.player.py - 12.0) - py).abs();
+            assert!(
+                dx <= 1.0 && dy <= 1.0,
+                "Kicker preview drifted from live at sample {i}: preview=({px:.1},{py:.1}) live=({:.1},{:.1})",
+                g.world.player.px,
+                g.world.player.py - 12.0
+            );
+        }
+    }
 }

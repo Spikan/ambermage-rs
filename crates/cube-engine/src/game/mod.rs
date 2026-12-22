@@ -649,7 +649,7 @@ impl CubeGame {
                     Speaker::Cube,
                     vec![
                         "Whoa, sheer drop! Um, double-tap right to skate into that ramp, yeah?".into(),
-                        "Or hold X to launch at the bell! Pretty big moat, uh yeah.".into(),
+                        "Build up speed first and let the wood ramp launch The Cube, uh yeah.".into(),
                     ],
                 );
             }
