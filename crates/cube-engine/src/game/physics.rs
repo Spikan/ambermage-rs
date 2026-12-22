@@ -282,6 +282,20 @@ impl CubeGame {
         true
     }
 
+    /// Pure Ice Kicker launch calculation shared by live physics and `simulate_aim_preview`.
+    pub(super) fn compute_ice_kicker(tile: RoomTile, vx: f32, fast: bool) -> Option<(f32, f32)> {
+        if !fast {
+            return None;
+        }
+        let dir = match tile {
+            RoomTile::KickerRight if vx > 2.2 => 1.0,
+            RoomTile::KickerLeft if vx < -2.2 => -1.0,
+            _ => return None,
+        };
+        let speed = vx.abs().max(4.6).min(6.8);
+        Some((dir * speed, -7.6))
+    }
+
     /// One-way icy ski-jump kicker: walking slowly across does nothing, while
     /// skating or sliding into it launches The Cube into a crisp diagonal arc!
     pub(super) fn check_ice_kicker(&mut self) -> bool {
@@ -289,20 +303,14 @@ impl CubeGame {
             return false;
         }
         let fast = self.world.player.skating || self.world.player.slide_timer > 0;
-        if !fast {
-            return false;
-        }
         let tx = (self.world.player.px / 16.0).floor() as i32;
         let ty = ((self.world.player.py - 4.0) / 16.0).floor() as i32;
-        let t = self.tile_at(tx, ty);
-        let dir = match t {
-            RoomTile::KickerRight if self.world.player.vx > 2.2 => 1.0,
-            RoomTile::KickerLeft if self.world.player.vx < -2.2 => -1.0,
-            _ => return false,
+        let Some((nvx, nvy)) = Self::compute_ice_kicker(self.tile_at(tx, ty), self.world.player.vx, fast) else {
+            return false;
         };
-        let speed = self.world.player.vx.abs().max(4.6).min(6.8);
-        self.world.player.vx = dir * speed;
-        self.world.player.vy = -7.6;
+        self.world.player.vx = nvx;
+        self.world.player.vy = nvy;
+        self.world.player.py = (ty as f32 * 16.0).min(self.world.player.py);
         self.world.player.on_ground = false;
         self.world.player.skating = true;
         self.world.player.slide_timer = 0;
@@ -412,6 +420,24 @@ impl CubeGame {
             }
 
             px += vx;
+            sim_prism_cd = sim_prism_cd.saturating_sub(1);
+            if sim_prism_cd == 0 {
+                let k_tx = (px / 16.0).floor() as i32;
+                let k_ty = ((py - 4.0) / 16.0).floor() as i32;
+                let kt = self.tile_at(k_tx, k_ty);
+                if let Some((nvx, nvy)) = Self::compute_ice_kicker(kt, vx, sim_slide_timer > 0) {
+                    vx = nvx;
+                    vy = nvy;
+                    py = (k_ty as f32 * 16.0).min(py);
+                    on_ground = false;
+                    sim_slide_timer = 0;
+                    sim_prism_cd = 10;
+                    bounced = true;
+                    bounce_pt = Some((px, py - 6.0));
+                    pts.push((px, py - 12.0, true));
+                    continue;
+                }
+            }
             if !self.world.player.spikes_out {
                 if let Some(bar) = barriers.iter().find(|bar| {
                     !bar.broken
@@ -527,7 +553,6 @@ impl CubeGame {
             }
 
             let cy = py - 12.0;
-            sim_prism_cd = sim_prism_cd.saturating_sub(1);
             // 45-degree Ice Prism reflection in aim preview (supports up to 2 chained prism bounces!)
             let p_tx = (px / 16.0).floor() as i32;
             let p_ty = (cy / 16.0).floor() as i32;

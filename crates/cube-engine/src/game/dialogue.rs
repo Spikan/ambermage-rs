@@ -1,19 +1,116 @@
-//! Dialogue, reactive Ashton banter, steles, shrines, merchant, and levers.
+//! Declarative Ashton & Cube *Prank'd* scripts, steles, shrines, merchant, and levers.
+//! Keyed by stable `WorldRoom::key` instead of brittle `usize` room indices!
 
 #![allow(unused_imports)]
 use crate::audio::Sfx;
-use crate::font::{RENDER_SCALE, SCREEN_H, SCREEN_W, WORLD_H, WORLD_W};
 use crate::items::ItemId;
-use crate::rooms::{EnemyKind, PedestalKind, RoomKind, RoomTile, TILE};
-use crate::types::{
-    DamagePop, Dialogue, Mode, Particle, Pickup, PickupKind, Projectile, Speaker, SpikeFace,
-    Transition,
-};
-use crate::world::DoorSide;
-use super::{
-    BannerExt, CubeGame, AIM_HOLD_THRESHOLD, CUBE_H, DOUBLE_TAP_WINDOW, GRAVITY, HALF_W, JUMP_VEL,
-    MAX_FALL, SKATE_SPD, SLIDE_FRAMES, SLIDE_SPD, TACKLE_FRAMES, TACKLE_SPD, WALK_SPD,
-};
+use crate::rooms::PedestalKind;
+use crate::types::{DamagePop, Dialogue, Speaker};
+use super::{BannerExt, CubeGame};
+
+/// Condition for selecting a declarative Ashton encounter scene.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AshtonCond {
+    Always,
+    VisitedAnyRoom(&'static [&'static str]),
+    BossDefeated,
+    HasDeaths(u32),
+    SpikesUnlocked,
+    VisitedAtLeast(usize),
+}
+
+/// Declarative scene definition (pure data — easy to validate in unit tests!).
+pub struct AshtonScene {
+    pub room_key: Option<&'static str>,
+    pub flag_bit: Option<u8>,
+    pub cond: AshtonCond,
+    pub lines: &'static [(Speaker, &'static str)],
+}
+
+/// Single source of truth for Ashton encounters across Act I.
+pub const ASHTON_SCENES: &[AshtonScene] = &[
+    AshtonScene {
+        room_key: Some("high_spire_overlook"),
+        flag_bit: None,
+        cond: AshtonCond::Always,
+        lines: &[
+            (Speaker::Cube, "Top of the whole belfry. Huge view. Respect, Ashton."),
+            (Speaker::Ashton, "How did you climb a sheer ice flue without melting?"),
+            (Speaker::Cube, "Frost spikes. Total commitment to the bit."),
+            (Speaker::Ashton, "The show was canceled years ago, Cube. Take the keystone and go check the Clockwork Keep."),
+        ],
+    },
+    AshtonScene {
+        room_key: Some("cryo_sanctuary"),
+        flag_bit: Some(0),
+        cond: AshtonCond::Always,
+        lines: &[
+            (Speaker::Cube, "No way. Ashton from Prank'd? The Cube is a huge fan."),
+            (Speaker::Ashton, "Oh no. Not down here."),
+            (Speaker::Cube, "Turning on the Kilns to melt The Cube is a killer Season 9 opener."),
+            (Speaker::Ashton, "I didn't touch the Kilns. There are no cameras. Please leave me alone."),
+        ],
+    },
+    AshtonScene {
+        room_key: None,
+        flag_bit: Some(2),
+        cond: AshtonCond::BossDefeated,
+        lines: &[
+            (Speaker::Cube, "Friendly update: The Cube took out your furnace knight."),
+            (Speaker::Ashton, "Not my knight. Never my knight."),
+            (Speaker::Cube, "Tell the crew the bit is over. The Cube survived."),
+            (Speaker::Ashton, "There is no crew. Stop winking at the pillars."),
+        ],
+    },
+    AshtonScene {
+        room_key: None,
+        flag_bit: Some(1),
+        cond: AshtonCond::HasDeaths(1),
+        lines: &[
+            (Speaker::Cube, "Um... The Cube melted out there. Good cut, Ashton."),
+            (Speaker::Ashton, "I wasn't even in that room! That was literally you."),
+            (Speaker::Cube, "Classic misdirection. Putting mics in the ash too?"),
+            (Speaker::Ashton, "Please go melt somewhere else."),
+        ],
+    },
+    AshtonScene {
+        room_key: None,
+        flag_bit: Some(3),
+        cond: AshtonCond::SpikesUnlocked,
+        lines: &[
+            (Speaker::Cube, "Check it out. Triangular spikes now. Pretty cool, right?"),
+            (Speaker::Ashton, "Great. Use them to climb away from me."),
+        ],
+    },
+    AshtonScene {
+        room_key: None,
+        flag_bit: Some(4),
+        cond: AshtonCond::VisitedAnyRoom(&["kiln_threshold", "first_kiln"]),
+        lines: &[
+            (Speaker::Cube, "Enemy furnace inbound down below. Wild production value."),
+            (Speaker::Ashton, "That's the Kiln Warden. You're going to get yourself killed."),
+            (Speaker::Cube, "The Cube appreciates the tip. Very method acting."),
+        ],
+    },
+    AshtonScene {
+        room_key: None,
+        flag_bit: Some(5),
+        cond: AshtonCond::VisitedAtLeast(6),
+        lines: &[
+            (Speaker::Cube, "The Cube has mapped half this tower. Still no prize crew."),
+            (Speaker::Ashton, "Because nobody invited you to this belfry, Cube."),
+        ],
+    },
+    AshtonScene {
+        room_key: None,
+        flag_bit: None,
+        cond: AshtonCond::Always,
+        lines: &[
+            (Speaker::Cube, "Still chilling with The Cube? Respect."),
+            (Speaker::Ashton, "Leave."),
+        ],
+    },
+];
 
 impl CubeGame {
     pub(super) fn start_dialogue(&mut self, speaker: Speaker, pages: Vec<String>) {
@@ -41,6 +138,37 @@ impl CubeGame {
         });
     }
 
+    fn select_ashton_scene(&self, room_key: &str) -> &'static AshtonScene {
+        let seen = self.world.progress.ashton_seen;
+        let visited_cnt = self.world.rooms.iter().filter(|r| r.visited).count();
+        ASHTON_SCENES
+            .iter()
+            .find(|sc| {
+                if let Some(rk) = sc.room_key {
+                    if rk != room_key {
+                        return false;
+                    }
+                }
+                if let Some(bit) = sc.flag_bit {
+                    if (seen & (1 << bit)) != 0 {
+                        return false;
+                    }
+                }
+                match sc.cond {
+                    AshtonCond::Always => true,
+                    AshtonCond::VisitedAnyRoom(keys) => self
+                        .world
+                        .rooms
+                        .iter()
+                        .any(|r| r.visited && keys.contains(&r.key)),
+                    AshtonCond::BossDefeated => self.world.progress.bosses_defeated > 0,
+                    AshtonCond::HasDeaths(min_d) => self.world.progress.deaths >= min_d,
+                    AshtonCond::SpikesUnlocked => self.world.progress.spikes_unlocked,
+                    AshtonCond::VisitedAtLeast(n) => visited_cnt >= n,
+                }
+            })
+            .unwrap_or(&ASHTON_SCENES[ASHTON_SCENES.len() - 1])
+    }
 
     pub(super) fn try_interact(&mut self) {
         let cur = self.world.cur_room;
@@ -48,7 +176,12 @@ impl CubeGame {
             if (self.world.player.px - sx).abs() < 30.0 && (self.world.player.py - sy).abs() < 36.0 {
                 self.world.progress.shrine_room = cur;
                 self.world.player.hp = self.world.progress.stats.max_hp;
-                self.world.player.soul_hp = self.world.player.soul_hp.max(self.world.progress.stats.base_armor).min(6);
+                self.world.player.soul_hp = self
+                    .world
+                    .player
+                    .soul_hp
+                    .max(self.world.progress.stats.base_armor)
+                    .min(6);
                 self.reset_regular_enemies_on_rest();
                 self.sync_save();
                 self.world.fx.banner.push_or_replace(
@@ -93,67 +226,12 @@ impl CubeGame {
         }
         if let Some((ax, ay)) = self.world.rooms[cur].ashton {
             if (self.world.player.px - ax).abs() < 30.0 && (self.world.player.py - ay).abs() < 34.0 {
-                let visited_cnt = self.world.rooms.iter().filter(|r| r.visited).count();
-                let saw_kiln = self.world.rooms.get(6).map(|r| r.visited).unwrap_or(false)
-                    || self.world.rooms.get(7).map(|r| r.visited).unwrap_or(false);
-                let seen = self.world.progress.ashton_seen;
-                let script = if cur == 9 {
-                    vec![
-                        (Speaker::Cube, "Top of the whole belfry. Huge view. Respect, Ashton."),
-                        (Speaker::Ashton, "How did you climb a sheer ice flue without melting?"),
-                        (Speaker::Cube, "Frost spikes. Total commitment to the bit."),
-                        (Speaker::Ashton, "The show was canceled years ago, Cube. Take the keystone and go check the Clockwork Keep."),
-                    ]
-                } else if cur == 3 && (seen & (1 << 0)) == 0 {
-                    self.world.progress.ashton_seen |= 1 << 0;
-                    vec![
-                        (Speaker::Cube, "No way. Ashton from Prank'd? The Cube is a huge fan."),
-                        (Speaker::Ashton, "Oh no. Not down here."),
-                        (Speaker::Cube, "Turning on the Kilns to melt The Cube is a killer Season 9 opener."),
-                        (Speaker::Ashton, "I didn't touch the Kilns. There are no cameras. Please leave me alone."),
-                    ]
-                } else if self.world.progress.bosses_defeated > 0 && (seen & (1 << 2)) == 0 {
-                    self.world.progress.ashton_seen |= 1 << 2;
-                    vec![
-                        (Speaker::Cube, "Friendly update: The Cube took out your furnace knight."),
-                        (Speaker::Ashton, "Not my knight. Never my knight."),
-                        (Speaker::Cube, "Tell the crew the bit is over. The Cube survived."),
-                        (Speaker::Ashton, "There is no crew. Stop winking at the pillars."),
-                    ]
-                } else if self.world.progress.deaths > 0 && (seen & (1 << 1)) == 0 {
-                    self.world.progress.ashton_seen |= 1 << 1;
-                    vec![
-                        (Speaker::Cube, "Um... The Cube melted out there. Good cut, Ashton."),
-                        (Speaker::Ashton, "I wasn't even in that room! That was literally you."),
-                        (Speaker::Cube, "Classic misdirection. Putting mics in the ash too?"),
-                        (Speaker::Ashton, "Please go melt somewhere else."),
-                    ]
-                } else if self.world.progress.spikes_unlocked && (seen & (1 << 3)) == 0 {
-                    self.world.progress.ashton_seen |= 1 << 3;
-                    vec![
-                        (Speaker::Cube, "Check it out. Triangular spikes now. Pretty cool, right?"),
-                        (Speaker::Ashton, "Great. Use them to climb away from me."),
-                    ]
-                } else if saw_kiln && (seen & (1 << 4)) == 0 {
-                    self.world.progress.ashton_seen |= 1 << 4;
-                    vec![
-                        (Speaker::Cube, "Enemy furnace inbound down below. Wild production value."),
-                        (Speaker::Ashton, "That's the Kiln Warden. You're going to get yourself killed."),
-                        (Speaker::Cube, "The Cube appreciates the tip. Very method acting."),
-                    ]
-                } else if visited_cnt >= 6 && (seen & (1 << 5)) == 0 {
-                    self.world.progress.ashton_seen |= 1 << 5;
-                    vec![
-                        (Speaker::Cube, "The Cube has mapped half this tower. Still no prize crew."),
-                        (Speaker::Ashton, "Because nobody invited you to this belfry, Cube."),
-                    ]
-                } else {
-                    vec![
-                        (Speaker::Cube, "Still chilling with The Cube? Respect."),
-                        (Speaker::Ashton, "Leave."),
-                    ]
-                };
-                self.start_scripted_dialogue(script);
+                let room_key = self.world.rooms[cur].key;
+                let scene = self.select_ashton_scene(room_key);
+                if let Some(bit) = scene.flag_bit {
+                    self.world.progress.ashton_seen |= 1 << bit;
+                }
+                self.start_scripted_dialogue(scene.lines.to_vec());
                 self.audio.trigger(Sfx::UiConfirm);
                 return;
             }
@@ -221,7 +299,8 @@ impl CubeGame {
         self.world.fx.shake = 7;
         self.world.fx.hitstop = 4;
         self.world
-            .fx.shockwaves
+            .fx
+            .shockwaves
             .push((self.world.player.px, self.world.player.py - 12.0, 16, 0x57E37A));
         self.spawn_burst(self.world.player.px, self.world.player.py - 14.0, 0xFFE27A, 16);
         self.world.fx.banner.push_or_replace(
@@ -233,5 +312,4 @@ impl CubeGame {
         self.audio.trigger(Sfx::Deflect);
         self.sync_save();
     }
-
 }

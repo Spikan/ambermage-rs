@@ -911,4 +911,55 @@ mod tests {
             g.world.player.py
         );
     }
+
+    #[test]
+    fn room_keys_ashton_scripts_third_person_kicker_preview_and_cube3_saves() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.world.mode = Mode::Playing;
+
+        // 1. Stable room_by_key lookup
+        assert_eq!(g.room_by_key("frost_causeway"), Some(0));
+        assert_eq!(g.room_by_key("cryo_sanctuary"), Some(3));
+        assert_eq!(g.room_by_key("cooling_flue"), Some(8));
+        assert_eq!(g.room_by_key("high_spire_overlook"), Some(9));
+        assert_eq!(g.room_by_key("nonexistent"), None);
+
+        // 2. Every Cube line in declarative ASHTON_SCENES stays strictly third-person
+        for scene in game::dialogue::ASHTON_SCENES {
+            for &(spk, line) in scene.lines {
+                if spk == Speaker::Cube {
+                    assert!(
+                        !line.contains(" I ") && !line.starts_with("I ") && !line.contains("I'm"),
+                        "ASHTON_SCENES Cube line must be strictly third-person: {line}"
+                    );
+                }
+            }
+        }
+
+        // 3. simulate_aim_preview shares compute_ice_kicker with live movement
+        g.world.cur_room = 0;
+        g.world.player.px = 236.0;
+        g.world.player.py = 240.0;
+        g.world.player.on_ground = true;
+        g.world.player.aim_dx = 1.0;
+        g.world.player.aim_dy = 0.0;
+        let (pts, bounce) = g.simulate_aim_preview();
+        assert!(bounce.is_some(), "Aiming right into R00 KickerRight must preview a ski-jump launch!");
+        assert!(
+            pts.iter().any(|p| p.2 && p.1 < 200.0),
+            "Ice Kicker aim preview must arc upward!"
+        );
+
+        // 4. cube3 key=value save round-trip preserves unlimited named flags
+        let mut s = MetaSave::default();
+        s.has_save = true;
+        s.gold = 42;
+        s.spikes_unlocked = true;
+        s.named_flags.insert("act2:clockwork_door_open".into());
+        s.named_flags.insert("ashton:camera_gag_01".into());
+        let enc3 = s.encode_v3();
+        assert!(enc3.starts_with("cube3;"));
+        let dec3 = MetaSave::decode(&enc3);
+        assert_eq!(dec3, s);
+    }
 }

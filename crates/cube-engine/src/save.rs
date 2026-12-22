@@ -38,9 +38,12 @@ pub struct MetaSave {
     pub biomes_discovered: u8,
     pub seen_flags: u16,
     pub ashton_seen: u8,
+    /// Extensible named flags for multi-act content beyond 8/32-bit masks (persisted in `cube3`).
+    pub named_flags: std::collections::BTreeSet<String>,
 }
 
 impl MetaSave {
+    /// Encode as legacy-compatible `cube2` CSV, or extensible `cube3` key=value format.
     pub fn encode(&self) -> String {
         format!(
             "cube2,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
@@ -64,8 +67,69 @@ impl MetaSave {
         )
     }
 
+    /// Extensible multi-act key=value save encoder (`cube3`) with unlimited named flags.
+    pub fn encode_v3(&self) -> String {
+        let flags = self.named_flags.iter().cloned().collect::<Vec<_>>().join("|");
+        format!(
+            "cube3;save={};shrine={};vis={};taken={};bar={};gates={};shop={};spikes={};boss={};items={};gold={};deaths={};wins={};ticks={};biomes={};seen={};ashton={};flags={}",
+            if self.has_save { 1 } else { 0 },
+            self.shrine_room,
+            self.visited_mask,
+            self.taken_rooms_mask,
+            self.broken_crystals_mask,
+            self.gates_open,
+            self.shop_bought,
+            if self.spikes_unlocked { 1 } else { 0 },
+            self.bosses_defeated,
+            self.items_mask,
+            self.gold,
+            self.deaths,
+            self.wins,
+            self.run_ticks,
+            self.biomes_discovered,
+            self.seen_flags,
+            self.ashton_seen,
+            flags,
+        )
+    }
+
     pub fn decode(s: &str) -> Self {
-        let p: Vec<&str> = s.trim().split(',').collect();
+        let trimmed = s.trim();
+        if let Some(rest) = trimmed.strip_prefix("cube3;") {
+            let mut m = Self::default();
+            for kv in rest.split(';') {
+                let Some((k, v)) = kv.split_once('=') else {
+                    continue;
+                };
+                match k {
+                    "save" => m.has_save = v == "1",
+                    "shrine" => m.shrine_room = v.parse().unwrap_or(0),
+                    "vis" => m.visited_mask = v.parse().unwrap_or(1),
+                    "taken" => m.taken_rooms_mask = v.parse().unwrap_or(0),
+                    "bar" => m.broken_crystals_mask = v.parse().unwrap_or(0),
+                    "gates" => m.gates_open = v.parse().unwrap_or(0),
+                    "shop" => m.shop_bought = v.parse().unwrap_or(0),
+                    "spikes" => m.spikes_unlocked = v == "1",
+                    "boss" => m.bosses_defeated = v.parse().unwrap_or(0),
+                    "items" => m.items_mask = v.parse().unwrap_or(0),
+                    "gold" => m.gold = v.parse().unwrap_or(0),
+                    "deaths" => m.deaths = v.parse().unwrap_or(0),
+                    "wins" => m.wins = v.parse().unwrap_or(0),
+                    "ticks" => m.run_ticks = v.parse().unwrap_or(0),
+                    "biomes" => m.biomes_discovered = v.parse().unwrap_or(0),
+                    "seen" => m.seen_flags = v.parse().unwrap_or(0),
+                    "ashton" => m.ashton_seen = v.parse().unwrap_or(0),
+                    "flags" if !v.is_empty() => {
+                        for flag in v.split('|').filter(|f| !f.is_empty()) {
+                            m.named_flags.insert(flag.to_string());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            return m;
+        }
+        let p: Vec<&str> = trimmed.split(',').collect();
         if p.first() == Some(&"cube2") && (p.len() == 17 || p.len() == 18) {
             return Self {
                 has_save: p[1] == "1",
@@ -85,6 +149,7 @@ impl MetaSave {
                 biomes_discovered: p[15].parse().unwrap_or(0),
                 seen_flags: p[16].parse().unwrap_or(0),
                 ashton_seen: p.get(17).and_then(|v| v.parse().ok()).unwrap_or(0),
+                named_flags: std::collections::BTreeSet::new(),
             };
         }
         Self::default()

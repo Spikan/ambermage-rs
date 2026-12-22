@@ -58,6 +58,8 @@ pub struct DoorLink {
 #[derive(Debug, Clone)]
 pub struct WorldRoom {
     pub id: usize,
+    /// Stable identifier (independent of vector index) for dialogue, saves, and triggers.
+    pub key: &'static str,
     pub name: &'static str,
     pub biome: u32,
     pub gx: i32,
@@ -111,6 +113,7 @@ impl WorldRoom {
 
 fn blank_room(
     id: usize,
+    key: &'static str,
     name: &'static str,
     biome: u32,
     tx: i32,
@@ -121,6 +124,7 @@ fn blank_room(
 ) -> WorldRoom {
     WorldRoom {
         id,
+        key,
         name,
         biome,
         gx: tx,
@@ -182,16 +186,16 @@ fn link_rooms(
 
 pub fn build_world() -> Vec<WorldRoom> {
     let mut rooms = vec![
-        blank_room(0, "FROST CAUSEWAY", 1, -60, 26, 60, ROOM_H, RoomKind::Start),
-        blank_room(1, "SILENT NARTHEX", 2, 2, 19, 48, 24, RoomKind::Combat),
-        blank_room(2, "BELFRY SHAFT", 2, 52, 19, ROOM_W, 54, RoomKind::Combat),
-        blank_room(3, "CRYO SANCTUARY", 2, 20, 56, ROOM_W, ROOM_H, RoomKind::Start),
-        blank_room(4, "BELL-ROPE NAVE", 2, 84, 19, 64, 24, RoomKind::Combat),
-        blank_room(5, "SOOT CISTERN", 3, 84, 45, 64, 28, RoomKind::Combat),
-        blank_room(6, "KILN THRESHOLD", 4, 84, 75, ROOM_W, ROOM_H, RoomKind::Start),
-        blank_room(7, "THE FIRST KILN", 4, 20, 75, 62, 22, RoomKind::Boss),
-        blank_room(8, "COOLING FLUE", 3, -12, 56, ROOM_W, 41, RoomKind::Combat),
-        blank_room(9, "HIGH SPIRE OVERLOOK", 5, 43, 0, 48, ROOM_H, RoomKind::Treasure),
+        blank_room(0, "frost_causeway", "FROST CAUSEWAY", 1, -60, 26, 60, ROOM_H, RoomKind::Start),
+        blank_room(1, "silent_narthex", "SILENT NARTHEX", 2, 2, 19, 48, 24, RoomKind::Combat),
+        blank_room(2, "belfry_shaft", "BELFRY SHAFT", 2, 52, 19, ROOM_W, 54, RoomKind::Combat),
+        blank_room(3, "cryo_sanctuary", "CRYO SANCTUARY", 2, 20, 56, ROOM_W, ROOM_H, RoomKind::Start),
+        blank_room(4, "bell_rope_nave", "BELL-ROPE NAVE", 2, 84, 19, 64, 24, RoomKind::Combat),
+        blank_room(5, "soot_cistern", "SOOT CISTERN", 3, 84, 45, 64, 28, RoomKind::Combat),
+        blank_room(6, "kiln_threshold", "KILN THRESHOLD", 4, 84, 75, ROOM_W, ROOM_H, RoomKind::Start),
+        blank_room(7, "first_kiln", "THE FIRST KILN", 4, 20, 75, 62, 22, RoomKind::Boss),
+        blank_room(8, "cooling_flue", "COOLING FLUE", 3, -12, 56, ROOM_W, 41, RoomKind::Combat),
+        blank_room(9, "high_spire_overlook", "HIGH SPIRE OVERLOOK", 5, 43, 0, 48, ROOM_H, RoomKind::Treasure),
     ];
 
     // All 11 DoorLinks are strictly orthogonal with an EXACT 32px (2-tile) gap!

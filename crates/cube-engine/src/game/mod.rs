@@ -9,7 +9,7 @@
 //!   that cling to sheer walls/ceilings, shatter Iron-Rime Barriers, and pierce shields (`+2 dmg`).
 
 mod combat;
-mod dialogue;
+pub(crate) mod dialogue;
 mod menus;
 mod physics;
 
@@ -390,6 +390,11 @@ impl CubeGame {
             .doors
             .iter()
             .any(|d| d.side == side && self.is_door_link_closed(d))
+    }
+
+    /// Look up a room's runtime index by its stable `WorldRoom::key`.
+    pub fn room_by_key(&self, key: &str) -> Option<usize> {
+        self.world.rooms.iter().position(|r| r.key == key)
     }
 
     pub(super) fn tile_at(&self, tx: i32, ty: i32) -> RoomTile {
@@ -986,58 +991,7 @@ impl CubeGame {
             self.world.progress.seen_flags |= 1 << 12;
         }
 
-        // --- DOUBLE-TAP LEFT / RIGHT -> ICE-SKATE GLIDE (~1.6x walk speed!) ---
-        if right_edge {
-            if self.world.player.last_tap_dir == 1 && self.world.player.tap_window > 0 {
-                if !self.world.player.skating {
-                    self.world.player.skating = true;
-                    self.world.player.shade_glint = 7;
-                    self.spawn_dust(self.world.player.px, self.world.player.py, -1.0, 4);
-                    self.audio.trigger(Sfx::Skate);
-                }
-                self.world.player.tap_window = 0;
-            } else {
-                // Turn-skid puff if snapping opposite direction out of a skate!
-                if self.world.player.skating && !self.world.player.facing_right && self.world.player.on_ground {
-                    self.world.player.skid_timer = 7;
-                    self.spawn_dust(self.world.player.px, self.world.player.py, -1.0, 5);
-                    self.audio.trigger(Sfx::Land);
-                    self.world.player.skating = false;
-                }
-                self.world.player.last_tap_dir = 1;
-                self.world.player.tap_window = DOUBLE_TAP_WINDOW;
-            }
-        } else if left_edge {
-            if self.world.player.last_tap_dir == -1 && self.world.player.tap_window > 0 {
-                if !self.world.player.skating {
-                    self.world.player.skating = true;
-                    self.world.player.shade_glint = 7;
-                    self.spawn_dust(self.world.player.px, self.world.player.py, 1.0, 4);
-                    self.audio.trigger(Sfx::Skate);
-                }
-                self.world.player.tap_window = 0;
-            } else {
-                if self.world.player.skating && self.world.player.facing_right && self.world.player.on_ground {
-                    self.world.player.skid_timer = 7;
-                    self.spawn_dust(self.world.player.px, self.world.player.py, 1.0, 5);
-                    self.audio.trigger(Sfx::Land);
-                    self.world.player.skating = false;
-                }
-                self.world.player.last_tap_dir = -1;
-                self.world.player.tap_window = DOUBLE_TAP_WINDOW;
-            }
-        }
-        // Releasing horizontal input ON THE GROUND ends skate cleanly (mid-air preserves skate momentum!)
-        if self.world.player.on_ground && !left_now && !right_now && self.world.player.skating {
-            self.world.player.skating = false;
-            self.world.player.skid_timer = 4;
-            self.spawn_dust(
-                self.world.player.px,
-                self.world.player.py,
-                if self.world.player.facing_right { 1.0 } else { -1.0 },
-                3,
-            );
-        }
+        self.update_double_tap_skate(left_edge, right_edge, left_now, right_now);
 
         // --- SINGLE-FACE TRIANGULAR FROST SPIKES ---
         let was_spikes = self.world.player.spikes_out;
@@ -1385,37 +1339,94 @@ impl CubeGame {
             .fx.shockwaves
             .retain_mut(|s| if s.2 > 1 { s.2 -= 1; true } else { false });
 
-        // --- Room clear / Boss 1 (`The Kiln Warden`) unlocks directional triangular `Frost Spikes`! ---
-        let cur = self.world.cur_room;
-        if !self.world.rooms[cur].cleared && self.world.enemies.iter().all(|e| !e.alive) {
-            self.world.rooms[cur].cleared = true;
-            if let Some(bid) = self.world.rooms[cur].boss_id {
-                self.world.progress.bosses_defeated |= 1u8 << bid;
-                if bid == 0 && !self.world.progress.spikes_unlocked {
-                    self.world.progress.spikes_unlocked = true;
-                    self.world.progress.gates_open |= 1u8 << 1; // Unlock the Cooling Flue left exit!
-                    self.world.fx.banner.push_or_replace(
-                        "Frost Spikes Unlocked".into(),
-                        "Cooling Flue Open · Hold C / Right-Click: Wall Cling".into(),
-                        0x7CF3FF,
-                        215,
-                    );
-                    self.audio.trigger(Sfx::BossWin);
-                    self.start_dialogue(
-                        Speaker::Cube,
-                        vec![
-                            "Whoa... pointy frost triangles? Coming right out of The Cube's side?".into(),
-                            "Hold C to stick to sheer walls and smash frozen iron, uh, yeah?".into(),
-                        ],
-                    );
-                }
-                self.sync_save();
-            } else {
-                self.audio.trigger(Sfx::ItemGet);
-            }
-        }
+        self.check_room_clear_and_boss_unlock();
 
         self.audio.step_frame_stereo_floor(true, in_boss, biome)
+    }
+
+    fn update_double_tap_skate(&mut self, left_edge: bool, right_edge: bool, left_now: bool, right_now: bool) {
+        if right_edge {
+            if self.world.player.last_tap_dir == 1 && self.world.player.tap_window > 0 {
+                if !self.world.player.skating {
+                    self.world.player.skating = true;
+                    self.world.player.shade_glint = 7;
+                    self.spawn_dust(self.world.player.px, self.world.player.py, -1.0, 4);
+                    self.audio.trigger(Sfx::Skate);
+                }
+                self.world.player.tap_window = 0;
+            } else {
+                if self.world.player.skating && !self.world.player.facing_right && self.world.player.on_ground {
+                    self.world.player.skid_timer = 7;
+                    self.spawn_dust(self.world.player.px, self.world.player.py, -1.0, 5);
+                    self.audio.trigger(Sfx::Land);
+                    self.world.player.skating = false;
+                }
+                self.world.player.last_tap_dir = 1;
+                self.world.player.tap_window = DOUBLE_TAP_WINDOW;
+            }
+        } else if left_edge {
+            if self.world.player.last_tap_dir == -1 && self.world.player.tap_window > 0 {
+                if !self.world.player.skating {
+                    self.world.player.skating = true;
+                    self.world.player.shade_glint = 7;
+                    self.spawn_dust(self.world.player.px, self.world.player.py, 1.0, 4);
+                    self.audio.trigger(Sfx::Skate);
+                }
+                self.world.player.tap_window = 0;
+            } else {
+                if self.world.player.skating && self.world.player.facing_right && self.world.player.on_ground {
+                    self.world.player.skid_timer = 7;
+                    self.spawn_dust(self.world.player.px, self.world.player.py, 1.0, 5);
+                    self.audio.trigger(Sfx::Land);
+                    self.world.player.skating = false;
+                }
+                self.world.player.last_tap_dir = -1;
+                self.world.player.tap_window = DOUBLE_TAP_WINDOW;
+            }
+        }
+        // Releasing horizontal input on the ground ends skate cleanly (mid-air preserves momentum!)
+        if self.world.player.on_ground && !left_now && !right_now && self.world.player.skating {
+            self.world.player.skating = false;
+            self.world.player.skid_timer = 4;
+            self.spawn_dust(
+                self.world.player.px,
+                self.world.player.py,
+                if self.world.player.facing_right { 1.0 } else { -1.0 },
+                3,
+            );
+        }
+    }
+
+    fn check_room_clear_and_boss_unlock(&mut self) {
+        let cur = self.world.cur_room;
+        if self.world.rooms[cur].cleared || !self.world.enemies.iter().all(|e| !e.alive) {
+            return;
+        }
+        self.world.rooms[cur].cleared = true;
+        if let Some(bid) = self.world.rooms[cur].boss_id {
+            self.world.progress.bosses_defeated |= 1u8 << bid;
+            if bid == 0 && !self.world.progress.spikes_unlocked {
+                self.world.progress.spikes_unlocked = true;
+                self.world.progress.gates_open |= 1u8 << 1; // Unlock the Cooling Flue exits!
+                self.world.fx.banner.push_or_replace(
+                    "Frost Spikes Unlocked".into(),
+                    "Cooling Flue Open · Hold C / Right-Click: Wall Cling".into(),
+                    0x7CF3FF,
+                    215,
+                );
+                self.audio.trigger(Sfx::BossWin);
+                self.start_dialogue(
+                    Speaker::Cube,
+                    vec![
+                        "Whoa... pointy frost triangles? Coming right out of The Cube's side?".into(),
+                        "Hold C to stick to sheer walls and smash frozen iron, uh, yeah?".into(),
+                    ],
+                );
+            }
+            self.sync_save();
+        } else {
+            self.audio.trigger(Sfx::ItemGet);
+        }
     }
 
 
