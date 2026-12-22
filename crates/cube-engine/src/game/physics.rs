@@ -151,6 +151,17 @@ impl CubeGame {
                         self.stick_to_wall(1);
                     } else if self.world.player.slide_timer > 0 && self.world.player.wall_hit_cd == 0 {
                         self.ricochet_x(-1.0);
+                    } else if self.world.player.skating && self.world.player.vx > 4.2 && self.world.player.wall_hit_cd == 0 {
+                        self.world.player.vx = -(self.world.player.vx * 0.80).max(3.4);
+                        self.world.player.vy = -2.6;
+                        self.world.player.on_ground = false;
+                        self.world.player.spin_timer = 22;
+                        self.world.player.wall_hit_cd = 10;
+                        self.world.player.shade_glint = 10;
+                        self.world.player.squash = -0.28;
+                        self.world.fx.shake = self.world.fx.shake.max(2);
+                        self.spawn_burst(self.world.player.px + HALF_W, self.world.player.py - 12.0, 0xE8FCFF, 8);
+                        self.audio.trigger(Sfx::Deflect);
                     } else {
                         self.world.player.vx = 0.0;
                         self.world.player.skating = false;
@@ -183,6 +194,17 @@ impl CubeGame {
                         self.stick_to_wall(-1);
                     } else if self.world.player.slide_timer > 0 && self.world.player.wall_hit_cd == 0 {
                         self.ricochet_x(1.0);
+                    } else if self.world.player.skating && self.world.player.vx < -4.2 && self.world.player.wall_hit_cd == 0 {
+                        self.world.player.vx = (self.world.player.vx.abs() * 0.80).max(3.4);
+                        self.world.player.vy = -2.6;
+                        self.world.player.on_ground = false;
+                        self.world.player.spin_timer = 22;
+                        self.world.player.wall_hit_cd = 10;
+                        self.world.player.shade_glint = 10;
+                        self.world.player.squash = -0.28;
+                        self.world.fx.shake = self.world.fx.shake.max(2);
+                        self.spawn_burst(self.world.player.px - HALF_W, self.world.player.py - 12.0, 0xE8FCFF, 8);
+                        self.audio.trigger(Sfx::Deflect);
                     } else {
                         self.world.player.vx = 0.0;
                         self.world.player.skating = false;

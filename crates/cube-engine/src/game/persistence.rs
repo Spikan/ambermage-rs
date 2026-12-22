@@ -85,6 +85,17 @@ impl CubeGame {
         w.progress.gates_open = self.meta.gates_open;
         w.progress.broken_crystals_mask = self.meta.broken_crystals_mask;
         w.progress.spikes_unlocked = self.meta.spikes_unlocked;
+        w.progress.powers.clear();
+        for flag in &self.meta.named_flags {
+            if let Some(p) = flag.strip_prefix("power:") {
+                w.progress.powers.insert(p.to_string());
+            }
+        }
+        if w.progress.spikes_unlocked {
+            w.progress.powers.insert("frost_spikes".to_string());
+        } else if w.progress.powers.contains("frost_spikes") {
+            w.progress.spikes_unlocked = true;
+        }
         w.progress.bosses_defeated = self.meta.bosses_defeated;
         w.progress.gold = self.meta.gold;
         w.progress.deaths = self.meta.deaths;
@@ -132,6 +143,21 @@ impl CubeGame {
         rooms[room_idx].shrine.unwrap_or((68.0, 144.0))
     }
 
+    pub fn has_power(&self, id: &str) -> bool {
+        self.world.progress.powers.contains(id)
+            || (id == "frost_spikes" && self.world.progress.spikes_unlocked)
+    }
+
+    pub fn unlock_power(&mut self, id: &str) -> bool {
+        let fresh = self.world.progress.powers.insert(id.to_string());
+        if id == "frost_spikes" {
+            self.world.progress.spikes_unlocked = true;
+        }
+        self.meta.named_flags.insert(format!("power:{id}"));
+        self.meta_dirty = true;
+        fresh
+    }
+
     pub(crate) fn sync_save(&mut self) {
         self.meta.has_save = true;
         self.meta.shrine_room = self.world.progress.shrine_room as u32;
@@ -139,6 +165,13 @@ impl CubeGame {
         self.meta.gates_open = self.world.progress.gates_open;
         self.meta.broken_crystals_mask = self.world.progress.broken_crystals_mask;
         self.meta.spikes_unlocked = self.world.progress.spikes_unlocked;
+        self.meta.named_flags.retain(|f| !f.starts_with("power:"));
+        for p in &self.world.progress.powers {
+            self.meta.named_flags.insert(format!("power:{p}"));
+        }
+        if self.world.progress.spikes_unlocked {
+            self.meta.named_flags.insert("power:frost_spikes".to_string());
+        }
         self.meta.bosses_defeated = self.world.progress.bosses_defeated;
         self.meta.gold = self.world.progress.gold;
         self.meta.deaths = self.world.progress.deaths;
@@ -212,6 +245,7 @@ impl CubeGame {
                 bell_pitch_step: 0,
                 squash: 0.0,
                 visual_angle: 0.0,
+                spin_timer: 0,
                 shade_glint: 0,
                 enemy_hit_cd: 0,
                 wall_hit_cd: 0,
@@ -222,6 +256,7 @@ impl CubeGame {
                 gates_open: 0,
                 broken_crystals_mask: 0,
                 spikes_unlocked: false,
+                powers: std::collections::BTreeSet::new(),
                 bosses_defeated: 0,
                 seen_flags: 0,
                 ashton_seen: 0,

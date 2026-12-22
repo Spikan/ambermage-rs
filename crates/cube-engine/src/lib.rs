@@ -217,6 +217,7 @@ mod tests {
         g.world.player.py = 200.0;
         g.world.player.on_ground = false;
         g.world.player.vy = 0.0;
+        g.unlock_power("aim_launch");
         g.set_analog_aim(0.866, -0.5);
         for _ in 0..8 {
             let _ = g.step_frame(InputState::default(), true, false);
@@ -233,6 +234,7 @@ mod tests {
 
         // 3. Grounded mouse-only upward dash (both held release & quick-click)!
         g.restart(0, true);
+        g.unlock_power("aim_launch");
         g.world.fx.fade_dir = 0;
         g.world.fx.fade_alpha = 0;
         g.set_analog_aim(0.25, -0.96);
@@ -696,6 +698,7 @@ mod tests {
         // Room 0 has solid left wall at col 0 (x = 0..16) and platform at row 12 (y = 192, cols 10..15)
         g.world.player.px = 400.0;
         g.world.player.py = 240.0;
+        g.world.pickups.clear();
         g.world.pickups.push(crate::types::Pickup {
             kind: crate::types::PickupKind::Coin,
             x: 20.0,

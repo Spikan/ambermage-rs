@@ -1,6 +1,6 @@
 //! Native Windows desktop runner for THE CUBE (`960×540` 16:9 illustrated gothic canvas,
 //! 60 Hz fixed loop, live cpal stereo chiptune audio, PS5 DualSense HID + gilrs gamepad,
-//! Double-Tap Ice-Skate, and 360° mouse/stick aim).
+//! Hold Slick (L2/Shift), Dash/Launch (R2/X), and 360° mouse/stick aim).
 
 mod dualsense;
 mod gamepad;
@@ -359,7 +359,7 @@ fn main() {
         .unwrap_or(0xA5B3_1987);
 
     println!("THE CUBE — Act I: The Ashen Belfry [480×270] (seed {seed:016X})");
-    println!("  Arrows/WASD/Stick    : Move (Double-Tap Left/Right to Ice-Skate!)");
+    println!("  Arrows/WASD/Stick    : Move (Hold Shift/L2 for Slick!)");
     println!("  Z / Space / Cross    : Jump / Momentum Long-Jump / Wall-Kick");
     println!("  Tap X / Left-Click   : Instant Ice Tackle (1 dmg)");
     println!("  Hold X / Left-Click  : 360 Bullet-Time Aimed Launch (2 dmg)");

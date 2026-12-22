@@ -139,8 +139,9 @@
       background: rgba(124, 243, 255, 0.35);
     }
     #btn-jump  { width: 68px; height: 68px; right: 6px; bottom: 8px; border-color: #7cf3ff; color: #e6fcff; }
-    #btn-slide { width: 68px; height: 68px; right: 88px; bottom: 26px; border-color: #ffd23f; color: #fff7b8; }
-    #btn-prism { width: 56px; height: 56px; right: 24px; bottom: 88px; border-color: #57e37a; color: #b8ffca; font-size: 11px; }
+    #btn-slide { width: 64px; height: 64px; right: 86px; bottom: 18px; border-color: #ffd23f; color: #fff7b8; font-size: 11px; }
+    #btn-slick { width: 62px; height: 62px; right: 92px; bottom: 92px; border-color: #e8fcff; color: #e8fcff; font-size: 11px; background: rgba(92, 235, 255, 0.16); }
+    #btn-prism { width: 56px; height: 56px; right: 16px; bottom: 88px; border-color: #57e37a; color: #b8ffca; font-size: 11px; }
     #loading {
       position: fixed;
       inset: 0;
@@ -182,14 +183,15 @@
     </div>
     <div class="actions">
       <div class="abtn" id="btn-jump">JUMP</div>
-      <div class="abtn" id="btn-slide">SLIDE</div>
+      <div class="abtn" id="btn-slide">DASH</div>
+      <div class="abtn" id="btn-slick">SLICK</div>
       <div class="abtn" id="btn-prism">SPIKE</div>
     </div>
   </div>
 
   <script>
   (() => {
-    const BTN = { A: 1, B: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128, CANCEL: 256, ESCAPE: 512 };
+    const BTN = { A: 1, B: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128, CANCEL: 256, ESCAPE: 512, SLICK: 1024 };
     const canvas = document.getElementById('game');
     const ctx = canvas.getContext('2d', { alpha: false });
     const loading = document.getElementById('loading');
@@ -412,6 +414,7 @@
     }
     bindTouchBtn('btn-jump', (v) => { if (v) touchMask |= BTN.A; else touchMask &= ~BTN.A; });
     bindTouchBtn('btn-slide', (v) => { touchSlide = v; });
+    bindTouchBtn('btn-slick', (v) => { if (v) touchMask |= BTN.SLICK; else touchMask &= ~BTN.SLICK; });
     bindTouchBtn('btn-prism', (v) => { touchPrism = v; });
 
     let activeInputDevice = isTouchDevice ? 3 : 0; // 0=KB/M, 1=Xbox, 2=PlayStation, 3=Touch
@@ -429,10 +432,11 @@
       if (keys.has('ArrowDown') || keys.has('KeyS')) m |= BTN.DOWN;
       if (keys.has('KeyZ') || keys.has('Space')) m |= BTN.A;
       if (keys.has('KeyX') || keys.has('KeyJ')) m |= BTN.B;
+      if (keys.has('ShiftLeft') || keys.has('ShiftRight')) m |= BTN.SLICK;
       if (keys.has('Enter') || menuPulse > 0) { m |= BTN.START; if (menuPulse > 0) menuPulse--; }
       if (keys.has('Escape')) { m |= BTN.ESCAPE; }
       if (keys.has('Tab') || keys.has('KeyP') || mapPulse > 0) { m |= BTN.SELECT; if (mapPulse > 0) mapPulse--; }
-      let slide = touchSlide || mouseSlideHeld || canvasAimActive || keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyK') || keys.has('KeyX') || keys.has('KeyJ');
+      let slide = touchSlide || mouseSlideHeld || canvasAimActive || keys.has('KeyK') || keys.has('KeyX') || keys.has('KeyJ');
       let prism = touchPrism || mousePrismHeld || keys.has('KeyC') || keys.has('KeyQ') || keys.has('KeyE');
       let aimX = 0, aimY = 0;
 
@@ -471,7 +475,8 @@
         if (gp.buttons[0]?.pressed) { m |= BTN.A; gpUsed = true; }
         if (gp.buttons[1]?.pressed) { m |= BTN.CANCEL; gpUsed = true; }
         if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed || gp.buttons[7]?.pressed) { slide = true; gpUsed = true; }
-        if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed || gp.buttons[6]?.pressed) { prism = true; gpUsed = true; }
+        if (gp.buttons[6]?.pressed) { m |= BTN.SLICK; gpUsed = true; }
+        if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed) { prism = true; gpUsed = true; }
         if (gp.buttons[9]?.pressed) { m |= BTN.START; gpUsed = true; }
         if (gp.buttons[8]?.pressed) { m |= BTN.SELECT; gpUsed = true; }
         if (gpUsed) activeInputDevice = isPlayStationPad(gp) ? 2 : 1;
@@ -482,7 +487,7 @@
     let wasmRestart = null;
 
     async function start() {
-      const WASM_URL = './cube_web.wasm?v=20261222k';
+      const WASM_URL = './cube_web.wasm?v=20261222l';
       let res = await fetch(WASM_URL);
       let instance;
       if (WebAssembly.instantiateStreaming) {

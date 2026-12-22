@@ -276,7 +276,7 @@ impl CubeGame {
                     240,
                     112,
                     &format!(
-                        "Relics  {}/{}     Deaths  {}",
+                        "Powers  {}/{}     Deaths  {}",
                         self.world.progress.items.len(),
                         crate::save::ACT1_RELIC_COUNT,
                         self.world.progress.deaths

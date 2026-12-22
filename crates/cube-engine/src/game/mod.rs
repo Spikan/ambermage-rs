@@ -180,6 +180,33 @@ impl CubeGame {
         self.world.player.air_launches_left = 1;
         self.update_camera();
 
+        // Spawn Yellow Circle sightline arcs over key slope jumps & kickers!
+        let coin_arc: &[(f32, f32)] = match self.world.rooms[room_idx].key {
+            "frost_causeway" => &[
+                (516.0, 178.0), (548.0, 152.0), (582.0, 146.0), (616.0, 156.0), (648.0, 178.0),
+            ],
+            "silent_narthex" => &[
+                (296.0, 290.0), (324.0, 276.0), (352.0, 290.0),
+            ],
+            "bell_rope_nave" => &[
+                (212.0, 286.0), (244.0, 260.0), (280.0, 254.0), (316.0, 268.0),
+            ],
+            "soot_cistern" => &[
+                (492.0, 350.0), (456.0, 326.0), (420.0, 320.0), (384.0, 336.0),
+            ],
+            _ => &[],
+        };
+        for &(cx, cy) in coin_arc {
+            self.world.pickups.push(crate::types::Pickup {
+                kind: crate::types::PickupKind::Coin,
+                x: cx,
+                y: cy,
+                vx: 0.0,
+                vy: 0.0,
+                life: 36_000,
+            });
+        }
+
         let room = &mut self.world.rooms[room_idx];
         room.visited = true;
         let b_bit = 1u8 << ((room.biome.saturating_sub(1)) % 5);
@@ -528,9 +555,14 @@ impl CubeGame {
                     }
                     _ => 0.0,
                 };
-                self.world.player.visual_angle += (target_angle - self.world.player.visual_angle) * 0.24;
-                if self.world.player.visual_angle.abs() < 0.01 && target_angle == 0.0 {
-                    self.world.player.visual_angle = 0.0;
+                if self.world.player.spin_timer > 0 {
+                    self.world.player.spin_timer -= 1;
+                    self.world.player.visual_angle += self.world.player.vx.signum() * 0.48;
+                } else {
+                    self.world.player.visual_angle += (target_angle - self.world.player.visual_angle) * 0.24;
+                    if self.world.player.visual_angle.abs() < 0.01 && target_angle == 0.0 {
+                        self.world.player.visual_angle = 0.0;
+                    }
                 }
             }
             if !was_ground && self.world.player.on_ground && fall_v > 2.2 {
@@ -538,6 +570,24 @@ impl CubeGame {
                 self.spawn_dust(self.world.player.px, self.world.player.py, 0.0, 4);
                 self.audio.trigger(Sfx::Land);
             }
+        }
+
+        // Act I memory trigger: The Cube remembers 360° Aimed Launch near the end of R01!
+        if self.world.rooms[self.world.cur_room].key == "silent_narthex"
+            && self.world.player.px >= 600.0
+            && !self.has_power("aim_launch")
+            && self.world.dialogue.is_none()
+        {
+            self.unlock_power("aim_launch");
+            self.spawn_burst(self.world.player.px, self.world.player.py - 12.0, 0x9DEFFF, 16);
+            self.audio.trigger(Sfx::SpikesOut);
+            self.start_dialogue(
+                Speaker::Cube,
+                vec![
+                    "Whoa, wait... The Cube just remembered an Ice Cube Power, yeah?".into(),
+                    "Hold Dash to slow time and launch any direction, uh yeah.".into(),
+                ],
+            );
         }
 
         self.update_closed_gates();

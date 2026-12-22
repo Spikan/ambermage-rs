@@ -172,6 +172,7 @@ impl CubeGame {
             self.world.player.on_ground = false;
             self.world.player.coyote = 0;
             self.world.player.jump_buf = 0;
+            self.world.player.spin_timer = 0;
             if self.world.player.slide_timer > 0 {
                 self.world.player.slide_timer = 0;
                 // Ice Wavedash: jumping out of a grounded slide preserves speed as an aerial skate!
@@ -246,6 +247,7 @@ impl CubeGame {
                 self.compute_spike_face(left_now, right_now, up_now, down_now);
         }
         if self.world.player.spikes_out && !was_spikes {
+            self.world.player.spin_timer = 0;
             self.world.player.shade_glint = 10;
             self.spawn_burst(self.world.player.px, self.world.player.py - 12.0, 0xB8F8FF, 8);
             self.audio.trigger(Sfx::SpikesOut);
@@ -292,11 +294,16 @@ impl CubeGame {
                 self.world.player.hold_charge += 1;
                 if self.world.player.hold_charge >= AIM_HOLD_THRESHOLD {
                     self.world.player.hold_charge = 0;
-                    self.world.player.aiming = true;
-                    self.world.player.aim_ticks = 0;
-                    self.world.player.squash = -0.25;
-                    self.world.player.shade_glint = 6;
-                    self.audio.trigger(Sfx::UiMove);
+                    if self.has_power("aim_launch") {
+                        self.world.player.aiming = true;
+                        self.world.player.aim_ticks = 0;
+                        self.world.player.squash = -0.25;
+                        self.world.player.shade_glint = 6;
+                        self.audio.trigger(Sfx::UiMove);
+                    } else {
+                        // Before remembering Aimed Launch, holding Dash simply fires a crisp Tap-Dash Tackle!
+                        self.fire_slide(false, left_now, right_now);
+                    }
                 }
             } else {
                 self.world.player.hold_charge = 0;

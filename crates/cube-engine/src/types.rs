@@ -374,7 +374,7 @@ pub struct PlayerState {
     pub spikes_out: bool,
     pub spike_face: SpikeFace,
     pub clinging_wall: i8, // -1=left wall, 1=right wall, 2=ceiling, 0=free
-    // --- Double-Tap Ice-Skate Glide + Quick-Tap Tackle + Hold 360° Aimed Launch ---
+    // --- Hold-to-Slick Glide + Quick-Tap Dash + Hold 360° Aimed Launch (Ice Cube Power) ---
     pub skating: bool,
     pub last_tap_dir: i8, // -1 = Left, 1 = Right
     pub tap_window: u8,
@@ -391,6 +391,7 @@ pub struct PlayerState {
     pub bell_pitch_step: u8,   // Musical ascending bell pitch only (no combo damage mechanic)
     pub squash: f32,
     pub visual_angle: f32,
+    pub spin_timer: u8,
     pub shade_glint: u8,
     pub enemy_hit_cd: u8,
     pub wall_hit_cd: u8,
@@ -404,6 +405,7 @@ pub struct ProgressState {
     pub gates_open: u8,
     pub broken_crystals_mask: u32,
     pub spikes_unlocked: bool,
+    pub powers: std::collections::BTreeSet<String>,
     pub bosses_defeated: u8,
     pub seen_flags: u16,
     pub ashton_seen: u8,

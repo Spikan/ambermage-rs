@@ -119,7 +119,7 @@ impl CubeGame {
                 }
             }
             _ => {
-                // Beat 3: Double-Tap Ice-Skate across a gap preserving momentum!
+                // Beat 3: Hold-to-Slick glide across a gap preserving momentum!
                 fill_rect(fb, 200, 200, 96, 10, 0x0A0812);
                 for sx in (206..290).step_by(8) {
                     fill_triangle(fb, sx, 209, sx + 6, 209, sx + 3, 200, 0x8F9BB3);
@@ -336,7 +336,7 @@ impl CubeGame {
         let items = [
             "Resume",
             "World Map",
-            "Relics & Status",
+            "Powers & Status",
             "Controls",
             music_lbl,
             "Return to Sanctuary",
@@ -376,7 +376,7 @@ impl CubeGame {
             1,
         );
         if self.world.progress.items.is_empty() {
-            draw_text_centered(fb, 240, 124, "No relics yet.", 0x8F88A8, 1);
+            draw_text_centered(fb, 240, 124, "No Ice Cube Powers yet.", 0x8F88A8, 1);
         } else {
             for (i, &it) in self.world.progress.items.iter().take(8).enumerate() {
                 let y = 76 + i as i32 * 18;
