@@ -220,9 +220,9 @@ pub fn build_world() -> Vec<WorldRoom> {
         flag_bit: 0,
         inscription: "Pilgrim, turn back. Hot ash drifts up from the First Kiln.",
         cube_lines: vec![
-            "Hot ash melting all the good snow. Wait—are the cameras rolling?",
-            "A whole ruined cathedral for the Prank'd revival? Ashton went all out.",
-            "The Cube is skating right into this. Season 9 is gonna be huge.",
+            "Hot ash melting all the good snow. Wait. Are there cameras in that bush?",
+            "Whoa! A whole ruined church just for Prank'd! Ashton must have sold his boat!",
+            "The Cube is gonna look so cool on TV. Hi mom! The Cube is on the show!",
         ],
     });
 
@@ -232,9 +232,9 @@ pub fn build_world() -> Vec<WorldRoom> {
         flag_bit: 1,
         inscription: "Only those clad in rime-thorns may scale the High Spire Flue.",
         cube_lines: vec![
-            "Super smooth walls going straight up. Classic TV stunt.",
-            "The Cube is gonna need some frost spikes before climbing that.",
-            "Meanwhile, something cold is glowing right through that left door.",
+            "Super smooth walls going straight up. The Cube tried licking one. Bad idea.",
+            "Needs pointy ice spikes to climb that. Or maybe a really tall friend.",
+            "Ooh, something super cold is glowing behind that left door. Probably juice boxes.",
         ],
     });
 
@@ -244,8 +244,8 @@ pub fn build_world() -> Vec<WorldRoom> {
         flag_bit: 2,
         inscription: "Drink of the Cryo Font, that thy frost endure the ash.",
         cube_lines: vec![
-            "Freezing stone basin. Great for The Cube's corners.",
-            "If this is a green room, Ashton really skimped on snacks.",
+            "Freezing cold birdbath. The Cube dipped a corner in and got brain freeze.",
+            "Wait. If this is the green room, where are the little triangle sandwiches?",
         ],
     });
 
@@ -264,8 +264,8 @@ pub fn build_world() -> Vec<WorldRoom> {
         flag_bit: 3,
         inscription: "Beyond stands the First Warden. Slide cleanly through his embers to hurl them back.",
         cube_lines: vec![
-            "Getting real toasty next door. Shades are fogging up.",
-            "Big pyro budget on this episode. The Cube respects the hustle.",
+            "Whoa, real toasty next door. The Cube's sunglasses are getting all foggy.",
+            "So much fire! Ashton must have borrowed his neighbor's really big toaster.",
         ],
     });
 
@@ -296,8 +296,8 @@ pub fn build_world() -> Vec<WorldRoom> {
         flag_bit: 4,
         inscription: "Ahead rises the Clockwork Keep, where the Second Kiln slumbers.",
         cube_lines: vec![
-            "Huge castle out there in the clouds. Season finale energy.",
-            "Round one goes to The Cube. Roll credits, Ashton.",
+            "Big castle in the clouds! The Cube bet there is a giant trophy up there. Or a dog.",
+            "The Cube wins Episode 1! Everybody clap for Ashton! ...Okay, clapping by itself.",
         ],
     });
 
