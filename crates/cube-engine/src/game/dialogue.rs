@@ -43,10 +43,9 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: Some(0),
         cond: AshtonCond::Always,
         lines: &[
-            (Speaker::Cube, "Um, hey little boy or girl, are you a boy or a girl? The Cube can't really tell, uh yeah."),
-            (Speaker::Cube, "Well uh The Cube supports your decision to be a boy and or a girl, yeah."),
-            (Speaker::Ashton, "Oh no. Not down here."),
             (Speaker::Cube, "WAIT. Ashton from Prank'd?! Come on out, the show's over! Best episode ever, yeah?"),
+            (Speaker::Ashton, "Oh no. Not down here."),
+            (Speaker::Cube, "Setting a whole church on fire to prank The Cube? Wild budget, uh yeah."),
             (Speaker::Ashton, "I didn't touch the Kilns. There are no cameras. Please leave me alone."),
         ],
     },
@@ -240,9 +239,9 @@ impl CubeGame {
                 self.start_dialogue(
                     Speaker::Cube,
                     vec![
-                        "Hey, purple cloak. Boy or a girl? The Cube can't tell.".into(),
-                        "Did Ashton pay you to set up shop down here?".into(),
-                        "You take gold coins, right?".into(),
+                        "Um, hey little boy or girl, are you a boy or a girl? The Cube can't really tell, uh yeah.".into(),
+                        "Well uh The Cube supports your decision to be a boy and or a girl, yeah.".into(),
+                        "Did Ashton pay you to set up shop down here? You take gold coins, right?".into(),
                     ],
                 );
                 self.audio.trigger(Sfx::UiConfirm);
