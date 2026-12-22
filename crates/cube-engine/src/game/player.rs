@@ -107,6 +107,9 @@ impl CubeGame {
                 };
                 if self.world.player.vx < target_spd {
                     self.world.player.vx = (self.world.player.vx + accel).min(target_spd);
+                } else if self.world.player.on_ground {
+                    // Forgiving momentum coast: releasing Slick bleeds speed smoothly instead of slamming to walk speed!
+                    self.world.player.vx = (self.world.player.vx * 0.968).max(target_spd);
                 } else {
                     self.world.player.vx = (self.world.player.vx - accel).max(target_spd);
                 }
@@ -134,6 +137,8 @@ impl CubeGame {
                 };
                 if self.world.player.vx > -target_spd {
                     self.world.player.vx = (self.world.player.vx - accel).max(-target_spd);
+                } else if self.world.player.on_ground {
+                    self.world.player.vx = (self.world.player.vx * 0.968).min(-target_spd);
                 } else {
                     self.world.player.vx = (self.world.player.vx + accel).min(-target_spd);
                 }
@@ -209,9 +214,16 @@ impl CubeGame {
                 || self.world.player.vy.abs() > 0.25
                 || !self.world.player.on_ground)
         {
-            // Apex hang-time for crisp mid-air control + slightly punchier fall!
+            // Tiny Wings active dive: holding Slick near apex/descent slams you into downslopes
+            // without chopping fresh upward Kicker or Bell launch arcs!
+            let diving = slick_now
+                && !self.world.player.on_ground
+                && self.world.player.vy > -1.2
+                && self.world.player.wall_hit_cd == 0;
             let grav_mult = if self.world.player.slide_timer > 0 {
                 0.58
+            } else if diving {
+                1.95
             } else if self.world.player.vy.abs() < 1.1 && jump_now {
                 0.55
             } else if self.world.player.vy > 1.2 {
@@ -219,7 +231,12 @@ impl CubeGame {
             } else {
                 1.0
             };
-            self.world.player.vy = (self.world.player.vy + GRAVITY * grav_mult).min(MAX_FALL);
+            let max_fall = if diving {
+                MAX_FALL * 1.25
+            } else {
+                MAX_FALL
+            };
+            self.world.player.vy = (self.world.player.vy + GRAVITY * grav_mult).min(max_fall);
         } else if self.world.player.aiming && slow_step && !self.world.player.on_ground {
             self.world.player.vy = (self.world.player.vy + GRAVITY).min(MAX_FALL);
         }

@@ -902,16 +902,28 @@ impl CubeGame {
         self.world.player.bell_pitch_step = 0;
 
         if self.world.player.skating || self.world.player.slide_timer > 0 {
-            match tile {
-                // '\' drops rightward -> gravity accelerates right!
-                RoomTile::SlopeUpLeft => {
-                    self.world.player.vx = (self.world.player.vx + 0.30).min(7.8);
+            let downhill_dir = match tile {
+                RoomTile::SlopeUpLeft => 1.0,
+                RoomTile::SlopeUpRight => -1.0,
+                _ => 0.0,
+            };
+            if downhill_dir != 0.0 {
+                // Stronger Tiny Wings downhill pump!
+                self.world.player.vx = (self.world.player.vx + downhill_dir * 0.55).clamp(-8.4, 8.4);
+                // Landing cleanly from mid-air onto a downslope while Slick triggers a speed surge!
+                if !was_ground && self.world.player.vx * downhill_dir > 1.2 {
+                    self.world.player.vx =
+                        (self.world.player.vx + downhill_dir * 1.45).clamp(-8.4, 8.4);
+                    self.world.player.squash = -0.34;
+                    self.world.player.shade_glint = 12;
+                    self.world.fx.shake = self.world.fx.shake.max(2);
+                    self.world
+                        .fx
+                        .shockwaves
+                        .push((self.world.player.px, self.world.player.py - 4.0, 14, 0x9DEFFF));
+                    self.spawn_burst(self.world.player.px, self.world.player.py - 2.0, 0xE8FCFF, 10);
+                    self.audio.trigger_bounce(1);
                 }
-                // '/' drops leftward -> gravity accelerates left!
-                RoomTile::SlopeUpRight => {
-                    self.world.player.vx = (self.world.player.vx - 0.30).max(-7.8);
-                }
-                _ => {}
             }
             if self.world.player.vx.abs() > 4.2 && self.world.tick % 4 == 0 {
                 self.spawn_dust(
