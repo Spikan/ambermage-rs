@@ -268,7 +268,7 @@ pub fn build_world() -> Vec<WorldRoom> {
             4,
             "Ahead rises the Clockwork Keep, where the Second Kiln slumbers.",
             &[
-                "Big castle in the clouds! The Cube bet there is a giant trophy up there. Or a dog?",
+                "Big castle in the clouds! The Cube bets there is a giant trophy up there. Or a dog?",
                 "Episode 1 complete! Okay Ashton, come on out with the cameras, uh yeah!",
             ],
         ),

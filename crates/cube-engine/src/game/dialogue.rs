@@ -34,7 +34,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         lines: &[
             (Speaker::Cube, "Um, The Cube made it to the roof? Huge view! Where is the boom mic guy, yeah?"),
             (Speaker::Ashton, "How did you climb a sheer ice flue without melting?"),
-            (Speaker::Cube, "Pointy ice, uh yeah. Honestly The Cube didn't expect it to work that well?"),
+            (Speaker::Cube, "Pointy ice, uh yeah. Honestly, The Cube didn't expect it to work that well?"),
             (Speaker::Ashton, "The show was canceled years ago, Cube. Take the keystone and go check the Clockwork Keep."),
         ],
     },
@@ -65,7 +65,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: Some(1),
         cond: AshtonCond::HasDeaths(1),
         lines: &[
-            (Speaker::Cube, "Um... The Cube melted a little out there. Good prank, Ashton! Totally got it, yeah?"),
+            (Speaker::Cube, "Um... The Cube melted a little out there. Good prank, Ashton! Totally got The Cube, yeah?"),
             (Speaker::Ashton, "I wasn't even in that room! That was literally you."),
             (Speaker::Cube, "Classic Ashton, hiding from the cameras! Come on out already, uh yeah."),
             (Speaker::Ashton, "Please go melt somewhere else."),
@@ -76,7 +76,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: Some(3),
         cond: AshtonCond::SpikesUnlocked,
         lines: &[
-            (Speaker::Cube, "Look! Enemy pointy triangles inbound—oh wait, they're on The Cube! Pretty sweet, yeah?"),
+            (Speaker::Cube, "Look! Enemy pointy triangles inbound... oh wait, they're on The Cube! Pretty sweet, yeah?"),
             (Speaker::Ashton, "Great. Use them to climb away from me."),
         ],
     },
@@ -240,7 +240,7 @@ impl CubeGame {
                     Speaker::Cube,
                     vec![
                         "Um, hey little boy or girl, are you a boy or a girl? The Cube can't really tell, uh yeah.".into(),
-                        "Well uh The Cube supports your decision to be a boy and or a girl, yeah.".into(),
+                        "Well, uh, The Cube supports your decision to be a boy and or a girl, yeah.".into(),
                         "Did Ashton pay you to set up shop down here? You take little yellow circles, right?".into(),
                     ],
                 );

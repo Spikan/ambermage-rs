@@ -455,9 +455,9 @@ impl CubeGame {
                 self.start_dialogue(
                     Speaker::Cube,
                     vec![
-                        "Hostile furnace knight inbound. Definitely an Ashton prank.".into(),
-                        "The Cube can see the Ash-Cam rolling behind those pillars.".into(),
-                        "Big budget, Ashton. Sliding anyway.".into(),
+                        "Enemy picture of a big furnace guy inbound? Definitely an Ashton prank, yeah.".into(),
+                        "Um, The Cube can see the cameras behind those pillars, yeah?".into(),
+                        "Okay Ashton, come on out! Sliding anyway, uh yeah.".into(),
                     ],
                 );
             }
@@ -602,7 +602,7 @@ impl CubeGame {
                     Speaker::Cube,
                     vec![
                         "Whoa... pointy frost triangles? Coming right out of The Cube's side?".into(),
-                        "Hold C to stick to sheer walls and smash frozen iron, uh, yeah?".into(),
+                        "Hold C to stick to sheer walls and smash frozen iron, uh yeah?".into(),
                     ],
                 );
             }
