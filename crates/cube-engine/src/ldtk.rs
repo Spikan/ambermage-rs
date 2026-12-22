@@ -293,8 +293,9 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
                 DoorSide::Up => (((d.pos + 2) * 16) as i32, 8, 64, 16),
                 DoorSide::Down => (((d.pos + 2) * 16) as i32, (r.h * 16) as i32 - 8, 64, 16),
             };
+            let target_key = rooms.get(d.target_room).map(|tr| tr.key).unwrap_or("");
             let f = format!(
-                "{{ \"__identifier\": \"side\", \"__type\": \"String\", \"__value\": \"{side}\", \"__tile\": null, \"defUid\": 37, \"realEditorValues\": [] }}, {{ \"__identifier\": \"pos\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 38, \"realEditorValues\": [] }}, {{ \"__identifier\": \"target_room\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 39, \"realEditorValues\": [] }}, {{ \"__identifier\": \"spawn_x\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 42, \"realEditorValues\": [] }}, {{ \"__identifier\": \"spawn_y\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 43, \"realEditorValues\": [] }}, {{ \"__identifier\": \"gate_flag\", \"__type\": \"Int\", \"__value\": {gf}, \"__tile\": null, \"defUid\": 44, \"realEditorValues\": [] }}",
+                "{{ \"__identifier\": \"side\", \"__type\": \"String\", \"__value\": \"{side}\", \"__tile\": null, \"defUid\": 37, \"realEditorValues\": [] }}, {{ \"__identifier\": \"pos\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 38, \"realEditorValues\": [] }}, {{ \"__identifier\": \"target_key\", \"__type\": \"String\", \"__value\": \"{target_key}\", \"__tile\": null, \"defUid\": 46, \"realEditorValues\": [] }}, {{ \"__identifier\": \"target_room\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 39, \"realEditorValues\": [] }}, {{ \"__identifier\": \"spawn_x\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 42, \"realEditorValues\": [] }}, {{ \"__identifier\": \"spawn_y\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 43, \"realEditorValues\": [] }}, {{ \"__identifier\": \"gate_flag\", \"__type\": \"Int\", \"__value\": {gf}, \"__tile\": null, \"defUid\": 44, \"realEditorValues\": [] }}",
                 d.pos,
                 d.target_room,
                 d.spawn_x.round() as i32,
@@ -460,6 +461,7 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
     let levels_arr = json_array_slice(json, "levels")
         .ok_or_else(|| "LDtk JSON missing \"levels\" array".to_string())?;
     let level_objs = split_array_objects(levels_arr);
+    let room_keys: Vec<(usize, &'static str)> = rooms.iter().enumerate().map(|(i, r)| (i, r.key)).collect();
     let mut updated = 0usize;
 
     for (fallback_idx, lv) in level_objs.iter().enumerate() {
@@ -627,7 +629,10 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                             "Door" => {
                                 if let Some(side) = entity_field_str(ent, "side").and_then(parse_door_side) {
                                     let pos = entity_field_int(ent, "pos").unwrap_or(0).max(0) as usize;
-                                    let target_room = entity_field_int(ent, "target_room").unwrap_or(0).max(0) as usize;
+                                    let target_room = entity_field_str(ent, "target_key")
+                                        .and_then(|k| room_keys.iter().find(|&&(_, rk)| rk == k).map(|&(i, _)| i))
+                                        .or_else(|| entity_field_int(ent, "target_room").map(|v| v.max(0) as usize))
+                                        .unwrap_or(0);
                                     let spawn_x = entity_field_int(ent, "spawn_x").unwrap_or(0) as f32;
                                     let spawn_y = entity_field_int(ent, "spawn_y").unwrap_or(0) as f32;
                                     let gate_flag = entity_field_int(ent, "gate_flag")
