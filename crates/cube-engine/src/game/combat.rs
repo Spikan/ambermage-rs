@@ -46,6 +46,37 @@ impl CubeGame {
         }
     }
 
+    /// Half-width and height of an enemy collision body, shared by live combat and aim preview.
+    pub(super) fn enemy_hitbox(kind: EnemyKind) -> (f32, f32) {
+        match kind {
+            EnemyKind::KilnWarden => (19.0, 38.0),
+            EnemyKind::KilnBrute => (14.0, 28.0),
+            EnemyKind::ShieldAcolyte => (11.0, 24.0),
+            EnemyKind::AshHusk => (10.0, 13.0),
+            EnemyKind::CenserWisp => (10.0, 16.0),
+        }
+    }
+
+    /// Shared enemy bounce response for live combat and `simulate_aim_preview`.
+    /// Returns `Some((vx, vy, slide_timer))` on rebound, or `None` when cleaving through defeated fodder.
+    pub(super) fn compute_enemy_bounce(
+        bounced_dir: f32,
+        vx: f32,
+        blocked_by_shield: bool,
+        refreshes_air: bool,
+        will_kill: bool,
+    ) -> Option<(f32, f32, u8)> {
+        if blocked_by_shield {
+            Some((bounced_dir * 4.4, -2.8, 10))
+        } else if refreshes_air {
+            Some((bounced_dir * 5.2, -4.6, 16))
+        } else if will_kill && vx.abs() > 1.5 {
+            None
+        } else {
+            Some((bounced_dir * 5.2, -3.6, 16))
+        }
+    }
+
     pub(super) fn update_bumpers(&mut self) {
         let cur = self.world.cur_room;
         let cy = self.world.player.py - 12.0;
@@ -372,13 +403,7 @@ impl CubeGame {
                 }
             }
 
-            let (ehw, eh) = match e.kind {
-                EnemyKind::KilnWarden => (19.0, 38.0),
-                EnemyKind::KilnBrute => (14.0, 28.0),
-                EnemyKind::ShieldAcolyte => (11.0, 24.0),
-                EnemyKind::AshHusk => (10.0, 13.0),
-                EnemyKind::CenserWisp => (10.0, 16.0),
-            };
+            let (ehw, eh) = Self::enemy_hitbox(e.kind);
             let ey_mid = if e.kind == EnemyKind::CenserWisp {
                 e.y
             } else {
@@ -429,10 +454,28 @@ impl CubeGame {
             if refreshes_air {
                 self.world.player.air_launches_left = 1;
             }
+            let will_kill = dmg > 0
+                && self
+                    .world
+                    .enemies
+                    .get(ei)
+                    .map(|e| e.hp <= dmg && e.kind != EnemyKind::KilnWarden)
+                    .unwrap_or(false);
+            if let Some((nvx, nvy, st)) = Self::compute_enemy_bounce(
+                bounced_dir,
+                self.world.player.vx,
+                dmg == 0,
+                refreshes_air,
+                will_kill,
+            ) {
+                self.world.player.vx = nvx;
+                self.world.player.vy = nvy;
+                self.world.player.slide_timer = st;
+            } else {
+                // Cleave straight through defeated fodder instead of bouncing backward!
+                self.world.player.slide_timer = self.world.player.slide_timer.max(8);
+            }
             if dmg == 0 {
-                self.world.player.vx = bounced_dir * 4.4;
-                self.world.player.vy = -2.8;
-                self.world.player.slide_timer = 10;
                 self.world.player.shade_glint = 8;
                 self.world.fx.hitstop = 3;
                 self.world.fx.shake = 3;
@@ -442,24 +485,6 @@ impl CubeGame {
                 self.spawn_burst(ex + bounced_dir * 8.0, ey, 0xFFE27A, 8);
                 self.audio.trigger(Sfx::Deflect);
             } else {
-                let will_kill = self
-                    .world
-                    .enemies
-                    .get(ei)
-                    .map(|e| e.hp <= dmg && e.kind != EnemyKind::KilnWarden)
-                    .unwrap_or(false);
-                if refreshes_air {
-                    self.world.player.vx = bounced_dir * 5.2;
-                    self.world.player.vy = -4.6;
-                    self.world.player.slide_timer = 16;
-                } else if will_kill && self.world.player.vx.abs() > 1.5 {
-                    // Cleave straight through defeated fodder instead of bouncing backward!
-                    self.world.player.slide_timer = self.world.player.slide_timer.max(8);
-                } else {
-                    self.world.player.vx = bounced_dir * 5.2;
-                    self.world.player.vy = -3.6;
-                    self.world.player.slide_timer = 16;
-                }
                 self.world.player.shade_glint = 12;
                 self.world.fx.hitstop = 4;
                 self.world.fx.shake = 5;

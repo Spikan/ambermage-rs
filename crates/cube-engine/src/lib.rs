@@ -1170,4 +1170,48 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn qa_aim_preview_includes_enemy_bounce_and_cleave() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        g.unlock_power("aim_launch");
+        g.world.enemies.clear();
+        g.world.player.px = 240.0;
+        g.world.player.py = 240.0;
+        g.world.player.on_ground = true;
+        g.world.player.aim_dx = 1.0;
+        g.world.player.aim_dy = 0.0;
+
+        // Non-lethal KilnBrute (hp 7 > launch dmg 2) must show a bounce-back arc!
+        g.world.enemies.push(crate::types::Enemy {
+            kind: crate::rooms::EnemyKind::KilnBrute,
+            x: 310.0,
+            y: 240.0,
+            vx: 0.0,
+            vy: 0.0,
+            hp: 7,
+            max_hp: 7,
+            alive: true,
+            facing_right: false,
+            timer: 0,
+            telegraph: false,
+            stagger: 0,
+            hurt_flash: 0,
+        });
+        let (pts, bounce) = g.simulate_aim_preview();
+        assert!(bounce.is_some(), "Aiming into a KilnBrute must predict a bounce!");
+        assert!(
+            pts.iter().any(|p| p.2 && p.0 < 300.0 && p.1 < 220.0),
+            "KilnBrute bounce arc must rebound up-left!"
+        );
+
+        // Lethal AshHusk (hp 2 <= launch dmg 2) must cleave straight through without bouncing back!
+        g.world.enemies[0].kind = crate::rooms::EnemyKind::AshHusk;
+        g.world.enemies[0].hp = 2;
+        g.world.enemies[0].max_hp = 2;
+        let (pts_cleave, bounce_cleave) = g.simulate_aim_preview();
+        assert!(bounce_cleave.is_none(), "Lethal AshHusk hit must cleave through without bouncing!");
+        assert!(pts_cleave.iter().any(|p| p.0 > 330.0), "Cleave trajectory must continue past defeated enemy!");
+    }
 }
