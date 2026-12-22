@@ -345,6 +345,12 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
         let Some(room) = rooms.get_mut(room_idx) else {
             continue;
         };
+        if let Some(wx) = json_int_field(lv, "worldX") {
+            room.world_x = wx;
+        }
+        if let Some(wy) = json_int_field(lv, "worldY") {
+            room.world_y = wy;
+        }
         let Some(layers_arr) = json_array_slice(lv, "layerInstances") else {
             continue;
         };

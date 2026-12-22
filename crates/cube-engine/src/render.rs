@@ -920,69 +920,95 @@ impl CubeGame {
             1,
         );
 
-        let (ox, oy, sx, sy, cw, ch) = (224, 96, 46, 24, 34, 16);
+        // Fit the entire LDtk world layout (`world_x`, `world_y`, `w*16`, `h*16`) cleanly into the map viewport!
+        let (vp_x, vp_y, vp_w, vp_h) = (26.0f32, 42.0f32, 428.0f32, 154.0f32);
+        let mut min_x = i32::MAX;
+        let mut min_y = i32::MAX;
+        let mut max_x = i32::MIN;
+        let mut max_y = i32::MIN;
+        for r in &self.world.rooms {
+            min_x = min_x.min(r.world_x);
+            min_y = min_y.min(r.world_y);
+            max_x = max_x.max(r.world_x + r.w as i32 * TILE);
+            max_y = max_y.max(r.world_y + r.h as i32 * TILE);
+        }
+        let span_w = (max_x - min_x).max(1) as f32;
+        let span_h = (max_y - min_y).max(1) as f32;
+        let scale = (vp_w / span_w).min(vp_h / span_h);
+        let off_x = vp_x + (vp_w - span_w * scale) * 0.5;
+        let off_y = vp_y + (vp_h - span_h * scale) * 0.5;
+
+        let map_rect = |r: &WorldRoom| -> (i32, i32, i32, i32) {
+            let x0 = (off_x + (r.world_x - min_x) as f32 * scale).round() as i32;
+            let y0 = (off_y + (r.world_y - min_y) as f32 * scale).round() as i32;
+            let x1 = (off_x + (r.world_x + r.w as i32 * TILE - min_x) as f32 * scale).round() as i32;
+            let y1 = (off_y + (r.world_y + r.h as i32 * TILE - min_y) as f32 * scale).round() as i32;
+            (x0, y0, (x1 - x0).max(8), (y1 - y0).max(6))
+        };
+        let door_anchor = |r: &WorldRoom, d: &crate::world::DoorLink| -> (i32, i32) {
+            let (wx, wy) = match d.side {
+                DoorSide::Left => (r.world_x as f32, r.world_y as f32 + (d.pos as f32 + 2.5) * TILE as f32),
+                DoorSide::Right => ((r.world_x + r.w as i32 * TILE) as f32, r.world_y as f32 + (d.pos as f32 + 2.5) * TILE as f32),
+                DoorSide::Up => (r.world_x as f32 + (d.pos as f32 + 2.0) * TILE as f32, r.world_y as f32),
+                DoorSide::Down => (r.world_x as f32 + (d.pos as f32 + 2.0) * TILE as f32, (r.world_y + r.h as i32 * TILE) as f32),
+            };
+            (
+                (off_x + (wx - min_x as f32) * scale).round() as i32,
+                (off_y + (wy - min_y as f32) * scale).round() as i32,
+            )
+        };
         let pulse_amber = if (self.world.tick / 15) % 2 == 0 { 0xFFE27A } else { 0xFF8838 };
 
-        // 1. Faint dashed preview boxes for unvisited rooms ADJACENT to visited rooms!
+        // 1. Draw DoorLink connectors directly between real door anchor positions!
+        for r in &self.world.rooms {
+            if !r.visited {
+                continue;
+            }
+            for d in &r.doors {
+                let nbr = &self.world.rooms[d.target_room];
+                let g_closed = self.is_door_link_closed(d);
+                let unvis = !nbr.visited;
+                let col = if g_closed { 0xD94E4E } else if unvis { pulse_amber } else { 0x7A7296 };
+                let (ax, ay) = door_anchor(r, d);
+                if let Some(bd) = nbr.doors.iter().find(|bd| bd.target_room == r.id && bd.side == d.side.opposite()) {
+                    let (bx, by) = door_anchor(nbr, bd);
+                    if unvis || r.id < nbr.id {
+                        draw_line(fb, ax, ay, bx, by, 2, col);
+                    }
+                } else {
+                    let (dx, dy) = d.side.dir();
+                    draw_line(fb, ax, ay, ax + dx * 6, ay + dy * 6, 2, col);
+                }
+            }
+        }
+
+        // 2. Faint preview boxes for unvisited rooms touching a visited room
         for r in &self.world.rooms {
             if r.visited {
                 continue;
             }
-            let touches_visited = r.doors.iter().any(|d| self.world.rooms[d.target_room].visited);
-            if touches_visited {
-                let rx = ox + r.gx * sx;
-                let ry = oy + r.gy * sy;
-                fill_rect_alpha(fb, rx, ry, cw, ch, 0x262038, 120);
-                stroke_rect(fb, rx, ry, cw, ch, 0x5E5238);
-                draw_text_centered(fb, rx + cw / 2, ry + 4, "?", pulse_amber, 1);
+            if r.doors.iter().any(|d| self.world.rooms[d.target_room].visited) {
+                let (rx, ry, rw, rh) = map_rect(r);
+                fill_rect_alpha(fb, rx, ry, rw, rh, 0x262038, 120);
+                stroke_rect(fb, rx, ry, rw, rh, 0x5E5238);
+                draw_text_centered(fb, rx + rw / 2, ry + rh / 2 - 4, "?", pulse_amber, 1);
             }
         }
 
-        // 2. Draw visited rooms & ALL doorway connectors (amber stub = unexplored exit!)
+        // 3. Draw visited rooms at their true LDtk proportions with solid-tile silhouettes!
         let mut hovered_name: Option<&str> = None;
         for (i, r) in self.world.rooms.iter().enumerate() {
             if !r.visited {
                 continue;
             }
-            let rx = ox + r.gx * sx;
-            let ry = oy + r.gy * sy;
+            let (rx, ry, rw, rh) = map_rect(r);
             if self.world.input.mouse_visible
                 && self.world.input.mouse_x >= rx as f32
-                && self.world.input.mouse_x <= (rx + cw) as f32
+                && self.world.input.mouse_x <= (rx + rw) as f32
                 && self.world.input.mouse_y >= ry as f32
-                && self.world.input.mouse_y <= (ry + ch) as f32
+                && self.world.input.mouse_y <= (ry + rh) as f32
             {
                 hovered_name = Some(r.name);
-            }
-
-            for d in &r.doors {
-                let g_closed = self.is_door_link_closed(d);
-                let unvis = !self.world.rooms[d.target_room].visited;
-                match d.side {
-                    DoorSide::Left if unvis => {
-                        let col = if g_closed { 0xD94E4E } else { pulse_amber };
-                        fill_rect(fb, rx - 10, ry + 6, 10, 4, col);
-                        draw_line(fb, rx - 9, ry + 8, rx - 6, ry + 5, 1, col);
-                        draw_line(fb, rx - 9, ry + 8, rx - 6, ry + 11, 1, col);
-                    }
-                    DoorSide::Right => {
-                        let col = if g_closed { 0xD94E4E } else if unvis { pulse_amber } else { 0x7A7296 };
-                        fill_rect(fb, rx + cw, ry + 6, sx - cw, 4, col);
-                        if unvis && !g_closed {
-                            draw_line(fb, rx + cw + 9, ry + 8, rx + cw + 6, ry + 5, 1, col);
-                            draw_line(fb, rx + cw + 9, ry + 8, rx + cw + 6, ry + 11, 1, col);
-                        }
-                    }
-                    DoorSide::Up if unvis => {
-                        let col = if g_closed { 0xD94E4E } else { pulse_amber };
-                        fill_rect(fb, rx + 15, ry - 8, 4, 8, col);
-                    }
-                    DoorSide::Down => {
-                        let col = if g_closed { 0xD94E4E } else if unvis { pulse_amber } else { 0x7A7296 };
-                        fill_rect(fb, rx + 15, ry + ch, 4, sy - ch, col);
-                    }
-                    _ => {}
-                }
             }
 
             let col = if r.kind == RoomKind::Boss {
@@ -1002,7 +1028,19 @@ impl CubeGame {
                     _ => 0x3D4675,
                 }
             };
-            fill_rect(fb, rx, ry, cw, ch, col);
+            fill_rect(fb, rx, ry, rw, rh, col);
+
+            // Subtle internal solid-tile silhouette so shafts, ledges, and runways read instantly!
+            for py in 1..(rh - 1) {
+                let ty = (((py as f32 / rh as f32) * r.h as f32) as usize).min(r.h.saturating_sub(1));
+                for px in 1..(rw - 1) {
+                    let tx = (((px as f32 / rw as f32) * r.w as f32) as usize).min(r.w.saturating_sub(1));
+                    if r.tiles[ty * r.w + tx] == crate::rooms::RoomTile::Solid {
+                        put_px(fb, rx + px, ry + py, 0x161224);
+                    }
+                }
+            }
+
             let biome_border = match r.biome {
                 1 => 0x8FD8FF,
                 2 => 0x9C8EE8,
@@ -1010,30 +1048,37 @@ impl CubeGame {
                 4 => 0xE86F68,
                 _ => 0xFFE27A,
             };
-            let border = if i == self.world.cur_room && (self.world.tick / 10) % 2 == 0 { 0xFFFFFF } else { biome_border };
-            stroke_rect(fb, rx, ry, cw, ch, border);
-            // Tiny shaft/wide gallery markers so vertical shafts & long halls stand out!
-            if r.h > 17 {
-                fill_rect(fb, rx + 2, ry + 3, 2, ch - 6, biome_border);
-            } else if r.w > 30 {
-                fill_rect(fb, rx + 4, ry + ch - 3, cw - 8, 1, biome_border);
-            }
+            let border = if i == self.world.cur_room && (self.world.tick / 10) % 2 == 0 {
+                0xFFFFFF
+            } else {
+                biome_border
+            };
+            stroke_rect(fb, rx, ry, rw, rh, border);
+
+            let cy = ry + rh / 2 - 4;
             if r.shrine.is_some() {
-                draw_text_centered(fb, rx + cw / 2, ry + 4, "S", 0xB8FFCA, 1);
+                draw_text_centered(fb, rx + rw / 2, cy, "S", 0xB8FFCA, 1);
                 if r.ashton.is_some() {
-                    // Show Ashton's pink dot next to the Sanctuary Font so players know he's there!
-                    fill_rect(fb, rx + cw - 7, ry + 4, 4, 4, 0xFF8C9E);
+                    fill_rect(fb, rx + rw - 6, ry + 2, 4, 4, 0xFF8C9E);
                 }
             } else if r.merchant.is_some() {
-                draw_text_centered(fb, rx + cw / 2, ry + 4, "M", 0xFFE27A, 1);
+                draw_text_centered(fb, rx + rw / 2, cy, "M", 0xFFE27A, 1);
             } else if r.ashton.is_some() {
-                draw_text_centered(fb, rx + cw / 2, ry + 4, "A", 0xFF8C9E, 1);
+                draw_text_centered(fb, rx + rw / 2, cy, "A", 0xFF8C9E, 1);
             } else if r.kind == RoomKind::Boss {
-                draw_text_centered(fb, rx + cw / 2, ry + 4, "B", 0xFF9E9E, 1);
-            } else if r.id == 24 {
-                draw_text_centered(fb, rx + cw / 2, ry + 4, "R", 0xFFE27A, 1);
+                draw_text_centered(fb, rx + rw / 2, cy, "B", 0xFF9E9E, 1);
             } else if r.kind == RoomKind::Treasure {
-                draw_text_centered(fb, rx + cw / 2, ry + 4, "R", 0xFFD23F, 1);
+                draw_text_centered(fb, rx + rw / 2, cy, "R", 0xFFD23F, 1);
+            }
+
+            // Exact live player position dot inside current room!
+            if i == self.world.cur_room {
+                let px_dot = rx + ((self.world.player.px / (r.w as f32 * TILE as f32)) * rw as f32)
+                    .clamp(2.0, (rw - 3) as f32) as i32;
+                let py_dot = ry + (((self.world.player.py - 12.0) / (r.h as f32 * TILE as f32)) * rh as f32)
+                    .clamp(2.0, (rh - 3) as f32) as i32;
+                fill_rect(fb, px_dot - 1, py_dot - 1, 3, 3, 0x7CF3FF);
+                put_px(fb, px_dot, py_dot, 0xFFFFFF);
             }
         }
 
@@ -1383,8 +1428,8 @@ impl CubeGame {
             240,
             54,
             &format!(
-                "HP {}/{}   Armor {}   Gold {}   Gates {}/2   {}:{:02}",
-                self.world.player.hp, self.world.progress.stats.max_hp, self.world.player.soul_hp, self.world.progress.gold, (self.world.progress.gates_open & 0b11).count_ones(), secs / 60, secs % 60
+                "HP {}/{}   Armor {}   Gold {}   Gates {}/3   {}:{:02}",
+                self.world.player.hp, self.world.progress.stats.max_hp, self.world.player.soul_hp, self.world.progress.gold, (self.world.progress.gates_open & 0b111).count_ones(), secs / 60, secs % 60
             ),
             0xFFE26A,
             1,

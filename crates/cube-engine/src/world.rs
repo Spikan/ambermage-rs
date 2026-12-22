@@ -62,6 +62,9 @@ pub struct WorldRoom {
     pub biome: u32,
     pub gx: i32,
     pub gy: i32,
+    /// Pixel position in LDtk's `"worldLayout": "Free"` canvas (single source of truth for map layout).
+    pub world_x: i32,
+    pub world_y: i32,
     pub w: usize,
     pub h: usize,
     pub kind: RoomKind,
@@ -122,6 +125,8 @@ fn blank_room(
         biome,
         gx,
         gy,
+        world_x: gx * 512,
+        world_y: gy * 304,
         w,
         h,
         kind,
