@@ -26,7 +26,7 @@ pub use rooms::{floor_biome, Biome, PedestalKind, RoomKind};
 pub use save::MetaSave;
 pub use traits::{btn, InputState};
 pub use types::{InputDevice, Mode, Speaker, SpikeFace};
-pub use world::{build_world, DoorSide, RoomGate, WorldRoom};
+pub use world::{build_world, DoorLink, DoorSide, WorldRoom};
 
 #[cfg(test)]
 mod tests {
@@ -56,48 +56,60 @@ mod tests {
             }
         }
 
-        let find = |x: i32, y: i32| rooms.iter().find(|r| r.gx == x && r.gy == y);
         for r in &rooms {
-            for (has_d, dx, dy, side) in [
-                (r.door_l, -1, 0, DoorSide::Left),
-                (r.door_r, 1, 0, DoorSide::Right),
-                (r.door_u, 0, -1, DoorSide::Up),
-                (r.door_d, 0, 1, DoorSide::Down),
-            ] {
-                if !has_d {
-                    continue;
-                }
-                let nbr = find(r.gx + dx, r.gy + dy)
-                    .unwrap_or_else(|| panic!("{} {:?} missing neighbor!", r.name, side));
-                let back = match side {
-                    DoorSide::Left => nbr.door_r,
-                    DoorSide::Right => nbr.door_l,
-                    DoorSide::Up => nbr.door_d,
-                    DoorSide::Down => nbr.door_u,
-                };
-                assert!(back, "{} {:?} -> {} not reciprocal!", r.name, side, nbr.name);
+            for d in &r.doors {
+                let nbr = rooms
+                    .get(d.target_room)
+                    .unwrap_or_else(|| panic!("{} {:?} missing target room {}!", r.name, d.side, d.target_room));
+                let back = nbr.doors.iter().any(|bd| {
+                    bd.target_room == r.id && bd.side == d.side.opposite() && bd.gate_flag == d.gate_flag
+                });
+                assert!(back, "{} {:?} -> {} not reciprocal!", r.name, d.side, nbr.name);
             }
         }
 
-        let start = (rooms[0].gx, rooms[0].gy);
         let mut seen = HashSet::new();
         let mut q = VecDeque::new();
-        seen.insert(start);
-        q.push_back(start);
-        while let Some((x, y)) = q.pop_front() {
-            let r = find(x, y).unwrap();
-            for (ok, nx, ny) in [
-                (r.door_l, x - 1, y),
-                (r.door_r, x + 1, y),
-                (r.door_u, x, y - 1),
-                (r.door_d, x, y + 1),
-            ] {
-                if ok && seen.insert((nx, ny)) {
-                    q.push_back((nx, ny));
+        seen.insert(0usize);
+        q.push_back(0usize);
+        while let Some(idx) = q.pop_front() {
+            for d in &rooms[idx].doors {
+                if seen.insert(d.target_room) {
+                    q.push_back(d.target_room);
                 }
             }
         }
         assert_eq!(seen.len(), 25, "All 25 Act 1 rooms must be connected!");
+    }
+
+    #[test]
+    fn room_supports_multiple_doors_on_same_wall_with_independent_gates() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fx.fade_dir = 0;
+        g.world.fx.fade_alpha = 0;
+        g.world.fx.room_grace = 0;
+
+        // Add a second Right exit high on Room 0 (row 3 -> Room 2) and keep a gated Right exit at row 11 (-> Room 1).
+        g.world.rooms[0].doors[0].gate_flag = Some(0);
+        g.world.rooms[0].doors.push(DoorLink {
+            side: DoorSide::Right,
+            pos: 3,
+            target_room: 2,
+            spawn_x: 40.0,
+            spawn_y: 120.0,
+            gate_flag: None,
+        });
+
+        // Stepping into the high open door must transition to Room 2 at its explicit spawn coords.
+        let rw = g.world.rooms[0].w as f32 * 16.0;
+        g.world.player.px = rw - 10.0;
+        g.world.player.py = 5.0 * 16.0;
+        g.world.player.vx = 0.0;
+        g.world.player.vy = 0.0;
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert_eq!(g.world.cur_room, 2, "Upper open door must route to its explicit target_room!");
+        assert!((g.world.player.px - 40.0).abs() < 1.0 && (g.world.player.py - 120.0).abs() < 2.0);
     }
 
     #[test]
@@ -750,16 +762,16 @@ mod tests {
     }
 
     #[test]
-    fn continuous_run_flows_into_ice_skate() {
+    fn holding_direction_does_not_auto_skate() {
         let mut g = CubeGame::new(48_000, 0);
         g.world.mode = Mode::Playing;
         assert!(!g.world.player.skating);
-        for _ in 0..28 {
+        for _ in 0..32 {
             g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
         }
         assert!(
-            g.world.player.skating,
-            "Continuous flat-ground sprint must smoothly flow into Ice-Skate!"
+            !g.world.player.skating,
+            "Holding a direction must stay at walk speed; Ice-Skate is double-tap only!"
         );
     }
 

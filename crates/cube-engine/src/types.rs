@@ -388,7 +388,6 @@ pub struct PlayerState {
     pub aim_ticks: u16,
     pub air_launches_left: u8, // 1 per ground/wall touch; refreshed by Tarnished Bells & Censer Wisps!
     pub bell_pitch_step: u8,   // Musical ascending bell pitch only (no combo damage mechanic)
-    pub run_ticks_dir: u8,     // Continuous flat-ground run frames (smoothly flows into Ice-Skate!)
     pub squash: f32,
     pub shade_glint: u8,
     pub enemy_hit_cd: u8,

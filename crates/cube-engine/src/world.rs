@@ -20,11 +20,39 @@ pub enum DoorSide {
     Down,
 }
 
-/// Heavy wrought-iron portcullis locking a doorway until `(gates_open & (1 << flag_id)) != 0`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RoomGate {
+impl DoorSide {
+    pub fn opposite(self) -> Self {
+        match self {
+            DoorSide::Left => DoorSide::Right,
+            DoorSide::Right => DoorSide::Left,
+            DoorSide::Up => DoorSide::Down,
+            DoorSide::Down => DoorSide::Up,
+        }
+    }
+
+    pub fn dir(self) -> (i32, i32) {
+        match self {
+            DoorSide::Left => (-1, 0),
+            DoorSide::Right => (1, 0),
+            DoorSide::Up => (0, -1),
+            DoorSide::Down => (0, 1),
+        }
+    }
+}
+
+/// Explicit room-to-room doorway link supporting multiple exits per wall and
+/// arbitrary multi-cell room footprints without relying on `(gx, gy)` lookup.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DoorLink {
     pub side: DoorSide,
-    pub flag_id: u8,
+    /// Starting tile row for Left/Right doors (spans `pos..pos+5`),
+    /// or starting tile column for Up/Down doors (spans `pos..pos+4`).
+    pub pos: usize,
+    pub target_room: usize,
+    pub spawn_x: f32,
+    pub spawn_y: f32,
+    /// Optional gate flag: door stays sealed while `(gates_open & (1 << flag_id)) == 0`.
+    pub gate_flag: Option<u8>,
 }
 
 #[derive(Debug, Clone)]
@@ -38,15 +66,7 @@ pub struct WorldRoom {
     pub h: usize,
     pub kind: RoomKind,
     pub tiles: Vec<RoomTile>,
-    pub door_l: bool,
-    pub door_r: bool,
-    pub door_u: bool,
-    pub door_d: bool,
-    pub door_l_row: usize,
-    pub door_r_row: usize,
-    pub door_u_col: usize,
-    pub door_d_col: usize,
-    pub gates: Vec<RoomGate>,
+    pub doors: Vec<DoorLink>,
     pub levers: Vec<GateLever>,
     pub cleared: bool,
     pub visited: bool,
@@ -64,6 +84,28 @@ pub struct WorldRoom {
     pub boss_name: &'static str,
 }
 
+impl WorldRoom {
+    pub fn default_door_pos(&self, side: DoorSide) -> usize {
+        match side {
+            DoorSide::Left | DoorSide::Right => self.h - 6, // 11 for h=17, 28 for h=34
+            DoorSide::Up | DoorSide::Down => self.w / 2 - 2, // 13 for w=30, 22 for w=48
+        }
+    }
+
+    pub fn entry_spawn(&self, side: DoorSide, pos: usize) -> (f32, f32) {
+        match side {
+            DoorSide::Left => (32.0, (pos + 4) as f32 * 16.0),
+            DoorSide::Right => ((self.w as f32 * 16.0) - 32.0, (pos + 4) as f32 * 16.0),
+            DoorSide::Up => ((pos + 2) as f32 * 16.0, 46.0),
+            DoorSide::Down => ((pos + 2) as f32 * 16.0, (self.h - 2) as f32 * 16.0 - 12.0),
+        }
+    }
+
+    pub fn has_door(&self, side: DoorSide) -> bool {
+        self.doors.iter().any(|d| d.side == side)
+    }
+}
+
 fn blank_room(
     id: usize,
     name: &'static str,
@@ -74,8 +116,6 @@ fn blank_room(
     h: usize,
     kind: RoomKind,
 ) -> WorldRoom {
-    let std_row = h - 6; // 11 for h=17, 28 for h=34
-    let mid_col = w / 2 - 2; // 13 for w=30, 22 for w=48
     WorldRoom {
         id,
         name,
@@ -86,15 +126,7 @@ fn blank_room(
         h,
         kind,
         tiles: vec![RoomTile::Air; w * h],
-        door_l: false,
-        door_r: false,
-        door_u: false,
-        door_d: false,
-        door_l_row: std_row,
-        door_r_row: std_row,
-        door_u_col: mid_col,
-        door_d_col: mid_col,
-        gates: Vec::new(),
+        doors: Vec::new(),
         levers: Vec::new(),
         cleared: matches!(kind, RoomKind::Start | RoomKind::Shop | RoomKind::Treasure),
         visited: id == 0,
@@ -113,10 +145,42 @@ fn blank_room(
     }
 }
 
+fn link_rooms(
+    rooms: &mut [WorldRoom],
+    a: usize,
+    side_a: DoorSide,
+    pos_a: Option<usize>,
+    b: usize,
+    pos_b: Option<usize>,
+    gate_flag: Option<u8>,
+) {
+    let side_b = side_a.opposite();
+    let pa = pos_a.unwrap_or_else(|| rooms[a].default_door_pos(side_a));
+    let pb = pos_b.unwrap_or_else(|| rooms[b].default_door_pos(side_b));
+    let (ax, ay) = rooms[a].entry_spawn(side_a, pa);
+    let (bx, by) = rooms[b].entry_spawn(side_b, pb);
+    rooms[a].doors.push(DoorLink {
+        side: side_a,
+        pos: pa,
+        target_room: b,
+        spawn_x: bx,
+        spawn_y: by,
+        gate_flag,
+    });
+    rooms[b].doors.push(DoorLink {
+        side: side_b,
+        pos: pb,
+        target_room: a,
+        spawn_x: ax,
+        spawn_y: ay,
+        gate_flag,
+    });
+}
+
 pub fn build_world() -> Vec<WorldRoom> {
     let mut rooms = vec![
         // 0..=3: Quiet snowy arrival -> soaring Belfry Shaft
-        blank_room(0, "FROST CAUSEWAY", 1, -3, -1, ROOM_W, ROOM_H, RoomKind::Start),
+        blank_room(0, "FROST CAUSEWAY", 1, -3, -1, 60, ROOM_H, RoomKind::Start),
         blank_room(1, "RUINED GATEHOUSE", 1, -2, -1, ROOM_W, ROOM_H, RoomKind::Start),
         blank_room(2, "SILENT NARTHEX", 2, -1, -1, ROOM_W, ROOM_H, RoomKind::Start),
         blank_room(3, "UPPER BELFRY SHAFT", 2, 0, -1, ROOM_W, 34, RoomKind::Combat),
@@ -146,62 +210,55 @@ pub fn build_world() -> Vec<WorldRoom> {
         blank_room(24, "HIGH SPIRE OVERLOOK", 5, 0, -2, ROOM_W, ROOM_H, RoomKind::Treasure),
     ];
 
-    // Custom mid-shaft balcony door row on Room 7 (`LOWER BELFRY SHAFT` <-> `4: CRYO SANCTUARY`)
-    rooms[7].door_l_row = 15;
-
-    // Explicit verified 25-room reciprocal edge list!
-    const EDGES: &[(usize, DoorSide, usize)] = &[
-        (0, DoorSide::Right, 1),
-        (1, DoorSide::Right, 2),
-        (2, DoorSide::Right, 3),
-        (3, DoorSide::Right, 11), // Gated by flag_id: 0 (unlocked from 11)
-        (3, DoorSide::Down, 7),
-        (3, DoorSide::Up, 24), // Sheer upper frost-spike flue!
-        (4, DoorSide::Right, 7),
-        (4, DoorSide::Down, 23), // Gated by flag_id: 1 (unlocked from 23 before Boss!)
-        (7, DoorSide::Right, 5),
-        (5, DoorSide::Right, 8),
-        (8, DoorSide::Right, 6),
-        (8, DoorSide::Up, 9),
-        (9, DoorSide::Right, 10),
-        (11, DoorSide::Right, 9),
-        (7, DoorSide::Down, 12),
-        (12, DoorSide::Right, 13),
-        (13, DoorSide::Right, 16),
-        (16, DoorSide::Down, 17),
-        (15, DoorSide::Right, 17),
-        (14, DoorSide::Right, 15),
-        (19, DoorSide::Right, 14),
-        (23, DoorSide::Down, 19),
-        (19, DoorSide::Down, 18),
-        (20, DoorSide::Right, 18),
-        (21, DoorSide::Down, 20), // Post-boss sheer ceiling escape!
-        (22, DoorSide::Down, 21),
-        (22, DoorSide::Right, 23),
+    // Explicit verified 25-room reciprocal DoorLink table:
+    // (room_a, side_a, custom_pos_a, room_b, custom_pos_b, optional_gate_flag)
+    const EDGES: &[(usize, DoorSide, Option<usize>, usize, Option<usize>, Option<u8>)] = &[
+        (0, DoorSide::Right, None, 1, None, None),
+        (1, DoorSide::Right, None, 2, None, None),
+        (2, DoorSide::Right, None, 3, None, None),
+        (3, DoorSide::Right, None, 11, None, Some(0)), // Gated by flag_id: 0 (unlocked from 11)
+        (3, DoorSide::Down, None, 7, None, None),
+        (3, DoorSide::Up, None, 24, None, None), // Sheer upper frost-spike flue!
+        (4, DoorSide::Right, None, 7, Some(15), None), // Mid-shaft balcony door on Room 7!
+        (4, DoorSide::Down, None, 23, None, Some(1)), // Gated by flag_id: 1 (unlocked from 23 before Boss!)
+        (7, DoorSide::Right, None, 5, None, None),
+        (5, DoorSide::Right, None, 8, None, None),
+        (8, DoorSide::Right, None, 6, None, None),
+        (8, DoorSide::Up, None, 9, None, None),
+        (9, DoorSide::Right, None, 10, None, None),
+        (11, DoorSide::Right, None, 9, None, None),
+        (7, DoorSide::Down, None, 12, None, None),
+        (12, DoorSide::Right, None, 13, None, None),
+        (13, DoorSide::Right, None, 16, None, None),
+        (16, DoorSide::Down, None, 17, None, None),
+        (15, DoorSide::Right, None, 17, None, None),
+        (14, DoorSide::Right, None, 15, None, None),
+        (19, DoorSide::Right, None, 14, None, None),
+        (23, DoorSide::Down, None, 19, None, None),
+        (19, DoorSide::Down, None, 18, None, None),
+        (20, DoorSide::Right, None, 18, None, None),
+        (21, DoorSide::Down, None, 20, None, Some(2)), // Post-boss sheer ceiling escape!
+        (22, DoorSide::Down, None, 21, None, None),
+        (22, DoorSide::Right, None, 23, None, None),
     ];
 
-    for &(a, side, b) in EDGES {
-        match side {
-            DoorSide::Right => {
-                rooms[a].door_r = true;
-                rooms[b].door_l = true;
-            }
-            DoorSide::Left => {
-                rooms[a].door_l = true;
-                rooms[b].door_r = true;
-            }
-            DoorSide::Down => {
-                rooms[a].door_d = true;
-                rooms[b].door_u = true;
-            }
-            DoorSide::Up => {
-                rooms[a].door_u = true;
-                rooms[b].door_d = true;
-            }
-        }
+    for &(a, side_a, pos_a, b, pos_b, gate_flag) in EDGES {
+        link_rooms(&mut rooms, a, side_a, pos_a, b, pos_b, gate_flag);
     }
 
-    // Room-specific metadata: gates, pedestals, stele dialogue & boss info.
+    // Room-specific metadata: pedestals, stele dialogue & boss info.
+    rooms[0].tablets.push(RuneTablet {
+        x: 780.0,
+        y: 240.0,
+        flag_bit: 7,
+        inscription: "Pilgrim, turn back. Hot ash drifts up from the First Kiln.",
+        cube_lines: vec![
+            "Hot ash melting all the good snow. Wait—are the cameras rolling?",
+            "A whole ruined cathedral for the Prank'd revival? Ashton went all out.",
+            "The Cube is skating right into this. Season 9 is gonna be huge.",
+        ],
+    });
+
     rooms[1].tablets.push(RuneTablet {
         x: 152.0,
         y: 240.0,
@@ -215,7 +272,6 @@ pub fn build_world() -> Vec<WorldRoom> {
     });
 
     rooms[3].cleared = true;
-    rooms[3].gates.push(RoomGate { side: DoorSide::Right, flag_id: 0 });
     rooms[3].tablets.push(RuneTablet {
         x: 112.0,
         y: 512.0,
@@ -228,7 +284,6 @@ pub fn build_world() -> Vec<WorldRoom> {
         ],
     });
 
-    rooms[4].gates.push(RoomGate { side: DoorSide::Down, flag_id: 1 });
     rooms[4].tablets.push(RuneTablet {
         x: 316.0,
         y: 240.0,
@@ -266,8 +321,6 @@ pub fn build_world() -> Vec<WorldRoom> {
         ],
     });
 
-    rooms[11].gates.push(RoomGate { side: DoorSide::Left, flag_id: 0 });
-
     rooms[13].tablets.push(RuneTablet {
         x: 92.0,
         y: 240.0,
@@ -297,8 +350,6 @@ pub fn build_world() -> Vec<WorldRoom> {
         shop_bit: None,
     });
 
-    rooms[23].gates.push(RoomGate { side: DoorSide::Up, flag_id: 1 });
-
     rooms[18].tablets.push(RuneTablet {
         x: 168.0,
         y: 240.0,
@@ -313,9 +364,6 @@ pub fn build_world() -> Vec<WorldRoom> {
     rooms[20].cleared = false;
     rooms[20].boss_id = Some(0);
     rooms[20].boss_name = "THE KILN WARDEN";
-    rooms[20].gates.push(RoomGate { side: DoorSide::Up, flag_id: 2 });
-
-    rooms[21].gates.push(RoomGate { side: DoorSide::Down, flag_id: 2 });
 
     rooms[22].pedestals.push(Pedestal {
         x: 156.0,

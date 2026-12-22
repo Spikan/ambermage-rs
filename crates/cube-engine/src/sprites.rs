@@ -632,13 +632,11 @@ pub fn draw_pedestal(
     let iy = by - 30 + bob;
     let glow = match kind {
         PedestalKind::Relic(it) => it.color(),
-        PedestalKind::HeartPotion => 0xFF5A8A,
         PedestalKind::SoulOrb => 0x5CEBFF,
     };
     radial_glow(fb, cx, iy + 5, 22, glow, 78);
     match kind {
         PedestalKind::Relic(it) => draw_item_icon(fb, cx - 5, iy, it),
-        PedestalKind::HeartPotion => draw_heart_potion_icon(fb, cx - 5, iy),
         PedestalKind::SoulOrb => draw_soul_orb_icon(fb, cx - 5, iy),
     }
 

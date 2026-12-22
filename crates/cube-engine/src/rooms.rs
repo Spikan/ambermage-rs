@@ -124,13 +124,11 @@ pub struct EnemySpawn {
     pub kind: EnemyKind,
     pub x: f32,
     pub y: f32,
-    pub is_elite: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PedestalKind {
     Relic(ItemId),
-    HeartPotion,
     SoulOrb,
 }
 

@@ -81,14 +81,6 @@ impl CubeGame {
         )
     }
 
-    fn neighbor_visited(&self, gx: i32, gy: i32) -> Option<bool> {
-        self.world
-            .rooms
-            .iter()
-            .find(|r| r.gx == gx && r.gy == gy)
-            .map(|r| r.visited)
-    }
-
     pub(crate) fn render_room_into_prev(&mut self) {
         let mut buf = std::mem::take(&mut self.prev_room_fb);
         if buf.len() != SCREEN_W * SCREEN_H {
@@ -103,7 +95,7 @@ impl CubeGame {
         &self,
         fb: &mut [u32],
         room: &WorldRoom,
-        side: DoorSide,
+        door: &crate::world::DoorLink,
         dest_kind: RoomKind,
         open: bool,
         gated_closed: bool,
@@ -119,9 +111,9 @@ impl CubeGame {
         };
         let truly_open = open && !gated_closed;
 
-        match side {
+        match door.side {
             DoorSide::Left => {
-                let y = room.door_l_row as i32 * TILE + oy;
+                let y = door.pos as i32 * TILE + oy;
                 fill_rect(fb, ox, y - 4, 18, 72, INK);
                 fill_rect(fb, ox, y - 2, 16, 68, frame_c);
                 if truly_open {
@@ -145,7 +137,7 @@ impl CubeGame {
             }
             DoorSide::Right => {
                 let x = room.w as i32 * TILE - 18 + ox;
-                let y = room.door_r_row as i32 * TILE + oy;
+                let y = door.pos as i32 * TILE + oy;
                 fill_rect(fb, x, y - 4, 18, 72, INK);
                 fill_rect(fb, x + 2, y - 2, 16, 68, frame_c);
                 if truly_open {
@@ -168,7 +160,7 @@ impl CubeGame {
                 }
             }
             DoorSide::Up => {
-                let x = room.door_u_col as i32 * TILE + ox;
+                let x = door.pos as i32 * TILE + ox;
                 fill_rect(fb, x - 4, oy, 72, 26, INK);
                 fill_rect(fb, x - 2, oy, 68, 24, frame_c);
                 if truly_open {
@@ -189,7 +181,7 @@ impl CubeGame {
                 }
             }
             DoorSide::Down => {
-                let x = room.door_d_col as i32 * TILE + ox;
+                let x = door.pos as i32 * TILE + ox;
                 let y = (room.h as i32 - 2) * TILE + oy;
                 fill_rect(fb, x - 2, y + 2, 68, 30, INK);
                 fill_rect(fb, x + 2, y + 4, 60, 26, 0x07040C);
@@ -206,16 +198,6 @@ impl CubeGame {
                 }
             }
         }
-    }
-
-    fn door_dest_kind(&self, dx: i32, dy: i32) -> RoomKind {
-        let cur = &self.world.rooms[self.world.cur_room];
-        self.world
-            .rooms
-            .iter()
-            .find(|r| r.gx == cur.gx + dx && r.gy == cur.gy + dy)
-            .map(|r| r.kind)
-            .unwrap_or(RoomKind::Combat)
     }
 
     pub(crate) fn render_room_to(&self, fb: &mut [u32]) {
@@ -286,68 +268,25 @@ impl CubeGame {
             self.world.tick,
         );
 
-        if room.door_l {
-            self.draw_world_door(
-                fb,
-                room,
-                DoorSide::Left,
-                self.door_dest_kind(-1, 0),
-                !boss_lock,
-                self.is_door_gated_closed(cur_idx, DoorSide::Left),
-                ox,
-                oy,
-            );
-        }
-        if room.door_r {
-            let r_closed = self.is_door_gated_closed(cur_idx, DoorSide::Right);
-            self.draw_world_door(
-                fb,
-                room,
-                DoorSide::Right,
-                self.door_dest_kind(1, 0),
-                !boss_lock,
-                r_closed,
-                ox,
-                oy,
-            );
-            if r_closed
+        for door in &room.doors {
+            let dest_kind = self.world.rooms[door.target_room].kind;
+            let closed = self.is_door_link_closed(door);
+            self.draw_world_door(fb, room, door, dest_kind, !boss_lock, closed, ox, oy);
+            if door.side == DoorSide::Right
+                && closed
                 && self.world.player.px > room.w as f32 * 16.0 - 76.0
-                && (self.world.player.py - (room.door_r_row + 4) as f32 * 16.0).abs() < 48.0
+                && (self.world.player.py - (door.pos + 4) as f32 * 16.0).abs() < 48.0
                 && self.world.dialogue.is_none()
             {
                 draw_text_centered(
                     fb,
                     room.w as i32 * 16 - 78 + ox,
-                    room.door_r_row as i32 * 16 - 12 + oy,
+                    door.pos as i32 * 16 - 12 + oy,
                     "Locked from other side",
                     0xFF9E9E,
                     1,
                 );
             }
-        }
-        if room.door_u {
-            self.draw_world_door(
-                fb,
-                room,
-                DoorSide::Up,
-                self.door_dest_kind(0, -1),
-                !boss_lock,
-                self.is_door_gated_closed(cur_idx, DoorSide::Up),
-                ox,
-                oy,
-            );
-        }
-        if room.door_d {
-            self.draw_world_door(
-                fb,
-                room,
-                DoorSide::Down,
-                self.door_dest_kind(0, 1),
-                !boss_lock,
-                down_gated,
-                ox,
-                oy,
-            );
         }
 
         let dev = self.world.input.input_device;
@@ -448,7 +387,6 @@ impl CubeGame {
                     let (label, desc, lcol) = match p.kind {
                         PedestalKind::Relic(it) => (it.name(), it.desc(), it.color()),
                         PedestalKind::SoulOrb => ("Frost Armor", "+1 Frost Armor shard", 0x5CEBFF),
-                        PedestalKind::HeartPotion => ("Frost Vessel", "Restores +1 HP", 0xFF5A8A),
                     };
                     draw_text_centered(fb, p.x as i32 + ox, p.y as i32 - 58 + oy, label, lcol, 1);
                     draw_text_centered(fb, p.x as i32 + ox, p.y as i32 - 48 + oy, desc, 0xC8D4E8, 1);
@@ -775,25 +713,15 @@ impl CubeGame {
             };
             fill_rect(fb, rx, ry, 6, 4, col);
             // Tiny amber exit dots on radar for any door leading to an unvisited room!
-            let is_unvis = |nx: i32, ny: i32| {
-                self.world
-                    .rooms
-                    .iter()
-                    .find(|rr| rr.gx == nx && rr.gy == ny)
-                    .map(|rr| !rr.visited)
-                    .unwrap_or(false)
-            };
-            if r.door_l && is_unvis(r.gx - 1, r.gy) {
-                put_px(fb, rx - 1, ry + 2, pulse_exit);
-            }
-            if r.door_r && is_unvis(r.gx + 1, r.gy) {
-                put_px(fb, rx + 6, ry + 2, pulse_exit);
-            }
-            if r.door_u && is_unvis(r.gx, r.gy - 1) {
-                put_px(fb, rx + 3, ry - 1, pulse_exit);
-            }
-            if r.door_d && is_unvis(r.gx, r.gy + 1) {
-                put_px(fb, rx + 3, ry + 4, pulse_exit);
+            for d in &r.doors {
+                if !self.world.rooms[d.target_room].visited {
+                    match d.side {
+                        DoorSide::Left => put_px(fb, rx - 1, ry + 2, pulse_exit),
+                        DoorSide::Right => put_px(fb, rx + 6, ry + 2, pulse_exit),
+                        DoorSide::Up => put_px(fb, rx + 3, ry - 1, pulse_exit),
+                        DoorSide::Down => put_px(fb, rx + 3, ry + 4, pulse_exit),
+                    }
+                }
             }
         }
 
@@ -1000,10 +928,7 @@ impl CubeGame {
             if r.visited {
                 continue;
             }
-            let touches_visited = (r.door_l && self.neighbor_visited(r.gx - 1, r.gy) == Some(true))
-                || (r.door_r && self.neighbor_visited(r.gx + 1, r.gy) == Some(true))
-                || (r.door_u && self.neighbor_visited(r.gx, r.gy - 1) == Some(true))
-                || (r.door_d && self.neighbor_visited(r.gx, r.gy + 1) == Some(true));
+            let touches_visited = r.doors.iter().any(|d| self.world.rooms[d.target_room].visited);
             if touches_visited {
                 let rx = ox + r.gx * sx;
                 let ry = oy + r.gy * sy;
@@ -1013,7 +938,7 @@ impl CubeGame {
             }
         }
 
-        // 2. Draw visited rooms & ALL 4 doorway connectors (amber stub = unexplored exit!)
+        // 2. Draw visited rooms & ALL doorway connectors (amber stub = unexplored exit!)
         let mut hovered_name: Option<&str> = None;
         for (i, r) in self.world.rooms.iter().enumerate() {
             if !r.visited {
@@ -1030,35 +955,34 @@ impl CubeGame {
                 hovered_name = Some(r.name);
             }
 
-            // Left door stub if leading to unvisited room
-            if r.door_l && self.neighbor_visited(r.gx - 1, r.gy) == Some(false) {
-                let col = if self.is_door_gated_closed(i, DoorSide::Left) { 0xD94E4E } else { pulse_amber };
-                fill_rect(fb, rx - 10, ry + 6, 10, 4, col);
-                draw_line(fb, rx - 9, ry + 8, rx - 6, ry + 5, 1, col);
-                draw_line(fb, rx - 9, ry + 8, rx - 6, ry + 11, 1, col);
-            }
-            // Right door connector or unexplored exit stub
-            if r.door_r {
-                let g_closed = self.is_door_gated_closed(i, DoorSide::Right);
-                let unvis = self.neighbor_visited(r.gx + 1, r.gy) == Some(false);
-                let col = if g_closed { 0xD94E4E } else if unvis { pulse_amber } else { 0x7A7296 };
-                fill_rect(fb, rx + cw, ry + 6, sx - cw, 4, col);
-                if unvis && !g_closed {
-                    draw_line(fb, rx + cw + 9, ry + 8, rx + cw + 6, ry + 5, 1, col);
-                    draw_line(fb, rx + cw + 9, ry + 8, rx + cw + 6, ry + 11, 1, col);
+            for d in &r.doors {
+                let g_closed = self.is_door_link_closed(d);
+                let unvis = !self.world.rooms[d.target_room].visited;
+                match d.side {
+                    DoorSide::Left if unvis => {
+                        let col = if g_closed { 0xD94E4E } else { pulse_amber };
+                        fill_rect(fb, rx - 10, ry + 6, 10, 4, col);
+                        draw_line(fb, rx - 9, ry + 8, rx - 6, ry + 5, 1, col);
+                        draw_line(fb, rx - 9, ry + 8, rx - 6, ry + 11, 1, col);
+                    }
+                    DoorSide::Right => {
+                        let col = if g_closed { 0xD94E4E } else if unvis { pulse_amber } else { 0x7A7296 };
+                        fill_rect(fb, rx + cw, ry + 6, sx - cw, 4, col);
+                        if unvis && !g_closed {
+                            draw_line(fb, rx + cw + 9, ry + 8, rx + cw + 6, ry + 5, 1, col);
+                            draw_line(fb, rx + cw + 9, ry + 8, rx + cw + 6, ry + 11, 1, col);
+                        }
+                    }
+                    DoorSide::Up if unvis => {
+                        let col = if g_closed { 0xD94E4E } else { pulse_amber };
+                        fill_rect(fb, rx + 15, ry - 8, 4, 8, col);
+                    }
+                    DoorSide::Down => {
+                        let col = if g_closed { 0xD94E4E } else if unvis { pulse_amber } else { 0x7A7296 };
+                        fill_rect(fb, rx + 15, ry + ch, 4, sy - ch, col);
+                    }
+                    _ => {}
                 }
-            }
-            // Up door stub if leading to unvisited room
-            if r.door_u && self.neighbor_visited(r.gx, r.gy - 1) == Some(false) {
-                let col = if self.is_door_gated_closed(i, DoorSide::Up) { 0xD94E4E } else { pulse_amber };
-                fill_rect(fb, rx + 15, ry - 8, 4, 8, col);
-            }
-            // Down door connector or unexplored exit stub
-            if r.door_d {
-                let g_closed = self.is_door_gated_closed(i, DoorSide::Down);
-                let unvis = self.neighbor_visited(r.gx, r.gy + 1) == Some(false);
-                let col = if g_closed { 0xD94E4E } else if unvis { pulse_amber } else { 0x7A7296 };
-                fill_rect(fb, rx + 15, ry + ch, 4, sy - ch, col);
             }
 
             let col = if r.kind == RoomKind::Boss {

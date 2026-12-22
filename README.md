@@ -2,7 +2,7 @@
 
 A native Rust pure-collision dark-gothic Metroidvania (`480×270` moody twilight pixel art, Windows desktop + WebAssembly/mobile).
 
-Beneath the sunken cathedral, the **Three Kilns** have reignited—sending hot ash skyward and melting the snowlands. Enter **The Cube**: a glossy block of ice in jet-black sunglasses who speaks strictly in the third person, treats every hazard like a prank orchestrated by his ash-cloaked rival **Ashton**, and uses pure physical momentum, ricochet bank-shots, double-tap ice-skating, and single-face triangular **Frost Spikes** to descend into **The First Kiln**.
+Beneath the sunken cathedral, the **Three Kilns** have reignited—sending hot ash skyward and melting the snowlands. Enter **The Cube**: a glossy block of ice in jet-black sunglasses who speaks strictly in the third person, thinks he's starring in a canceled revival of *Prank'd* hosted by his ash-cloaked rival **Ashton**, and uses pure physical momentum, double-tap ice-skating, 360° aimed launches, and directional **Frost Spikes** to descend into **The First Kiln**.
 
 ## Build & Play (Windows)
 

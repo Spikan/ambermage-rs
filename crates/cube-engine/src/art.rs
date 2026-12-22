@@ -462,10 +462,12 @@ pub fn draw_room_tiles(
                 }
                 RoomTile::Platform => {
                     let is_exit_grate = down_open
-                        && room.door_d
                         && ty == rh - 2
-                        && tx >= room.door_d_col as i32
-                        && tx <= room.door_d_col as i32 + 3;
+                        && room.doors.iter().any(|d| {
+                            d.side == crate::world::DoorSide::Down
+                                && tx >= d.pos as i32
+                                && tx <= d.pos as i32 + 3
+                        });
                     if is_exit_grate {
                         let pulse = if (tick / 10) % 2 == 0 { 0x9DEFFF } else { 0x42C8E8 };
                         fill_rect(fb, x, y, TILE, 6, 0x162936);

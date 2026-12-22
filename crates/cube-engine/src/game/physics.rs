@@ -655,102 +655,103 @@ impl CubeGame {
     pub(super) fn update_closed_gates(&mut self) {
         let cur = self.world.cur_room;
         let rw = self.world.rooms[cur].w as f32 * 16.0;
-        if self.is_door_gated_closed(cur, DoorSide::Left) && self.world.player.px < 20.0 + HALF_W {
-            self.world.player.px = 20.0 + HALF_W;
-            if self.world.player.slide_timer > 0 && self.world.player.vx < 0.0 {
-                self.ricochet_x(1.0);
-            } else {
-                self.world.player.vx = self.world.player.vx.max(0.0);
-                self.world.player.skating = false;
-            }
-        }
-        if self.is_door_gated_closed(cur, DoorSide::Right) && self.world.player.px > rw - 20.0 - HALF_W {
-            self.world.player.px = rw - 20.0 - HALF_W;
-            if self.world.player.slide_timer > 0 && self.world.player.vx > 0.0 {
-                self.ricochet_x(-1.0);
-            } else {
-                self.world.player.vx = self.world.player.vx.min(0.0);
-                self.world.player.skating = false;
-            }
-        }
-        if self.is_door_gated_closed(cur, DoorSide::Up) && self.world.player.py < 24.0 + CUBE_H {
-            self.world.player.py = 24.0 + CUBE_H;
-            if self.world.player.vy < 0.0 {
-                self.world.player.vy = if self.world.player.slide_timer > 0 {
-                    -self.world.player.vy * 0.75
-                } else {
-                    0.0
-                };
-                self.audio.trigger(Sfx::Deflect);
+        let closed_doors: Vec<(DoorSide, usize)> = self.world.rooms[cur]
+            .doors
+            .iter()
+            .filter(|d| self.is_door_link_closed(d))
+            .map(|d| (d.side, d.pos))
+            .collect();
+
+        for (side, pos) in closed_doors {
+            match side {
+                DoorSide::Left => {
+                    let in_span = self.world.player.py >= pos as f32 * 16.0
+                        && self.world.player.py <= (pos + 5) as f32 * 16.0;
+                    if in_span && self.world.player.px < 20.0 + HALF_W {
+                        self.world.player.px = 20.0 + HALF_W;
+                        if self.world.player.slide_timer > 0 && self.world.player.vx < 0.0 {
+                            self.ricochet_x(1.0);
+                        } else {
+                            self.world.player.vx = self.world.player.vx.max(0.0);
+                            self.world.player.skating = false;
+                        }
+                    }
+                }
+                DoorSide::Right => {
+                    let in_span = self.world.player.py >= pos as f32 * 16.0
+                        && self.world.player.py <= (pos + 5) as f32 * 16.0;
+                    if in_span && self.world.player.px > rw - 20.0 - HALF_W {
+                        self.world.player.px = rw - 20.0 - HALF_W;
+                        if self.world.player.slide_timer > 0 && self.world.player.vx > 0.0 {
+                            self.ricochet_x(-1.0);
+                        } else {
+                            self.world.player.vx = self.world.player.vx.min(0.0);
+                            self.world.player.skating = false;
+                        }
+                    }
+                }
+                DoorSide::Up => {
+                    let in_span = self.world.player.px >= pos as f32 * 16.0 - 12.0
+                        && self.world.player.px <= (pos + 4) as f32 * 16.0 + 12.0;
+                    if in_span && self.world.player.py < 24.0 + CUBE_H {
+                        self.world.player.py = 24.0 + CUBE_H;
+                        if self.world.player.vy < 0.0 {
+                            self.world.player.vy = if self.world.player.slide_timer > 0 {
+                                -self.world.player.vy * 0.75
+                            } else {
+                                0.0
+                            };
+                            self.audio.trigger(Sfx::Deflect);
+                        }
+                    }
+                }
+                DoorSide::Down => {}
             }
         }
     }
 
-
     pub(super) fn check_doors(&mut self, down_now: bool) {
         let cur = self.world.cur_room;
         let r = &self.world.rooms[cur];
-        let (gx, gy, rw, rh) = (r.gx, r.gy, r.w as f32 * 16.0, r.h as f32 * 16.0);
+        let (rw, rh) = (r.w as f32 * 16.0, r.h as f32 * 16.0);
         let floor_y = rh - 32.0;
-        let in_l = self.world.player.py >= r.door_l_row as f32 * 16.0
-            && self.world.player.py <= (r.door_l_row + 5) as f32 * 16.0;
-        let in_r = self.world.player.py >= r.door_r_row as f32 * 16.0
-            && self.world.player.py <= (r.door_r_row + 5) as f32 * 16.0;
-        let in_u = self.world.player.px >= r.door_u_col as f32 * 16.0 - 12.0
-            && self.world.player.px <= (r.door_u_col + 4) as f32 * 16.0 + 12.0;
-        let in_d = self.world.player.px >= r.door_d_col as f32 * 16.0 - 8.0
-            && self.world.player.px <= (r.door_d_col + 4) as f32 * 16.0 + 8.0;
+        let px = self.world.player.px;
+        let py = self.world.player.py;
 
-        let dir = if self.world.player.px <= HALF_W + 2.0
-            && r.door_l
-            && in_l
-            && !self.is_door_gated_closed(cur, DoorSide::Left)
-        {
-            Some((gx - 1, gy, (-1, 0)))
-        } else if self.world.player.px >= rw - HALF_W - 2.0
-            && r.door_r
-            && in_r
-            && !self.is_door_gated_closed(cur, DoorSide::Right)
-        {
-            Some((gx + 1, gy, (1, 0)))
-        } else if self.world.player.py <= CUBE_H + 6.0
-            && r.door_u
-            && in_u
-            && !self.is_door_gated_closed(cur, DoorSide::Up)
-        {
-            Some((gx, gy - 1, (0, -1)))
-        } else if r.door_d
-            && in_d
-            && !self.is_door_gated_closed(cur, DoorSide::Down)
-            && (self.world.player.py > floor_y + 4.0
-                || (down_now && self.world.player.py >= floor_y - 2.0))
-        {
-            Some((gx, gy + 1, (0, 1)))
-        } else {
-            None
-        };
-        if let Some((nx, ny, tdir)) = dir {
-            if let Some(idx) = self
-                .world
-                .rooms
-                .iter()
-                .position(|rr| rr.gx == nx && rr.gy == ny)
-            {
-                let d = &self.world.rooms[idx];
-                let (sx, sy) = match tdir {
-                    (-1, 0) => (
-                        (d.w as f32 * 16.0) - 32.0,
-                        (d.door_r_row + 4) as f32 * 16.0,
-                    ),
-                    (1, 0) => (32.0, (d.door_l_row + 4) as f32 * 16.0),
-                    (0, -1) => (
-                        (d.door_d_col + 2) as f32 * 16.0,
-                        (d.h - 2) as f32 * 16.0 - 12.0,
-                    ),
-                    _ => ((d.door_u_col + 2) as f32 * 16.0, 46.0),
-                };
-                self.enter_room(idx, sx, sy, Some(tdir));
-            }
+        let hit = r
+            .doors
+            .iter()
+            .find(|d| {
+                if self.is_door_link_closed(d) {
+                    return false;
+                }
+                match d.side {
+                    DoorSide::Left => {
+                        px <= HALF_W + 2.0
+                            && py >= d.pos as f32 * 16.0
+                            && py <= (d.pos + 5) as f32 * 16.0
+                    }
+                    DoorSide::Right => {
+                        px >= rw - HALF_W - 2.0
+                            && py >= d.pos as f32 * 16.0
+                            && py <= (d.pos + 5) as f32 * 16.0
+                    }
+                    DoorSide::Up => {
+                        py <= CUBE_H + 6.0
+                            && px >= d.pos as f32 * 16.0 - 12.0
+                            && px <= (d.pos + 4) as f32 * 16.0 + 12.0
+                    }
+                    DoorSide::Down => {
+                        px >= d.pos as f32 * 16.0 - 8.0
+                            && px <= (d.pos + 4) as f32 * 16.0 + 8.0
+                            && (py > floor_y + 4.0 || (down_now && py >= floor_y - 2.0))
+                    }
+                }
+            })
+            .copied();
+
+        if let Some(d) = hit {
+            self.enter_room(d.target_room, d.spawn_x, d.spawn_y, Some(d.side.dir()));
         }
     }
 

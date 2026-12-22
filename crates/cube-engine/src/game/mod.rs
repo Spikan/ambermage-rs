@@ -305,7 +305,6 @@ impl CubeGame {
                 aim_ticks: 0,
                 air_launches_left: 1,
                 bell_pitch_step: 0,
-                run_ticks_dir: 0,
                 squash: 0.0,
                 shade_glint: 0,
                 enemy_hit_cd: 0,
@@ -380,11 +379,17 @@ impl CubeGame {
         r.kind == RoomKind::Boss && !r.cleared
     }
 
+    pub(crate) fn is_door_link_closed(&self, door: &crate::world::DoorLink) -> bool {
+        door.gate_flag
+            .map(|flag_id| (self.world.progress.gates_open & (1u8 << flag_id)) == 0)
+            .unwrap_or(false)
+    }
+
     pub(crate) fn is_door_gated_closed(&self, room_idx: usize, side: DoorSide) -> bool {
         self.world.rooms[room_idx]
-            .gates
+            .doors
             .iter()
-            .any(|g| g.side == side && (self.world.progress.gates_open & (1u8 << g.flag_id)) == 0)
+            .any(|d| d.side == side && self.is_door_link_closed(d))
     }
 
     pub(super) fn tile_at(&self, tx: i32, ty: i32) -> RoomTile {
@@ -485,6 +490,9 @@ impl CubeGame {
     }
 
     pub fn grant_item(&mut self, item: ItemId) {
+        if self.world.progress.items.contains(&item) {
+            return;
+        }
         self.world.progress.items.push(item);
         let prev_max = self.world.progress.stats.max_hp;
         self.world.progress.stats = Stats::from_items(&self.world.progress.items);
@@ -1190,23 +1198,11 @@ impl CubeGame {
                             || (left_now && self.world.player.vx < -1.5))
                     {
                         self.world.player.skating = true;
-                        self.world.player.run_ticks_dir = 26;
                     }
                 }
             }
         } else if right_now && !left_now {
-            if !self.world.player.facing_right {
-                self.world.player.run_ticks_dir = 0;
-            }
             self.world.player.facing_right = true;
-            if self.world.player.on_ground && !self.world.player.skating && !self.world.player.spikes_out {
-                self.world.player.run_ticks_dir = self.world.player.run_ticks_dir.saturating_add(1);
-                if self.world.player.run_ticks_dir >= 26 {
-                    self.world.player.skating = true;
-                    self.spawn_dust(self.world.player.px - 6.0, self.world.player.py, -1.0, 2);
-                    self.audio.trigger(Sfx::Skate);
-                }
-            }
             if !self.world.player.on_ground && self.world.player.skating && self.world.player.vx > target_spd {
                 // Preserve high skate/wavedash air momentum!
             } else {
@@ -1228,18 +1224,7 @@ impl CubeGame {
                 self.spawn_dust(self.world.player.px - 6.0, self.world.player.py, -0.7, 1);
             }
         } else if left_now && !right_now {
-            if self.world.player.facing_right {
-                self.world.player.run_ticks_dir = 0;
-            }
             self.world.player.facing_right = false;
-            if self.world.player.on_ground && !self.world.player.skating && !self.world.player.spikes_out {
-                self.world.player.run_ticks_dir = self.world.player.run_ticks_dir.saturating_add(1);
-                if self.world.player.run_ticks_dir >= 26 {
-                    self.world.player.skating = true;
-                    self.spawn_dust(self.world.player.px + 6.0, self.world.player.py, 1.0, 2);
-                    self.audio.trigger(Sfx::Skate);
-                }
-            }
             if !self.world.player.on_ground && self.world.player.skating && self.world.player.vx < -target_spd {
                 // Preserve high skate/wavedash air momentum!
             } else {
@@ -1260,7 +1245,6 @@ impl CubeGame {
                 self.spawn_dust(self.world.player.px + 6.0, self.world.player.py, 0.7, 1);
             }
         } else if self.world.player.on_ground {
-            self.world.player.run_ticks_dir = 0;
             self.world.player.vx *= if self.world.player.skid_timer > 0 { 0.76 } else { 0.65 };
             if self.world.player.vx.abs() < 0.25 {
                 self.world.player.vx = 0.0;

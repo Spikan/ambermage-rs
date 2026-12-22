@@ -112,6 +112,19 @@ impl CubeGame {
                         (Speaker::Cube, "Turning on the Kilns to melt The Cube is a solid prank, uh, yeah?"),
                         (Speaker::Ashton, "I didn't touch the Kilns. Leave me alone."),
                     ]
+                } else if cur == 11 && (self.world.progress.gates_open & 1) != 0 && (seen & (1 << 6)) == 0 {
+                    self.world.progress.ashton_seen |= 1 << 6;
+                    vec![
+                        (Speaker::Cube, "Gate is open. The Cube is a fan of good level flow."),
+                        (Speaker::Ashton, "Then flow down the shaft and leave me alone."),
+                    ]
+                } else if cur == 11 && (seen & (1 << 5)) == 0 {
+                    self.world.progress.ashton_seen |= 1 << 5;
+                    vec![
+                        (Speaker::Cube, "Ashton again. Are you running the iron gate bit right here too?"),
+                        (Speaker::Ashton, "It's a shortcut. Hit the lever and go away."),
+                        (Speaker::Cube, "So aloof. So mysterious. Classic Ashton."),
+                    ]
                 } else if self.world.progress.bosses_defeated > 0 && (seen & (1 << 2)) == 0 {
                     self.world.progress.ashton_seen |= 1 << 2;
                     vec![
@@ -140,19 +153,6 @@ impl CubeGame {
                         (Speaker::Cube, "Enemy furnace inbound down by the chains. Huge production."),
                         (Speaker::Ashton, "That's the Kiln Warden. You're going to get yourself killed."),
                         (Speaker::Cube, "The Cube appreciates the tip. Very method acting."),
-                    ]
-                } else if cur == 11 && (self.world.progress.gates_open & 1) != 0 && (seen & (1 << 6)) == 0 {
-                    self.world.progress.ashton_seen |= 1 << 6;
-                    vec![
-                        (Speaker::Cube, "Gate is open. The Cube is a fan of good level flow."),
-                        (Speaker::Ashton, "Then flow down the shaft and leave me alone."),
-                    ]
-                } else if cur == 11 && (seen & (1 << 5)) == 0 {
-                    self.world.progress.ashton_seen |= 1 << 5;
-                    vec![
-                        (Speaker::Cube, "Ashton again. Are you running the iron gate bit right here too?"),
-                        (Speaker::Ashton, "It's a shortcut. Hit the lever and go away."),
-                        (Speaker::Cube, "So aloof. So mysterious. Classic Ashton."),
                     ]
                 } else if visited_cnt >= 10 && (seen & (1 << 7)) == 0 {
                     self.world.progress.ashton_seen |= 1 << 7;
@@ -224,11 +224,6 @@ impl CubeGame {
                 PedestalKind::SoulOrb => {
                     self.world.player.soul_hp = (self.world.player.soul_hp + 2).min(6);
                     self.spawn_burst(self.world.player.px, self.world.player.py - 12.0, 0x5CEBFF, 12);
-                    self.audio.trigger(Sfx::ItemGet);
-                    self.sync_save();
-                }
-                PedestalKind::HeartPotion => {
-                    self.world.player.hp = self.world.progress.stats.max_hp;
                     self.audio.trigger(Sfx::ItemGet);
                     self.sync_save();
                 }

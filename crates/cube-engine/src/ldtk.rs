@@ -403,7 +403,7 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                                 let k = json_str_field(ent, "__value")
                                     .map(parse_enemy_kind)
                                     .unwrap_or(EnemyKind::AshHusk);
-                                spawns.push(EnemySpawn { kind: k, x: ex, y: ey, is_elite: false });
+                                spawns.push(EnemySpawn { kind: k, x: ex, y: ey });
                             }
                             "Bell" => {
                                 let w = json_int_field(ent, "width").unwrap_or(24) as f32;
