@@ -106,20 +106,16 @@ pub fn draw_biome_backdrop(
     let par_far = -((cam_x * 0.08).round() as i32) + sx_off;
     let par_y = -((cam_y * 0.12).round() as i32) + sy_off;
 
-    // 1. Moody twilight plum/slate sky gradient (rich color, never flat black!)
-    for y in 0..SCREEN_H {
-        let t = y as u32;
-        let (r, g, bl) = match (kind, b.id) {
-            (RoomKind::Boss, _) => (42 + t / 10, 17 + t / 20, 26 + t / 16),
-            (_, 0) => (14 + t / 14, 24 + t / 11, 46 + t / 8),  // Frost Threshold
-            (_, 1) => (22 + t / 14, 19 + t / 16, 38 + t / 10), // Ashen Belfry (plum twilight)
-            (_, 2) => (16 + t / 18, 22 + t / 16, 31 + t / 12), // Sunken Undercroft (slate mist)
-            (_, 3) => (36 + t / 11, 16 + t / 20, 22 + t / 18), // The First Kiln (ember wash)
-            _ => (15 + t / 14, 20 + t / 12, 48 + t / 8),       // High Spire Overlook
-        };
-        let col = (r.min(255) << 16) | (g.min(255) << 8) | bl.min(255);
-        fb[y * SCREEN_W..(y + 1) * SCREEN_W].fill(col);
-    }
+    // 1. Bold 16-bit banded twilight sky with ordered checkerboard dither transitions
+    let sky_bands: &[u32] = match (kind, b.id) {
+        (RoomKind::Boss, _) => &[0x260D1C, 0x361322, 0x4A1A26, 0x5E2429, 0x6E322C],
+        (_, 0) => &[0x0B152C, 0x101E3B, 0x17294C, 0x20355E, 0x2C4570], // Frost Threshold
+        (_, 1) => &[0x141026, 0x1D1635, 0x281D46, 0x342454, 0x432C5E], // Ashen Belfry (plum twilight)
+        (_, 2) => &[0x0E141E, 0x141C29, 0x1A2535, 0x223042, 0x2B3B4E], // Sunken Undercroft
+        (_, 3) => &[0x200E16, 0x2E121B, 0x3E1820, 0x502023, 0x622B24], // The First Kiln
+        _ => &[0x0C132D, 0x121C3F, 0x192552, 0x223065, 0x2E3F76],      // High Spire Overlook
+    };
+    crate::gfx::draw_banded_dither_sky(fb, sky_bands, 10);
 
     // 2. Hand-shaded subtle background ashlar masonry courses (interior zones)
     if matches!(b.id, 1..=3) {

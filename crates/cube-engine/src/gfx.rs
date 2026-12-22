@@ -363,3 +363,72 @@ pub fn apply_vignette_lut(fb: &mut [u32], lut: &[u8], tint: u32) {
         *px = (r << 16) | (g << 8) | b;
     }
 }
+
+/// 16-bit horizontal color-band sky with crisp ordered checkerboard/2×2 dither transitions.
+/// Gives *Sonic Mania* / *Castlevania: Bloodlines* atmosphere while keeping 24-bit clarity!
+pub fn draw_banded_dither_sky(fb: &mut [u32], bands: &[u32], dither_rows: usize) {
+    let n = bands.len();
+    if n == 0 {
+        return;
+    }
+    if n == 1 {
+        fb[..SCREEN_W * SCREEN_H].fill(bands[0]);
+        return;
+    }
+    let band_h = (SCREEN_H + n - 1) / n;
+    let d_h = dither_rows.min(band_h / 2);
+    for y in 0..SCREEN_H {
+        let bi = (y / band_h).min(n - 1);
+        let y_in = y % band_h;
+        let row = &mut fb[y * SCREEN_W..(y + 1) * SCREEN_W];
+        let c_cur = bands[bi];
+        if bi + 1 < n && y_in + d_h >= band_h {
+            let c_next = bands[bi + 1];
+            let step = (y_in + d_h) - band_h; // 0..d_h
+            // Ordered 3-stage Genesis dither transition: 25% -> 50% checkerboard -> 75%
+            let third = (d_h / 3).max(1);
+            let mode = if step < third {
+                0
+            } else if step < third * 2 {
+                1
+            } else {
+                2
+            };
+            for (x, px) in row.iter_mut().enumerate() {
+                let use_next = match mode {
+                    0 => (y & 1 == 0) && (x & 1 == 0),
+                    1 => ((x + y) & 1) == 0,
+                    _ => !((y & 1 == 1) && (x & 1 == 1)),
+                };
+                *px = if use_next { c_next } else { c_cur };
+            }
+        } else {
+            row.fill(c_cur);
+        }
+    }
+}
+
+/// Chunky 16-bit beveled panel with hard drop shadow, outer dark ink, and top-left highlight.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_bevel_panel(
+    fb: &mut [u32],
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    fill_col: u32,
+    outer_col: u32,
+    hi_col: u32,
+    lo_col: u32,
+) {
+    // Hard 2px 16-bit drop shadow
+    crate::font::fill_rect_alpha(fb, x + 2, y + 2, w, h, 0x05030B, 175);
+    crate::font::fill_rect(fb, x, y, w, h, outer_col);
+    crate::font::fill_rect(fb, x + 1, y + 1, w - 2, h - 2, fill_col);
+    // Beveled inner rim (bright top/left, shadowed bottom/right)
+    crate::font::fill_rect(fb, x + 1, y + 1, w - 2, 1, hi_col);
+    crate::font::fill_rect(fb, x + 1, y + 1, 1, h - 2, hi_col);
+    crate::font::fill_rect(fb, x + 1, y + h - 2, w - 2, 1, lo_col);
+    crate::font::fill_rect(fb, x + w - 2, y + 1, 1, h - 2, lo_col);
+}
+

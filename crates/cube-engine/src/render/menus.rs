@@ -150,14 +150,12 @@ impl CubeGame {
     }
 
     pub(super) fn render_title_screen(&self, fb: &mut [u32]) {
-        for y in 0..SCREEN_H {
-            let t = y as u32;
-            // Smooth twilight indigo-to-plum gradient with zero hard horizon seam
-            let r = 10 + t / 7 + (t.saturating_sub(150) / 5);
-            let g = 12 + t / 11;
-            let b = 28 + t / 10 - (t.saturating_sub(180) / 6).min(16);
-            fb[y * SCREEN_W..(y + 1) * SCREEN_W].fill((r.min(255) << 16) | (g.min(255) << 8) | b.min(255));
-        }
+        // Bold 16-bit twilight sky with ordered checkerboard dither seams (Sonic Mania vibe!)
+        crate::gfx::draw_banded_dither_sky(
+            fb,
+            &[0x090C1E, 0x10142D, 0x1A1B3F, 0x26214D, 0x382854, 0x4E3254],
+            12,
+        );
         for s in 0..54u32 {
             let sx = ((s * 97 + 23) % (SCREEN_W as u32 - 8)) as i32 + 4;
             let sy = ((s * 53 + 11) % 142) as i32 + 4;
@@ -211,8 +209,11 @@ impl CubeGame {
         draw_ashton(fb, 382, 224, false, self.world.tick);
 
         radial_glow(fb, 112, 62, 74, 0x5CEBFF, 28);
+        draw_gothic_header(fb, 114, 34, "THE", 0x0A1024, 2, 6);
         draw_gothic_header(fb, 112, 32, "THE", 0x9DEFFF, 2, 6);
-        draw_gothic_header(fb, 112, 58, "CUBE", 0xFFFFFF, 4, 6);
+        draw_gothic_header(fb, 115, 61, "CUBE", 0x09142B, 4, 6);
+        draw_gothic_header(fb, 112, 59, "CUBE", 0x5CEBFF, 4, 6);
+        draw_gothic_header(fb, 112, 57, "CUBE", 0xFFFFFF, 4, 6);
         draw_filigree_divider(fb, 112, 98, 84, 0x7CF3FF);
         draw_text_centered(fb, 112, 108, "Act I: The Ashen Belfry", 0xE8C89B, 1);
 
@@ -225,8 +226,18 @@ impl CubeGame {
             let sel = i as u8 == self.world.menu.title_cursor;
             let y = 142 + i as i32 * 18;
             if sel {
-                fill_rect_alpha(fb, 42, y - 3, 140, 14, 0x7CF3FF, 48);
-                fill_circle(fb, 50, y + 4, 2, 0xFFFFFF);
+                crate::gfx::draw_bevel_panel(
+                    fb,
+                    42,
+                    y - 3,
+                    140,
+                    14,
+                    0x172A46,
+                    0x07040C,
+                    0x7CF3FF,
+                    0x2A4F7A,
+                );
+                fill_circle(fb, 51, y + 4, 2, 0xFFFFFF);
             }
             draw_text_centered(fb, 112, y, lbl, if sel { 0xFFFFFF } else { 0x9C94B8 }, 1);
         }
