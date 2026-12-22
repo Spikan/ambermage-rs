@@ -536,7 +536,7 @@ impl CubeGame {
         }
 
         let room_bottom = (self.world.rooms[self.world.cur_room].h as f32) * 16.0;
-        if self.world.player.py > room_bottom + 24.0 {
+        if self.world.player.py > room_bottom + 16.0 {
             self.handle_pit_fall();
         }
 
@@ -618,6 +618,12 @@ impl CubeGame {
 
     fn handle_pit_fall(&mut self) {
         let room_key = self.world.rooms[self.world.cur_room].key;
+        // Always charge 1 point of damage on a sheer pit fall (even during brief prior i-frames).
+        self.world.player.hurt_timer = 0;
+        self.hurt_player_dmg(1);
+        if self.world.mode == Mode::Dead {
+            return;
+        }
         self.world.player.vx = 0.0;
         self.world.player.vy = 0.0;
         self.world.player.slide_timer = 0;
@@ -627,13 +633,13 @@ impl CubeGame {
         self.world.player.clinging_wall = 0;
         self.world.player.on_ground = true;
         self.world.player.air_launches_left = 1;
+        self.world.player.hurt_timer = 60;
         if room_key == "frost_causeway" {
             self.world.player.px = 416.0;
             self.world.player.py = 240.0;
             self.world.fx.fade_alpha = 180;
             self.world.fx.fade_dir = -1;
             self.spawn_dust(416.0, 240.0, 0.0, 6);
-            self.audio.trigger(Sfx::Land);
             if (self.world.progress.seen_flags & (1 << 14)) == 0 {
                 self.world.progress.seen_flags |= 1 << 14;
                 self.start_dialogue(

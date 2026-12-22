@@ -347,6 +347,7 @@ impl CubeGame {
         mut vy: f32,
         on_ground: bool,
         mut slide_timer: u8,
+        skating: bool,
     ) -> (f32, f32, u8) {
         if on_ground {
             vx *= 0.985;
@@ -356,7 +357,7 @@ impl CubeGame {
             GRAVITY * 0.58
         } else {
             if !on_ground {
-                vx *= 0.94;
+                vx *= if skating { 0.988 } else { 0.94 };
             }
             GRAVITY
         };
@@ -442,9 +443,11 @@ impl CubeGame {
         let bumpers = &self.world.rooms[cur].bumpers;
         let barriers = &self.world.rooms[cur].barriers;
         let mut sim_slide_timer = SLIDE_FRAMES;
+        let mut sim_skating = self.world.player.skating;
 
         for frame in 1..=36u8 {
-            let (nvx, nvy, nst) = Self::step_slide_gravity(vx, vy, on_ground, sim_slide_timer);
+            let (nvx, nvy, nst) =
+                Self::step_slide_gravity(vx, vy, on_ground, sim_slide_timer, sim_skating);
             vx = nvx;
             vy = nvy;
             sim_slide_timer = nst;
@@ -455,11 +458,13 @@ impl CubeGame {
                 let k_tx = (px / 16.0).floor() as i32;
                 let k_ty = ((py - 4.0) / 16.0).floor() as i32;
                 let kt = self.tile_at(k_tx, k_ty);
-                if let Some((nvx, nvy)) = Self::compute_ice_kicker(kt, vx, sim_slide_timer > 0) {
+                let fast = sim_skating || sim_slide_timer > 0;
+                if let Some((nvx, nvy)) = Self::compute_ice_kicker(kt, vx, fast) {
                     vx = nvx;
                     vy = nvy;
                     py = (k_ty as f32 * 16.0).min(py);
                     on_ground = false;
+                    sim_skating = true;
                     sim_slide_timer = 0;
                     sim_prism_cd = 10;
                     bounced = true;

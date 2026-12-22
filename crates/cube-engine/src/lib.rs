@@ -413,11 +413,19 @@ mod tests {
         assert_eq!(g.world.mode, Mode::Playing, "New Game must drop straight into Room 0!");
         assert_eq!(g.world.rooms[g.world.cur_room].key, "frost_causeway");
 
-        // Falling down the sheer moat recovers onto the drawbridge lip & triggers Cube's hint!
+        // Falling down the sheer moat deals 1 dmg, grants i-frames, recovers before pit & triggers hint!
+        let prev_hp = g.world.player.hp;
+        let prev_armor = g.world.player.soul_hp;
         g.world.player.px = 560.0;
         g.world.player.py = 310.0;
         g.world.player.vy = 6.0;
         let _ = g.step_frame(InputState::default(), false, false);
+        assert_eq!(
+            (g.world.player.hp + g.world.player.soul_hp),
+            (prev_hp + prev_armor) - 1,
+            "Pit fall must deal exactly 1 point of damage!"
+        );
+        assert!(g.world.player.hurt_timer >= 55, "Pit fall must grant short invincibility!");
         assert!(g.world.player.py <= 240.5, "Player must respawn cleanly onto the drawbridge lip!");
         assert!(g.world.player.px < 460.0, "Player must respawn before the drawbridge kicker!");
         let dlg = g.world.dialogue.as_ref().expect("First moat fall must trigger Cube's mechanic hint!");
