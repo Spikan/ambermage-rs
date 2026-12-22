@@ -355,8 +355,12 @@ impl CubeGame {
             && self.world.player.px > 210.0
             && self.world.dialogue.is_none()
         {
-            let msg = format!("Tap [{}] Tackle   Hold [{}] Aim", dev.dash(), dev.dash());
-            draw_text_centered(fb, 304 + ox, 198 + oy, &msg, 0xFFE27A, 1);
+            let msg = if self.has_power("aim_launch") {
+                format!("Tap [{}] Tackle   Hold [{}] Aim", dev.dash(), dev.dash())
+            } else {
+                format!("Tap [{}] Tackle", dev.dash())
+            };
+            draw_text_centered(fb, 260 + ox, 178 + oy, &msg, 0xFFE27A, 1);
         }
 
         for b in &room.bumpers {
