@@ -104,7 +104,7 @@ impl CubeGame {
             self.world.player.on_ground = false;
             self.world.player.slide_timer = 10;
             self.world.player.is_heavy_launch = false;
-            self.world.player.air_launches_left = 1;
+            self.world.player.air_launches_left = self.max_air_launches();
             self.world.player.shade_glint = 12;
             self.world.player.squash = 0.34;
             self.world.fx.hitstop = 2;
@@ -452,7 +452,7 @@ impl CubeGame {
         if let Some((ei, ex, ey, dmg, bounced_dir, refreshes_air)) = hit_event {
             self.world.player.enemy_hit_cd = 7;
             if refreshes_air {
-                self.world.player.air_launches_left = 1;
+                self.world.player.air_launches_left = self.max_air_launches();
             }
             let will_kill = dmg > 0
                 && self

@@ -226,7 +226,7 @@ impl CubeGame {
         self.world.player.vx = 0.0;
         self.world.player.vy = 0.0;
         self.world.player.slide_timer = 0;
-        self.world.player.air_launches_left = 1;
+        self.world.player.air_launches_left = self.max_air_launches();
         self.world.player.shade_glint = 10;
         self.world.player.squash = -0.2;
         self.spawn_burst(
@@ -319,7 +319,7 @@ impl CubeGame {
         self.world.player.on_ground = false;
         self.world.player.slide_timer = SLIDE_FRAMES;
         self.world.player.is_heavy_launch = true;
-        self.world.player.air_launches_left = 1;
+        self.world.player.air_launches_left = self.max_air_launches();
         self.world.player.wall_hit_cd = 7;
         self.world.player.shade_glint = 12;
         self.world.player.squash = -0.32;
@@ -365,7 +365,7 @@ impl CubeGame {
         self.world.player.on_ground = false;
         self.world.player.skating = true;
         self.world.player.slide_timer = 0;
-        self.world.player.air_launches_left = 1;
+        self.world.player.air_launches_left = self.max_air_launches();
         self.world.player.wall_hit_cd = 10;
         self.world.player.shade_glint = 10;
         self.world.player.squash = 0.44;
@@ -784,7 +784,7 @@ impl CubeGame {
                     } else {
                         self.world.player.vy = 0.0;
                         self.world.player.on_ground = true;
-                        self.world.player.air_launches_left = 1;
+                        self.world.player.air_launches_left = self.max_air_launches();
                         self.world.player.bell_pitch_step = 0;
                     }
                     break;
@@ -794,7 +794,7 @@ impl CubeGame {
                     self.world.player.py = bot as f32 * 16.0;
                     if self.world.player.slide_timer > 0 || spike_pogo {
                         self.world.player.vy = -6.2;
-                        self.world.player.air_launches_left = 1;
+                        self.world.player.air_launches_left = self.max_air_launches();
                         self.audio.trigger(Sfx::Deflect);
                         self.spawn_burst(self.world.player.px, self.world.player.py - 2.0, 0x9DEFFF, 6);
                     } else if self.world.player.hurt_timer > 0 {
@@ -898,7 +898,7 @@ impl CubeGame {
         self.world.player.py = fy;
         self.world.player.vy = 0.0;
         self.world.player.on_ground = true;
-        self.world.player.air_launches_left = 1;
+        self.world.player.air_launches_left = self.max_air_launches();
         self.world.player.bell_pitch_step = 0;
 
         if self.world.player.skating || self.world.player.slide_timer > 0 {

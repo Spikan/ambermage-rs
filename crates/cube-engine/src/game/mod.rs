@@ -150,8 +150,14 @@ impl CubeGame {
         let r = &self.world.rooms[self.world.cur_room];
         let max_cx = (r.w as f32 * TILE as f32 - WORLD_W).max(0.0);
         let max_cy = (r.h as f32 * TILE as f32 - WORLD_H).max(0.0);
-        self.world.cam_x = (self.world.player.px - WORLD_W * 0.5).clamp(0.0, max_cx);
-        self.world.cam_y = (self.world.player.py - WORLD_H * 0.56).clamp(0.0, max_cy);
+        let lead_x = (self.world.player.vx * 11.0).clamp(-56.0, 56.0);
+        let lead_y = (self.world.player.vy * 4.0).clamp(-20.0, 26.0);
+        let target_x = (self.world.player.px + lead_x - WORLD_W * 0.5).clamp(0.0, max_cx);
+        let target_y = (self.world.player.py + lead_y - WORLD_H * 0.56).clamp(0.0, max_cy);
+        self.world.cam_x += (target_x - self.world.cam_x) * 0.16;
+        self.world.cam_y += (target_y - self.world.cam_y) * 0.16;
+        self.world.cam_x = self.world.cam_x.clamp(0.0, max_cx);
+        self.world.cam_y = self.world.cam_y.clamp(0.0, max_cy);
     }
 
     pub(crate) fn enter_room(
@@ -177,8 +183,14 @@ impl CubeGame {
         self.world.player.clinging_wall = 0;
         self.world.player.hold_charge = 0;
         self.world.player.aiming = false;
-        self.world.player.air_launches_left = 1;
-        self.update_camera();
+        self.world.player.air_launches_left = self.max_air_launches();
+        {
+            let r = &self.world.rooms[room_idx];
+            let max_cx = (r.w as f32 * TILE as f32 - WORLD_W).max(0.0);
+            let max_cy = (r.h as f32 * TILE as f32 - WORLD_H).max(0.0);
+            self.world.cam_x = (sx - WORLD_W * 0.5).clamp(0.0, max_cx);
+            self.world.cam_y = (sy - WORLD_H * 0.56).clamp(0.0, max_cy);
+        }
 
         // Spawn Yellow Circle sightline arcs over key slope jumps & kickers!
         let coin_arc: &[(f32, f32)] = match self.world.rooms[room_idx].key {
@@ -271,6 +283,10 @@ impl CubeGame {
         self.world.progress.stats = Stats::from_items(&self.world.progress.items);
         if item == ItemId::RimeHeart {
             self.world.player.hp = self.world.progress.stats.max_hp;
+            self.unlock_power("rime_shell");
+        } else if item == ItemId::QuicksilverGlaze {
+            self.unlock_power("double_launch");
+            self.world.player.air_launches_left = self.max_air_launches();
         } else if item == ItemId::IroncladRime {
             self.world.player.soul_hp = (self.world.player.soul_hp + 2).min(6);
         } else if self.world.progress.stats.max_hp > prev_max {
@@ -498,9 +514,9 @@ impl CubeGame {
         }
         if self.world.player.on_ground {
             self.world.player.coyote = 7;
-            self.world.player.air_launches_left = 1;
+            self.world.player.air_launches_left = self.max_air_launches();
         } else if self.world.player.clinging_wall != 0 {
-            self.world.player.air_launches_left = 1;
+            self.world.player.air_launches_left = self.max_air_launches();
         } else if self.world.player.coyote > 0 {
             self.world.player.coyote -= 1;
         }
@@ -697,7 +713,7 @@ impl CubeGame {
         self.world.player.skating = false;
         self.world.player.clinging_wall = 0;
         self.world.player.on_ground = true;
-        self.world.player.air_launches_left = 1;
+        self.world.player.air_launches_left = self.max_air_launches();
         self.world.player.hurt_timer = 60;
         if room_key == "frost_causeway" {
             self.world.player.px = 416.0;

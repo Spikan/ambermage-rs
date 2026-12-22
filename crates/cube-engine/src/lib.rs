@@ -1214,4 +1214,29 @@ mod tests {
         assert!(bounce_cleave.is_none(), "Lethal AshHusk hit must cleave through without bouncing!");
         assert!(pts_cleave.iter().any(|p| p.0 > 330.0), "Cleave trajectory must continue past defeated enemy!");
     }
+
+    #[test]
+    fn qa_double_launch_power_and_camera_lookahead() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        assert_eq!(g.max_air_launches(), 1);
+        g.grant_item(ItemId::QuicksilverGlaze);
+        assert!(g.has_power("double_launch"));
+        assert_eq!(g.max_air_launches(), 2);
+        assert_eq!(g.world.player.air_launches_left, 2);
+
+        g.grant_item(ItemId::RimeHeart);
+        assert!(g.has_power("rime_shell"));
+
+        // Camera look-ahead leads smoothly in velocity direction on open runway
+        g.world.player.px = 360.0;
+        g.world.player.py = 240.0;
+        g.world.player.vx = 0.0;
+        let cam_rest = g.world.cam_x;
+        g.world.player.vx = 6.0;
+        for _ in 0..8 {
+            g.update_camera();
+        }
+        assert!(g.world.cam_x > cam_rest + 10.0, "Camera must lead ahead at high velocity!");
+    }
 }

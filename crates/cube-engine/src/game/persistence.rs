@@ -158,6 +158,10 @@ impl CubeGame {
         fresh
     }
 
+    pub(crate) fn max_air_launches(&self) -> u8 {
+        if self.has_power("double_launch") { 2 } else { 1 }
+    }
+
     pub(crate) fn sync_save(&mut self) {
         self.meta.has_save = true;
         self.meta.shrine_room = self.world.progress.shrine_room as u32;
