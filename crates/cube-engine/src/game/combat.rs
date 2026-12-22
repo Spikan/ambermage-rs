@@ -33,6 +33,29 @@ impl CubeGame {
     }
 
 
+    /// Intentional, momentum-preserving bell bounce shared by live physics and aim preview:
+    /// always gives a reliable upward arc and preserves horizontal travel direction
+    /// instead of knocking the player backward off a grazing side hit.
+    pub(super) fn compute_bell_bounce(vx: f32, vy: f32, facing_right: bool) -> (f32, f32) {
+        let dir = if vx.abs() > 0.35 {
+            vx.signum()
+        } else if facing_right {
+            1.0
+        } else {
+            -1.0
+        };
+        if vx.abs() > 4.0 && vy.abs() < 2.2 {
+            // Fast horizontal chain through a bell: carry momentum forward with a crisp lift!
+            (dir * vx.abs().clamp(4.8, 6.2), -4.6)
+        } else if vy > 0.5 && vx.abs() < 1.2 {
+            // Straight drop pogo onto a bell: high vertical spring with light control.
+            (vx * 0.4, -7.6)
+        } else {
+            // Standard upward-and-onward bell vault!
+            (dir * vx.abs().clamp(3.6, 5.2), -6.8)
+        }
+    }
+
     pub(super) fn update_bumpers(&mut self) {
         let cur = self.world.cur_room;
         let cy = self.world.player.py - 12.0;
@@ -46,39 +69,25 @@ impl CubeGame {
             let d = (dx * dx + dy * dy).sqrt();
             if d < b.r + 11.0 && b.hit_flash == 0 {
                 b.hit_flash = 12;
-                let nx = if d > 0.1 { dx / d } else { 0.0 };
-                let ny = if d > 0.1 { dy / d } else { -1.0 };
-                hit = Some((b.x, b.y, nx, ny));
+                hit = Some((b.x, b.y));
             }
         }
-        if let Some((bx, by, nx, ny)) = hit {
-            let launch = 6.8;
-            let raw_ang = ny.atan2(nx);
-            let mut snap_ang =
-                (raw_ang / std::f32::consts::FRAC_PI_4).round() * std::f32::consts::FRAC_PI_4;
-            // Never slam the player straight down into the floor under a bell (prevents infinite ping-pong!)
-            if ny > 0.35 && nx.abs() < 0.55 {
-                let side = if self.world.player.vx.abs() > 0.2 {
-                    self.world.player.vx.signum()
-                } else if self.world.player.facing_right {
-                    1.0
-                } else {
-                    -1.0
-                };
-                snap_ang = if side >= 0.0 {
-                    -std::f32::consts::FRAC_PI_4
-                } else {
-                    -3.0 * std::f32::consts::FRAC_PI_4
-                };
-            }
-            self.world.player.vx = snap_ang.cos() * launch;
-            self.world.player.vy = snap_ang.sin() * launch;
-            self.world.player.slide_timer = 16;
-            self.world.player.is_heavy_launch = true;
+        if let Some((bx, by)) = hit {
+            let (nvx, nvy) = Self::compute_bell_bounce(
+                self.world.player.vx,
+                self.world.player.vy,
+                self.world.player.facing_right,
+            );
+            self.world.player.vx = nvx;
+            self.world.player.vy = nvy;
+            self.world.player.on_ground = false;
+            self.world.player.slide_timer = 10;
+            self.world.player.is_heavy_launch = false;
             self.world.player.air_launches_left = 1;
             self.world.player.shade_glint = 12;
-            self.world.fx.hitstop = 3;
-            self.world.fx.shake = 4;
+            self.world.player.squash = 0.34;
+            self.world.fx.hitstop = 2;
+            self.world.fx.shake = 3;
             self.world.fx.shockwaves.push((bx, by, 15, 0xFFF2A6));
             self.spawn_burst(bx, by, 0x9DEFFF, 10);
             let pitch = self.world.player.bell_pitch_step.min(8);

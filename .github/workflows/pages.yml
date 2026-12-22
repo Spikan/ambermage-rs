@@ -1,0 +1,52 @@
+name: Deploy WASM to GitHub Pages
+
+on:
+  push:
+    branches: [master, act1-redesign]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm32
+
+      - name: Build cube-web WASM
+        run: cargo build --release -p cube-web --target wasm32-unknown-unknown
+
+      - name: Stage web bundle
+        run: |
+          cp target/wasm32-unknown-unknown/release/cube_web.wasm web/cube_web.wasm
+          mkdir -p web/sfx
+          cp sfx/*.wav web/sfx/
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

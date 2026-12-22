@@ -556,28 +556,47 @@ pub fn draw_room_tiles(
                 }
                 RoomTile::KickerRight | RoomTile::KickerLeft => {
                     let right = t == RoomTile::KickerRight;
-                    let pulse = if (tick / 10) % 2 == 0 { 0xE8FCFF } else { 0x70FFDF };
-                    radial_glow(fb, x + TILE / 2, y + TILE - 4, 12, 0x70FFDF, 36);
+                    let hi = if (tick / 10) % 2 == 0 { 0xFFF2A6 } else { 0xFFB042 };
+                    radial_glow(fb, x + TILE / 2, y + TILE - 4, 11, 0xFFB042, 34);
+                    // Timber trestle base + warm brass-capped ski lip (distinct from cyan glass Prisms!)
                     if right {
-                        fill_triangle(fb, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, x + TILE - 1, y + 6, 0x1E4B59);
-                        fill_triangle(fb, x + 2, y + TILE - 2, x + TILE - 2, y + TILE - 2, x + TILE - 2, y + 8, 0x4EC8D9);
+                        fill_triangle(fb, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, x + TILE - 1, y + 7, 0x3D2618);
+                        fill_triangle(fb, x + 2, y + TILE - 2, x + TILE - 2, y + TILE - 2, x + TILE - 2, y + 9, 0x7A4B2A);
+                        // Support strut
+                        fill_rect(fb, x + TILE - 3, y + 9, 2, 7, 0x24150D);
                         for k in 0..TILE {
-                            let ry = y + TILE - 1 - (k * 10) / TILE;
-                            put_px(fb, x + k, ry, pulse);
+                            let ry = y + TILE - 1 - (k * 9) / TILE;
+                            put_px(fb, x + k, ry, hi);
                             if ry + 1 < y + TILE {
-                                put_px(fb, x + k, ry + 1, 0x9DEFFF);
+                                put_px(fb, x + k, ry + 1, 0xFFD23F);
                             }
                         }
+                        // Tiny upward-right boost arrow chevron
+                        let ax = x + 9;
+                        let ay = y + 3 - ((tick / 12) % 2) as i32;
+                        put_px(fb, ax, ay, hi);
+                        put_px(fb, ax + 1, ay, hi);
+                        put_px(fb, ax + 2, ay, hi);
+                        put_px(fb, ax + 2, ay + 1, hi);
+                        put_px(fb, ax + 2, ay + 2, hi);
                     } else {
-                        fill_triangle(fb, x, y + 6, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, 0x1E4B59);
-                        fill_triangle(fb, x + 1, y + 8, x + 1, y + TILE - 2, x + TILE - 3, y + TILE - 2, 0x4EC8D9);
+                        fill_triangle(fb, x, y + 7, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, 0x3D2618);
+                        fill_triangle(fb, x + 1, y + 9, x + 1, y + TILE - 2, x + TILE - 3, y + TILE - 2, 0x7A4B2A);
+                        fill_rect(fb, x + 1, y + 9, 2, 7, 0x24150D);
                         for k in 0..TILE {
-                            let ry = y + 6 + (k * 10) / TILE;
-                            put_px(fb, x + k, ry, pulse);
+                            let ry = y + 7 + (k * 9) / TILE;
+                            put_px(fb, x + k, ry, hi);
                             if ry + 1 < y + TILE {
-                                put_px(fb, x + k, ry + 1, 0x9DEFFF);
+                                put_px(fb, x + k, ry + 1, 0xFFD23F);
                             }
                         }
+                        let ax = x + 4;
+                        let ay = y + 3 - ((tick / 12) % 2) as i32;
+                        put_px(fb, ax, ay, hi);
+                        put_px(fb, ax + 1, ay, hi);
+                        put_px(fb, ax + 2, ay, hi);
+                        put_px(fb, ax, ay + 1, hi);
+                        put_px(fb, ax, ay + 2, hi);
                     }
                 }
                 RoomTile::Air => {}

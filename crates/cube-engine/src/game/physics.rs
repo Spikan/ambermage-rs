@@ -561,30 +561,10 @@ impl CubeGame {
                     .iter()
                     .find(|b| (px - b.x).hypot(cy - b.y) < b.r + 11.0)
                 {
-                    let dx = px - b.x;
-                    let dy = cy - b.y;
-                    let dist = dx.hypot(dy).max(0.001);
-                    let (nx, ny) = (dx / dist, dy / dist);
-                    let snap = if ny > 0.35 && nx.abs() < 0.55 {
-                        let side = if vx.abs() > 0.2 {
-                            vx.signum()
-                        } else if self.world.player.facing_right {
-                            1.0
-                        } else {
-                            -1.0
-                        };
-                        if side < 0.0 {
-                            -3.0 * std::f32::consts::FRAC_PI_4
-                        } else {
-                            -std::f32::consts::FRAC_PI_4
-                        }
-                    } else {
-                        let ang = dy.atan2(dx);
-                        (ang / std::f32::consts::FRAC_PI_4).round()
-                            * std::f32::consts::FRAC_PI_4
-                    };
-                    vx = snap.cos() * 6.8;
-                    vy = snap.sin() * 6.8;
+                    let (nvx, nvy) = Self::compute_bell_bounce(vx, vy, self.world.player.facing_right);
+                    vx = nvx;
+                    vy = nvy;
+                    sim_slide_timer = 10;
                     bounced = true;
                     bounce_pt = Some((b.x, b.y));
                     pts.push((b.x, b.y, true));
