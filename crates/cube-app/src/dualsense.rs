@@ -198,21 +198,21 @@ mod imp {
         }
 
         let square = (b_face & 0x10) != 0;
+        let circle = (b_face & 0x40) != 0;
         let lb = (b_shoulder & 0x01) != 0;
         let rb = (b_shoulder & 0x02) != 0;
         let l2 = (b_shoulder & 0x04) != 0 || l2_analog > 80;
         let r2 = (b_shoulder & 0x08) != 0 || r2_analog > 80;
-        if square || r2 {
-            buttons |= btn::SLIDE;
-        }
-        if l2 {
+        if square {
             buttons |= btn::SLICK;
+        }
+        if circle {
+            buttons |= btn::CANCEL | btn::SLIDE;
+        } else if r2 {
+            buttons |= btn::SLIDE;
         }
         if (b_face & 0x20) != 0 {
             buttons |= btn::JUMP;
-        }
-        if (b_face & 0x40) != 0 {
-            buttons |= btn::CANCEL;
         }
         let triangle = (b_face & 0x80) != 0;
         if (b_shoulder & 0x10) != 0 {
@@ -226,8 +226,8 @@ mod imp {
             buttons,
             aim_x,
             aim_y,
-            slide_held: square || rb || r2,
-            spikes_held: triangle || lb,
+            slide_held: circle || rb || r2,
+            spikes_held: triangle || lb || l2,
             connected: true,
             report_id: buf[0],
             report_len: len,

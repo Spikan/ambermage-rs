@@ -160,16 +160,18 @@ impl InputDevice {
 
     pub fn tutorial_skate_chip(self) -> &'static str {
         match self {
-            Self::KeyboardMouse | Self::Xbox | Self::PlayStation => "L/R x2",
-            Self::Touch => "PAD x2",
+            Self::KeyboardMouse => "SHIFT",
+            Self::Xbox => "HOLD X",
+            Self::PlayStation => "HOLD SQ",
+            Self::Touch => "SLICK",
         }
     }
 
     pub fn tutorial_tap_hint(self) -> &'static str {
         match self {
             Self::KeyboardMouse => "Quick tap X or Left-Click to dash through enemies.",
-            Self::Xbox => "Quick tap X or RT to dash through enemies.",
-            Self::PlayStation => "Quick tap Square or R1 to dash through enemies.",
+            Self::Xbox => "Quick tap B or RT to dash through enemies.",
+            Self::PlayStation => "Quick tap Circle or R2 to dash through enemies.",
             Self::Touch => "Swipe quickly on screen to dash through enemies.",
         }
     }
@@ -177,8 +179,8 @@ impl InputDevice {
     pub fn tutorial_hold_hint(self) -> &'static str {
         match self {
             Self::KeyboardMouse => "Hold X or Left-Click to slow time, aim, and release.",
-            Self::Xbox => "Hold X or RT to slow time, aim, and release.",
-            Self::PlayStation => "Hold Square or R1 to slow time, aim, and release.",
+            Self::Xbox => "Hold B or RT to slow time, aim, and release.",
+            Self::PlayStation => "Hold Circle or R2 to slow time, aim, and release.",
             Self::Touch => "Drag on screen to slow time, aim, and release.",
         }
     }
@@ -186,8 +188,8 @@ impl InputDevice {
     pub fn tutorial_skate_hint(self) -> &'static str {
         match self {
             Self::KeyboardMouse => "Hold Shift for Slick mode to preserve speed and hit ramps.",
-            Self::Xbox => "Hold LT for Slick mode to preserve speed and hit ramps.",
-            Self::PlayStation => "Hold L2 for Slick mode to preserve speed and hit ramps.",
+            Self::Xbox => "Hold X for Slick mode to preserve speed and hit ramps.",
+            Self::PlayStation => "Hold Square for Slick mode to preserve speed and hit ramps.",
             Self::Touch => "Hold Slick to slide and launch farther off ramps.",
         }
     }

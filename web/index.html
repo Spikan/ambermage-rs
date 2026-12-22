@@ -138,10 +138,10 @@
       transform: scale(0.94);
       background: rgba(124, 243, 255, 0.35);
     }
-    #btn-jump  { width: 68px; height: 68px; right: 6px; bottom: 8px; border-color: #7cf3ff; color: #e6fcff; }
-    #btn-slide { width: 64px; height: 64px; right: 86px; bottom: 18px; border-color: #ffd23f; color: #fff7b8; font-size: 11px; }
-    #btn-slick { width: 62px; height: 62px; right: 92px; bottom: 92px; border-color: #e8fcff; color: #e8fcff; font-size: 11px; background: rgba(92, 235, 255, 0.16); }
-    #btn-prism { width: 56px; height: 56px; right: 16px; bottom: 88px; border-color: #57e37a; color: #b8ffca; font-size: 11px; }
+    #btn-slick { width: 64px; height: 64px; right: 112px; bottom: 52px; border-color: #e8fcff; color: #e8fcff; font-size: 11px; background: rgba(92, 235, 255, 0.16); }
+    #btn-jump  { width: 66px; height: 66px; right: 56px; bottom: 6px; border-color: #7cf3ff; color: #e6fcff; }
+    #btn-slide { width: 62px; height: 62px; right: 2px; bottom: 52px; border-color: #ffd23f; color: #fff7b8; font-size: 11px; }
+    #btn-prism { width: 56px; height: 56px; right: 61px; bottom: 102px; border-color: #57e37a; color: #b8ffca; font-size: 11px; }
     #loading {
       position: fixed;
       inset: 0;
@@ -473,10 +473,10 @@
         if (gp.buttons[12]?.pressed || ay < -0.35) { m |= BTN.UP; gpUsed = true; }
         if (gp.buttons[13]?.pressed || ay > 0.35) { m |= BTN.DOWN; gpUsed = true; }
         if (gp.buttons[0]?.pressed) { m |= BTN.A; gpUsed = true; }
-        if (gp.buttons[1]?.pressed) { m |= BTN.CANCEL; gpUsed = true; }
-        if (gp.buttons[2]?.pressed || gp.buttons[5]?.pressed || gp.buttons[7]?.pressed) { slide = true; gpUsed = true; }
-        if (gp.buttons[6]?.pressed) { m |= BTN.SLICK; gpUsed = true; }
-        if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed) { prism = true; gpUsed = true; }
+        if (gp.buttons[2]?.pressed) { m |= BTN.SLICK; gpUsed = true; }
+        if (gp.buttons[1]?.pressed) { m |= BTN.CANCEL; slide = true; gpUsed = true; }
+        if (gp.buttons[5]?.pressed || gp.buttons[7]?.pressed) { slide = true; gpUsed = true; }
+        if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed || gp.buttons[6]?.pressed) { prism = true; gpUsed = true; }
         if (gp.buttons[9]?.pressed) { m |= BTN.START; gpUsed = true; }
         if (gp.buttons[8]?.pressed) { m |= BTN.SELECT; gpUsed = true; }
         if (gpUsed) activeInputDevice = isPlayStationPad(gp) ? 2 : 1;
@@ -487,7 +487,7 @@
     let wasmRestart = null;
 
     async function start() {
-      const WASM_URL = './cube_web.wasm?v=20261222l';
+      const WASM_URL = './cube_web.wasm?v=20261222m';
       let res = await fetch(WASM_URL);
       let instance;
       if (WebAssembly.instantiateStreaming) {
