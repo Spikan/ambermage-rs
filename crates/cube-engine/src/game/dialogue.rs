@@ -44,6 +44,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         cond: AshtonCond::Always,
         lines: &[
             (Speaker::Cube, "Um, hey little boy or girl, are you a boy or a girl? The Cube can't really tell, uh yeah."),
+            (Speaker::Cube, "Well uh The Cube supports your decision to be a boy and or a girl, yeah."),
             (Speaker::Ashton, "Oh no. Not down here."),
             (Speaker::Cube, "WAIT. Ashton from Prank'd?! Come on out, the show's over! Best episode ever, yeah?"),
             (Speaker::Ashton, "I didn't touch the Kilns. There are no cameras. Please leave me alone."),
