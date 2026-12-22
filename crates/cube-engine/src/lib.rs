@@ -394,9 +394,8 @@ mod tests {
     }
 
     #[test]
-    fn new_game_enters_dash_tutorial_loops_and_skips_to_playing() {
+    fn new_game_starts_in_frost_causeway_and_moat_fall_teaches_mechanics() {
         let mut g = CubeGame::new(48_000, 0);
-        // On Title screen, trigger New Game (slot 0, no existing save)
         g.world.mode = Mode::Title;
         g.world.fx.fade_alpha = 0;
         g.world.fx.fade_dir = 0;
@@ -404,29 +403,25 @@ mod tests {
         let _ = g.step_frame(InputState { buttons: btn::JUMP }, false, false);
         assert!(g.world.menu.pending_start_new);
 
-        // Advance through title fade-out into Mode::DashTutorial
+        // Advance through title fade-out directly into Mode::Playing (no tutorial wall!)
         for _ in 0..30 {
             let _ = g.step_frame(InputState::default(), false, false);
-            if g.world.mode == Mode::DashTutorial {
+            if g.world.mode == Mode::Playing {
                 break;
             }
         }
-        assert_eq!(g.world.mode, Mode::DashTutorial, "New Game must open the dash tutorial!");
-        let start_tick = g.world.menu.tutorial_tick;
+        assert_eq!(g.world.mode, Mode::Playing, "New Game must drop straight into Room 0!");
+        assert_eq!(g.world.rooms[g.world.cur_room].key, "frost_causeway");
 
-        // Advance past frame 18 and confirm tick loops cleanly at 540
-        for _ in 0..545 {
-            let _ = g.step_frame(InputState::default(), false, false);
-        }
-        assert_eq!(g.world.mode, Mode::DashTutorial);
-        assert!(g.world.menu.tutorial_tick < 20 && g.world.menu.tutorial_tick >= start_tick);
-
-        // Ensure tick > 18 and skip via JUMP -> enters Mode::Playing with biome card
-        for _ in 0..25 {
-            let _ = g.step_frame(InputState::default(), false, false);
-        }
-        let _ = g.step_frame(InputState { buttons: btn::JUMP }, false, false);
-        assert_eq!(g.world.mode, Mode::Playing, "Pressing Jump after frame 18 must start Act I!");
+        // Falling down the sheer moat recovers onto the drawbridge lip & triggers Cube's hint!
+        g.world.player.px = 560.0;
+        g.world.player.py = 310.0;
+        g.world.player.vy = 6.0;
+        let _ = g.step_frame(InputState::default(), false, false);
+        assert!(g.world.player.py <= 240.5, "Player must respawn cleanly onto the drawbridge lip!");
+        assert!(g.world.player.px < 460.0, "Player must respawn before the drawbridge kicker!");
+        let dlg = g.world.dialogue.as_ref().expect("First moat fall must trigger Cube's mechanic hint!");
+        assert!(dlg.pages[0].contains("double-tap"), "Hint must mention double-tap Ice-Skate!");
     }
 
     #[test]

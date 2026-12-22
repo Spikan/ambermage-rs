@@ -294,9 +294,7 @@ impl CubeGame {
                         ..MetaSave::default()
                     };
                     self.meta_dirty = true;
-                    self.restart(0, false);
-                    self.world.mode = Mode::DashTutorial;
-                    self.world.menu.tutorial_tick = 0;
+                    self.restart(0, true);
                     self.world.fx.fade_alpha = 256;
                     self.world.fx.fade_dir = -1;
                     self.sync_save();
@@ -537,6 +535,11 @@ impl CubeGame {
             self.check_doors(down_now);
         }
 
+        let room_bottom = (self.world.rooms[self.world.cur_room].h as f32) * 16.0;
+        if self.world.player.py > room_bottom + 24.0 {
+            self.handle_pit_fall();
+        }
+
         // Allow UP interactions while standing or running/auto-skating on the ground (never mid-air/knockback!)
         if up_edge
             && self.world.player.on_ground
@@ -612,6 +615,43 @@ impl CubeGame {
         }
     }
 
+
+    fn handle_pit_fall(&mut self) {
+        let room_key = self.world.rooms[self.world.cur_room].key;
+        self.world.player.vx = 0.0;
+        self.world.player.vy = 0.0;
+        self.world.player.slide_timer = 0;
+        self.world.player.aiming = false;
+        self.world.player.hold_charge = 0;
+        self.world.player.skating = false;
+        self.world.player.clinging_wall = 0;
+        self.world.player.on_ground = true;
+        self.world.player.air_launches_left = 1;
+        if room_key == "frost_causeway" {
+            self.world.player.px = 416.0;
+            self.world.player.py = 240.0;
+            self.world.fx.fade_alpha = 180;
+            self.world.fx.fade_dir = -1;
+            self.spawn_dust(416.0, 240.0, 0.0, 6);
+            self.audio.trigger(Sfx::Land);
+            if (self.world.progress.seen_flags & (1 << 14)) == 0 {
+                self.world.progress.seen_flags |= 1 << 14;
+                self.start_dialogue(
+                    Speaker::Cube,
+                    vec![
+                        "Whoa, sheer drop! Um, double-tap right to skate into that ramp, yeah?".into(),
+                        "Or hold X to launch at the bell! Pretty big moat, uh yeah.".into(),
+                    ],
+                );
+            }
+        } else {
+            let sh = self.world.progress.shrine_room;
+            let (sx, sy) = Self::shrine_spawn_in(&self.world.rooms, sh);
+            self.world.fx.fade_alpha = 200;
+            self.world.fx.fade_dir = -1;
+            self.enter_room(sh, sx, sy, None);
+        }
+    }
 
     pub(super) fn spawn_dust(&mut self, x: f32, y: f32, dir: f32, count: usize) {
         for i in 0..count {
