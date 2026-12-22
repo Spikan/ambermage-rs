@@ -286,24 +286,30 @@ mod tests {
         let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.enemies[0].hp, 1, "Flank heavy launch + GlacierCore must deal 3 dmg!");
 
-        // Boss room left exit (R7 -> R8) stays sealed until The Kiln Warden falls!
+        // Boss room left exit (R7 -> R8) AND Cryo Sanctuary left exit (R3 -> R8) stay sealed until The Kiln Warden falls!
         g.world.fx.hitstop = 0;
         g.enter_room(7, 496.0, 320.0, None);
         assert!(g.is_door_gated_closed(7, DoorSide::Left), "Boss left exit must be sealed before kill!");
-        assert!(g.is_door_gated_closed(8, DoorSide::Right), "Cooling Flue lower-right exit must be sealed before kill!");
-        assert!(g.world.rooms[8].barriers[0].h >= 208.0, "Cooling Flue barrier must seal floor-to-ceiling!");
+        assert!(g.is_door_gated_closed(3, DoorSide::Left), "R3->R8 must be sealed before kill to prevent soft-lock!");
+        assert!(g.is_door_gated_closed(8, DoorSide::Right), "Cooling Flue exits must be sealed before kill!");
+        assert!(g.world.rooms[8].barriers[0].h >= 80.0, "Cooling Flue barrier must seal the 80px alcove opening!");
+        assert!(
+            g.world.rooms[8].pedestals[0].x - g.world.rooms[8].barriers[0].x > 60.0,
+            "RimeHeart pedestal must sit deep behind the Rime Barrier!"
+        );
         g.world.fx.boss_drop_timer = 0;
         g.world.enemies.clear();
         let _ = g.step_frame(InputState::default(), false, false);
         assert!(g.world.progress.spikes_unlocked);
         assert!(!g.is_door_gated_closed(7, DoorSide::Left), "Boss left exit must open after kill!");
+        assert!(!g.is_door_gated_closed(3, DoorSide::Left), "R3->R8 must open after kill!");
         g.world.dialogue = None;
 
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, true);
         assert!(g.world.player.spikes_out && g.world.player.spike_face == SpikeFace::Up);
 
         g.world.fx.hitstop = 0;
-        g.enter_room(8, 328.0, 340.0, None);
+        g.enter_room(8, 308.0, 340.0, None);
         g.world.player.slide_timer = 14;
         g.world.player.vx = 5.4;
         let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, true);

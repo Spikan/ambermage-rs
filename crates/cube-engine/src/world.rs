@@ -206,7 +206,7 @@ pub fn build_world() -> Vec<WorldRoom> {
         (5, DoorSide::Down, 13, 6, 13, None),
         (6, DoorSide::Left, 11, 7, 11, None),
         (7, DoorSide::Left, 16, 8, 35, Some(1)),   // Boss gate 1 (opens when Kiln Warden falls!)
-        (8, DoorSide::Right, 11, 3, 11, None),     // Post-boss loop right back to Ashton & Font!
+        (8, DoorSide::Right, 11, 3, 11, Some(1)),  // Sealed until Kiln Warden falls so players can't soft-lock early!
     ];
 
     for &(a, side_a, pos_a, b, pos_b, gate_flag) in EDGES {
@@ -274,7 +274,7 @@ pub fn build_world() -> Vec<WorldRoom> {
     rooms[7].boss_name = "THE KILN WARDEN";
 
     rooms[8].pedestals.push(Pedestal {
-        x: 344.0,
+        x: 424.0,
         y: 352.0,
         kind: PedestalKind::Relic(ItemId::RimeHeart),
         price: 0,
