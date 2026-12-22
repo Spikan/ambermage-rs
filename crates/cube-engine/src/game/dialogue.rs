@@ -34,7 +34,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         lines: &[
             (Speaker::Cube, "The Cube made it to the roof! Huge view! Where is the boom mic guy?"),
             (Speaker::Ashton, "How did you climb a sheer ice flue without melting?"),
-            (Speaker::Cube, "Pointy ice! Also The Cube held its breath the whole way up."),
+            (Speaker::Cube, "Pointy ice! Honestly The Cube didn't expect it to work that well."),
             (Speaker::Ashton, "The show was canceled years ago, Cube. Take the keystone and go check the Clockwork Keep."),
         ],
     },
@@ -56,7 +56,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         lines: &[
             (Speaker::Cube, "Good news! The Cube bonked your big furnace guy! He fell down real loud!"),
             (Speaker::Ashton, "Not my knight. Never my knight."),
-            (Speaker::Cube, "The Cube is ready for the high-five now. Don't worry, hands are barely wet."),
+            (Speaker::Cube, "High-five? The Cube is barely even melting."),
             (Speaker::Ashton, "There is no crew. Stop winking at the pillars."),
         ],
     },
@@ -76,7 +76,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: Some(3),
         cond: AshtonCond::SpikesUnlocked,
         lines: &[
-            (Speaker::Cube, "Look! The Cube grew pointy triangles! Wanna poke one? Careful, they tickle."),
+            (Speaker::Cube, "Look! The Cube grew pointy triangles! Pretty sweet upgrade, right?"),
             (Speaker::Ashton, "Great. Use them to climb away from me."),
         ],
     },
@@ -104,7 +104,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: None,
         cond: AshtonCond::Always,
         lines: &[
-            (Speaker::Cube, "The Cube is still hanging out! Do you want a hug? It is very cold."),
+            (Speaker::Cube, "Still hanging out, Ashton? The Cube can wait for the finale."),
             (Speaker::Ashton, "Leave."),
         ],
     },

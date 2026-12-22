@@ -232,9 +232,9 @@ pub fn build_world() -> Vec<WorldRoom> {
         flag_bit: 1,
         inscription: "Only those clad in rime-thorns may scale the High Spire Flue.",
         cube_lines: vec![
-            "Super smooth walls going straight up. The Cube tried licking one. Bad idea.",
-            "Needs pointy ice spikes to climb that. Or maybe a really tall friend.",
-            "Ooh, something super cold is glowing behind that left door. Probably juice boxes.",
+            "Super smooth walls going straight up. The Cube slid right back down. Rude.",
+            "Needs ice spikes to climb that. Probably hidden in some cool bonus room.",
+            "Ooh, something freezing is glowing behind that left door. Good vibes.",
         ],
     });
 
@@ -244,7 +244,7 @@ pub fn build_world() -> Vec<WorldRoom> {
         flag_bit: 2,
         inscription: "Drink of the Cryo Font, that thy frost endure the ash.",
         cube_lines: vec![
-            "Freezing cold birdbath. The Cube dipped a corner in and got brain freeze.",
+            "Freezing cold birdbath. Feels awesome on The Cube's corners.",
             "Wait. If this is the green room, where are the little triangle sandwiches?",
         ],
     });
@@ -297,7 +297,7 @@ pub fn build_world() -> Vec<WorldRoom> {
         inscription: "Ahead rises the Clockwork Keep, where the Second Kiln slumbers.",
         cube_lines: vec![
             "Big castle in the clouds! The Cube bet there is a giant trophy up there. Or a dog.",
-            "The Cube wins Episode 1! Everybody clap for Ashton! ...Okay, clapping by itself.",
+            "The Cube wins Episode 1! Everybody clap for Ashton!",
         ],
     });
 
