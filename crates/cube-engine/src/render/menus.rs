@@ -255,12 +255,15 @@ impl CubeGame {
 
         if self.world.mode == Mode::ConfirmOverwrite {
             fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x05030B, 175);
-            fill_rect_alpha(fb, 128, 92, 224, 84, 0x0B0814, 240);
-            stroke_rect(fb, 128, 92, 224, 84, 0x5E4A59);
+            crate::gfx::draw_bevel_panel(fb, 128, 92, 224, 84, 0x0E0A19, 0x05030B, 0xFFD257, 0x5E4A59);
             draw_text_centered(fb, 240, 106, "Overwrite Sanctuary Save?", 0xFFD257, 1);
             for (i, lbl) in ["Yes, Begin Anew", "No, Keep Save"].iter().enumerate() {
                 let sel = i as u8 == self.world.menu.overwrite_cursor;
-                draw_text_centered(fb, 240, 128 + i as i32 * 18, lbl, if sel { 0xFFFFFF } else { 0x9C94B8 }, 1);
+                let y = 128 + i as i32 * 18;
+                if sel {
+                    crate::gfx::draw_bevel_panel(fb, 158, y - 3, 164, 14, 0x172A46, 0x07040C, 0x7CF3FF, 0x2A4F7A);
+                }
+                draw_text_centered(fb, 240, y, lbl, if sel { 0xFFFFFF } else { 0x9C94B8 }, 1);
             }
         }
         apply_vignette_lut(fb, &self.vignette_lut, 0x05030B);
@@ -268,8 +271,7 @@ impl CubeGame {
 
     fn draw_controls_overlay(&self, fb: &mut [u32]) {
         let dev = self.world.input.input_device;
-        fill_rect_alpha(fb, 34, 58, 412, 156, 0x07040E, 244);
-        stroke_rect(fb, 34, 58, 412, 156, 0x4E5A78);
+        crate::gfx::draw_bevel_panel(fb, 34, 58, 412, 156, 0x0A0816, 0x05030B, 0x7CF3FF, 0x2A4F7A);
         draw_gothic_header(fb, 240, 72, "CONTROLS", 0x9DEFFF, 2, 3);
         let (move_s, jump_s, tackle_s, launch_s, spike_s, meta_s) = match dev {
             InputDevice::KeyboardMouse => (
@@ -326,7 +328,7 @@ impl CubeGame {
             draw_text_centered(fb, 240, 224, &back_hint, 0x9C94B8, 1);
             return;
         }
-        stroke_rect(fb, 134, 34, 212, 202, 0x3D4663);
+        crate::gfx::draw_bevel_panel(fb, 134, 34, 212, 202, 0x0B0918, 0x05030B, 0x7CF3FF, 0x2A4F7A);
         draw_gothic_header(fb, 240, 46, "PAUSED", 0x9DEFFF, 2, 3);
         let room = &self.world.rooms[self.world.cur_room];
         draw_text_centered(fb, 240, 68, room.name, 0x7CF3FF, 1);
@@ -344,13 +346,13 @@ impl CubeGame {
             let sel = i as u8 == self.world.menu.pause_cursor;
             let y = 88 + i as i32 * 17;
             if sel {
-                fill_rect_alpha(fb, 148, y - 3, 184, 14, 0x7CF3FF, 52);
+                crate::gfx::draw_bevel_panel(fb, 148, y - 3, 184, 14, 0x172A46, 0x07040C, 0x7CF3FF, 0x2A4F7A);
             }
             draw_text_centered(fb, 240, y, lbl, if sel { 0xFFFFFF } else { 0xB8C6DB }, 1);
         }
         let dev = self.world.input.input_device;
         let footer = if dev == InputDevice::KeyboardMouse {
-            "X/R-Click Back   Tab Map   Z/L-Click Select".to_string()
+            "X/R-Click Back  Tab Map  Z Select".to_string()
         } else {
             format!("{} Back   {} Map   {} Confirm", dev.back(), dev.map(), dev.confirm())
         };
@@ -359,7 +361,7 @@ impl CubeGame {
 
     pub(super) fn render_stats_view(&self, fb: &mut [u32]) {
         fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x06040D, 232);
-        stroke_rect(fb, 34, 22, 412, 226, 0x3D4663);
+        crate::gfx::draw_bevel_panel(fb, 34, 22, 412, 226, 0x0B0918, 0x05030B, 0x7CF3FF, 0x2A4F7A);
         draw_gothic_header(fb, 240, 32, "STATUS", 0x9DEFFF, 1, 3);
         let secs = self.world.run_ticks / 60;
         draw_text_centered(

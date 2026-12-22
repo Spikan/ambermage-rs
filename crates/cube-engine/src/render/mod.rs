@@ -854,14 +854,12 @@ impl CubeGame {
             let by = if player_screen_y > 160.0 { 44 } else { SCREEN_H as i32 - 58 };
             let cur_sp = dlg.current_speaker();
             let is_stele = cur_sp == Speaker::Tablet && dlg.page_idx == 0;
-            let border_c = match cur_sp {
-                Speaker::Ashton => 0xE65C6E,
-                Speaker::Tablet if is_stele => 0x9C8EC4,
-                _ => 0x7CF3FF,
+            let (hi_c, lo_c) = match cur_sp {
+                Speaker::Ashton => (0xFF8C9E, 0x6E2738),
+                Speaker::Tablet if is_stele => (0xC8B8E8, 0x4A4066),
+                _ => (0x7CF3FF, 0x2A4F7A),
             };
-            fill_rect_alpha(fb, 28, by, 424, 48, 0x07050E, 238);
-            fill_rect(fb, 46, by, 388, 1, border_c);
-            fill_rect(fb, 46, by + 47, 388, 1, border_c);
+            crate::gfx::draw_bevel_panel(fb, 28, by, 424, 48, 0x0B0816, 0x05030B, hi_c, lo_c);
 
             if is_stele {
                 draw_text_shadow(fb, 44, by + 6, "Carved Stele", 0xC8B8E8, 1);
