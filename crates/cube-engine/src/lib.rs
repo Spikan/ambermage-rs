@@ -6,6 +6,7 @@ pub mod ym2612;
 pub mod game;
 pub mod gfx;
 pub mod items;
+mod json;
 pub mod ldtk;
 pub mod png_sheet;
 pub mod render;
@@ -973,5 +974,77 @@ mod tests {
         assert!(enc3.starts_with("cube3;"));
         let dec3 = MetaSave::decode(&enc3);
         assert_eq!(dec3, s);
+    }
+
+    #[test]
+    fn json_ast_parser_handles_escapes_whitespace_and_key_reordering() {
+        let sample = r#"{
+            "arr": [1, -2, 3.5, true, false, null],
+            "text": "quote: \"hi\" slash: \\ nl:\n",
+            "nested": { "b": 2, "a": 1 }
+        }"#;
+        let v = crate::json::JsonValue::parse(sample).expect("valid JSON");
+        assert_eq!(v.get("nested").and_then(|n| n.get("a")).and_then(|n| n.as_i32()), Some(1));
+        assert_eq!(
+            v.get("text").and_then(|n| n.as_str()),
+            Some("quote: \"hi\" slash: \\ nl:\n")
+        );
+        assert_eq!(v.get("arr").and_then(|n| n.as_array()).map(|a| a.len()), Some(6));
+        assert!(crate::json::JsonValue::parse("{\"unterminated").is_err());
+    }
+
+    #[test]
+    fn act1_progression_smoke_test_respects_gates_and_reaches_finale() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        let r = |g: &CubeGame, key: &str| g.room_by_key(key).expect(key);
+
+        // Before Kiln Warden falls, BOTH entrances to Cooling Flue must be sealed!
+        let r3 = r(&g, "cryo_sanctuary");
+        let r7 = r(&g, "first_kiln");
+        let r8 = r(&g, "cooling_flue");
+        let r9 = r(&g, "high_spire_overlook");
+        assert!(g.is_door_gated_closed(r3, DoorSide::Left), "R3->R8 must be gated pre-boss");
+        assert!(g.is_door_gated_closed(r7, DoorSide::Left), "R7->R8 must be gated pre-boss");
+        assert!(g.is_door_gated_closed(r8, DoorSide::Right), "R8->R7/R3 must be gated pre-boss");
+
+        // All reachable pre-boss rooms are connected from R0 without crossing gated doors
+        let mut seen = std::collections::BTreeSet::new();
+        let mut q = std::collections::VecDeque::new();
+        seen.insert(0usize);
+        q.push_back(0usize);
+        while let Some(cur) = q.pop_front() {
+            for d in &g.world.rooms[cur].doors {
+                if d.gate_flag.is_none() && seen.insert(d.target_room) {
+                    q.push_back(d.target_room);
+                }
+            }
+        }
+        assert!(seen.contains(&r(&g, "cryo_sanctuary")), "Cryo Sanctuary reachable from start");
+        assert!(seen.contains(&r(&g, "bell_rope_nave")), "Bell-Rope Nave reachable from start");
+        assert!(seen.contains(&r(&g, "first_kiln")), "First Kiln reachable from start");
+        assert!(!seen.contains(&r8), "Cooling Flue must NOT be reachable before boss defeat");
+        assert!(
+            g.world.rooms[r(&g, "belfry_shaft")]
+                .doors
+                .iter()
+                .any(|d| d.side == DoorSide::Up && d.target_room == r9),
+            "Overlook must connect to Belfry Shaft's upper Frost Spikes flue"
+        );
+
+        // Defeating Kiln Warden opens gate 1 + grants Frost Spikes, unlocking R8 -> R9!
+        g.world.progress.bosses_defeated |= 1;
+        g.world.progress.gates_open |= 1 << 1;
+        g.world.progress.spikes_unlocked = true;
+        assert!(!g.is_door_gated_closed(r3, DoorSide::Left));
+        assert!(!g.is_door_gated_closed(r7, DoorSide::Left));
+        assert!(!g.is_door_gated_closed(r8, DoorSide::Right));
+        assert!(
+            g.world.rooms[r9]
+                .pedestals
+                .iter()
+                .any(|p| p.kind == PedestalKind::Relic(ItemId::SpireKeystone)),
+            "Overlook must hold the SpireKeystone finale relic!"
+        );
     }
 }

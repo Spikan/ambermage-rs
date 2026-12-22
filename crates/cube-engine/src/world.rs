@@ -213,93 +213,105 @@ pub fn build_world() -> Vec<WorldRoom> {
         link_rooms(&mut rooms, a, side_a, pos_a, b, pos_b, gate_flag);
     }
 
-    // Room metadata: steles, relics & boss info
-    rooms[0].tablets.push(RuneTablet {
-        x: 780.0,
-        y: 240.0,
-        flag_bit: 0,
-        inscription: "Pilgrim, turn back. Hot ash drifts up from the First Kiln.",
-        cube_lines: vec![
-            "Enemy picture of a hot ash inbound? Um, yeah, that's melting all the good snow.",
-            "Whoa, a whole ruined church for Prank'd? Ashton must have sold his boat, uh yeah.",
-            "Okay Ashton, come on out! The Cube knows you're hiding behind a bush, yeah?",
-        ],
-    });
+    // Declarative room metadata keyed by stable `WorldRoom::key` (no brittle numeric indices!).
+    const TABLET_DEFS: &[(&str, f32, f32, u8, &str, &[&str])] = &[
+        (
+            "frost_causeway",
+            780.0,
+            240.0,
+            0,
+            "Pilgrim, turn back. Hot ash drifts up from the First Kiln.",
+            &[
+                "Enemy picture of a hot ash inbound? Um, yeah, that's melting all the good snow.",
+                "Whoa, a whole ruined church for Prank'd? Ashton must have sold his boat, uh yeah.",
+                "Okay Ashton, come on out! The Cube knows you're hiding behind a bush, yeah?",
+            ],
+        ),
+        (
+            "belfry_shaft",
+            112.0,
+            832.0,
+            1,
+            "Only those clad in rime-thorns may scale the High Spire Flue.",
+            &[
+                "Super smooth walls going straight up? The Cube slid right back down, uh yeah.",
+                "Needs pointy ice spikes to climb that. Like a tactical ladder, yeah?",
+                "Um, something cold is glowing behind that left door. Good vibes, yeah.",
+            ],
+        ),
+        (
+            "cryo_sanctuary",
+            248.0,
+            240.0,
+            2,
+            "Drink of the Cryo Font, that thy frost endure the ash.",
+            &[
+                "Enemy birdbath secured. Um, feels awesome on The Cube's corners, uh yeah.",
+                "Wait, if this is the green room, where are the little triangle sandwiches?",
+            ],
+        ),
+        (
+            "kiln_threshold",
+            168.0,
+            240.0,
+            3,
+            "Beyond stands the First Warden. Slide cleanly through his embers to hurl them back.",
+            &[
+                "Warning: hostile really big toaster inbound? Shades are getting all foggy, yeah.",
+                "Um, Ashton, come out before The Cube gets toasted! Pretty big prank, uh yeah.",
+            ],
+        ),
+        (
+            "high_spire_overlook",
+            240.0,
+            240.0,
+            4,
+            "Ahead rises the Clockwork Keep, where the Second Kiln slumbers.",
+            &[
+                "Big castle in the clouds! The Cube bet there is a giant trophy up there. Or a dog?",
+                "Episode 1 complete! Okay Ashton, come on out with the cameras, uh yeah!",
+            ],
+        ),
+    ];
 
-    rooms[2].tablets.push(RuneTablet {
-        x: 112.0,
-        y: 832.0,
-        flag_bit: 1,
-        inscription: "Only those clad in rime-thorns may scale the High Spire Flue.",
-        cube_lines: vec![
-            "Super smooth walls going straight up? The Cube slid right back down, uh yeah.",
-            "Needs pointy ice spikes to climb that. Like a tactical ladder, yeah?",
-            "Um, something cold is glowing behind that left door. Good vibes, yeah.",
-        ],
-    });
+    const PEDESTAL_DEFS: &[(&str, f32, f32, ItemId)] = &[
+        ("bell_rope_nave", 800.0, 192.0, ItemId::QuicksilverGlaze),
+        ("cooling_flue", 424.0, 352.0, ItemId::RimeHeart),
+        ("high_spire_overlook", 560.0, 240.0, ItemId::SpireKeystone),
+    ];
 
-    rooms[3].tablets.push(RuneTablet {
-        x: 248.0,
-        y: 240.0,
-        flag_bit: 2,
-        inscription: "Drink of the Cryo Font, that thy frost endure the ash.",
-        cube_lines: vec![
-            "Enemy birdbath secured. Um, feels awesome on The Cube's corners, uh yeah.",
-            "Wait, if this is the green room, where are the little triangle sandwiches?",
-        ],
-    });
+    const BOSS_DEFS: &[(&str, u8, &str)] = &[("first_kiln", 0, "THE KILN WARDEN")];
 
-    rooms[4].pedestals.push(Pedestal {
-        x: 800.0,
-        y: 192.0,
-        kind: PedestalKind::Relic(ItemId::QuicksilverGlaze),
-        price: 0,
-        taken: false,
-        shop_bit: None,
-    });
-
-    rooms[6].tablets.push(RuneTablet {
-        x: 168.0,
-        y: 240.0,
-        flag_bit: 3,
-        inscription: "Beyond stands the First Warden. Slide cleanly through his embers to hurl them back.",
-        cube_lines: vec![
-            "Warning: hostile really big toaster inbound? Shades are getting all foggy, yeah.",
-            "Um, Ashton, come out before The Cube gets toasted! Pretty big prank, uh yeah.",
-        ],
-    });
-
-    rooms[7].cleared = false;
-    rooms[7].boss_id = Some(0);
-    rooms[7].boss_name = "THE KILN WARDEN";
-
-    rooms[8].pedestals.push(Pedestal {
-        x: 424.0,
-        y: 352.0,
-        kind: PedestalKind::Relic(ItemId::RimeHeart),
-        price: 0,
-        taken: false,
-        shop_bit: None,
-    });
-
-    rooms[9].pedestals.push(Pedestal {
-        x: 560.0,
-        y: 240.0,
-        kind: PedestalKind::Relic(ItemId::SpireKeystone),
-        price: 0,
-        taken: false,
-        shop_bit: None,
-    });
-    rooms[9].tablets.push(RuneTablet {
-        x: 240.0,
-        y: 240.0,
-        flag_bit: 4,
-        inscription: "Ahead rises the Clockwork Keep, where the Second Kiln slumbers.",
-        cube_lines: vec![
-            "Big castle in the clouds! The Cube bet there is a giant trophy up there. Or a dog?",
-            "Episode 1 complete! Okay Ashton, come on out with the cameras, uh yeah!",
-        ],
-    });
+    for &(rkey, x, y, flag_bit, inscription, lines) in TABLET_DEFS {
+        if let Some(r) = rooms.iter_mut().find(|r| r.key == rkey) {
+            r.tablets.push(RuneTablet {
+                x,
+                y,
+                flag_bit,
+                inscription,
+                cube_lines: lines.to_vec(),
+            });
+        }
+    }
+    for &(rkey, x, y, item) in PEDESTAL_DEFS {
+        if let Some(r) = rooms.iter_mut().find(|r| r.key == rkey) {
+            r.pedestals.push(Pedestal {
+                x,
+                y,
+                kind: PedestalKind::Relic(item),
+                price: 0,
+                taken: false,
+                shop_bit: None,
+            });
+        }
+    }
+    for &(rkey, boss_id, boss_name) in BOSS_DEFS {
+        if let Some(r) = rooms.iter_mut().find(|r| r.key == rkey) {
+            r.cleared = false;
+            r.boss_id = Some(boss_id);
+            r.boss_name = boss_name;
+        }
+    }
 
     apply_ldtk_overrides(&mut rooms, ACT1_LDTK)
         .expect("embedded levels/act1.ldtk must be valid LDtk 1.5.3 JSON");

@@ -345,89 +345,7 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
     out
 }
 
-// --- Tiny zero-dependency JSON scanner tailored for LDtk level/layer/entity blocks ---
-
-fn find_matching(bytes: &[u8], open_idx: usize, open_ch: u8, close_ch: u8) -> Option<usize> {
-    let mut depth = 0i32;
-    let mut in_str = false;
-    let mut esc = false;
-    for i in open_idx..bytes.len() {
-        let b = bytes[i];
-        if in_str {
-            if esc {
-                esc = false;
-            } else if b == b'\\' {
-                esc = true;
-            } else if b == b'"' {
-                in_str = false;
-            }
-            continue;
-        }
-        if b == b'"' {
-            in_str = true;
-        } else if b == open_ch {
-            depth += 1;
-        } else if b == close_ch {
-            depth -= 1;
-            if depth == 0 {
-                return Some(i);
-            }
-        }
-    }
-    None
-}
-
-fn split_array_objects(arr_slice: &str) -> Vec<&str> {
-    let b = arr_slice.as_bytes();
-    let mut res = Vec::new();
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'{' {
-            if let Some(end) = find_matching(b, i, b'{', b'}') {
-                res.push(&arr_slice[i..=end]);
-                i = end + 1;
-                continue;
-            }
-        }
-        i += 1;
-    }
-    res
-}
-
-fn json_str_field<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
-    let pat = format!("\"{key}\"");
-    let start = obj.find(&pat)? + pat.len();
-    let rest = &obj[start..];
-    let colon = rest.find(':')?;
-    let after = rest[colon + 1..].trim_start();
-    if !after.starts_with('"') {
-        return None;
-    }
-    let body = &after[1..];
-    let end = body.find('"')?;
-    Some(&body[..end])
-}
-
-fn json_int_field(obj: &str, key: &str) -> Option<i32> {
-    let pat = format!("\"{key}\"");
-    let start = obj.find(&pat)? + pat.len();
-    let rest = &obj[start..];
-    let colon = rest.find(':')?;
-    let after = rest[colon + 1..].trim_start();
-    let end = after
-        .find(|c: char| !c.is_ascii_digit() && c != '-')
-        .unwrap_or(after.len());
-    after[..end].parse::<i32>().ok()
-}
-
-fn json_array_slice<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
-    let pat = format!("\"{key}\"");
-    let start = obj.find(&pat)? + pat.len();
-    let rest = &obj[start..];
-    let lb = rest.find('[')?;
-    let rb = find_matching(rest.as_bytes(), lb, b'[', b']')?;
-    Some(&rest[lb + 1..rb])
-}
+// --- LDtk loader backed by our zero-dependency RFC 8259 recursive-descent JSON AST parser ---
 
 fn parse_room_id(ident: &str) -> Option<usize> {
     let rest = ident.strip_prefix("Room_")?;
@@ -435,58 +353,52 @@ fn parse_room_id(ident: &str) -> Option<usize> {
     digits.parse::<usize>().ok()
 }
 
+fn entity_field<'a>(ent: &'a crate::json::JsonValue, field_name: &str) -> Option<&'a crate::json::JsonValue> {
+    let arr = ent.get("fieldInstances")?.as_array()?;
+    arr.iter()
+        .find(|fi| fi.get("__identifier").and_then(|v| v.as_str()) == Some(field_name))
+        .and_then(|fi| fi.get("__value"))
+}
+
 /// Apply tile & entity overrides from an LDtk JSON string onto the live `rooms` array.
 /// Returns the number of rooms updated.
-fn entity_field_str<'a>(ent: &'a str, field_name: &str) -> Option<&'a str> {
-    let arr = json_array_slice(ent, "fieldInstances")?;
-    for fi in split_array_objects(arr) {
-        if json_str_field(fi, "__identifier") == Some(field_name) {
-            return json_str_field(fi, "__value");
-        }
-    }
-    None
-}
-
-fn entity_field_int(ent: &str, field_name: &str) -> Option<i32> {
-    let arr = json_array_slice(ent, "fieldInstances")?;
-    for fi in split_array_objects(arr) {
-        if json_str_field(fi, "__identifier") == Some(field_name) {
-            return json_int_field(fi, "__value");
-        }
-    }
-    None
-}
-
 pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize, String> {
-    let levels_arr = json_array_slice(json, "levels")
+    let root = crate::json::JsonValue::parse(json)?;
+    let level_objs = root
+        .get("levels")
+        .and_then(|v| v.as_array())
         .ok_or_else(|| "LDtk JSON missing \"levels\" array".to_string())?;
-    let level_objs = split_array_objects(levels_arr);
-    let room_keys: Vec<(usize, &'static str)> = rooms.iter().enumerate().map(|(i, r)| (i, r.key)).collect();
+    let room_keys: Vec<(usize, &'static str)> =
+        rooms.iter().enumerate().map(|(i, r)| (i, r.key)).collect();
     let mut updated = 0usize;
 
     for (fallback_idx, lv) in level_objs.iter().enumerate() {
-        let room_idx = json_str_field(lv, "identifier")
+        let room_idx = lv
+            .get("identifier")
+            .and_then(|v| v.as_str())
             .and_then(parse_room_id)
             .unwrap_or(fallback_idx);
         let Some(room) = rooms.get_mut(room_idx) else {
             continue;
         };
-        if let Some(wx) = json_int_field(lv, "worldX") {
+        if let Some(wx) = lv.get("worldX").and_then(|v| v.as_i32()) {
             room.world_x = wx;
         }
-        if let Some(wy) = json_int_field(lv, "worldY") {
+        if let Some(wy) = lv.get("worldY").and_then(|v| v.as_i32()) {
             room.world_y = wy;
         }
-        if let Some(fields_arr) = json_array_slice(lv, "fieldInstances") {
-            for fi in split_array_objects(fields_arr) {
-                match json_str_field(fi, "__identifier").unwrap_or("") {
+        if let Some(fields_arr) = lv.get("fieldInstances").and_then(|v| v.as_array()) {
+            for fi in fields_arr {
+                let fid = fi.get("__identifier").and_then(|v| v.as_str()).unwrap_or("");
+                let val = fi.get("__value");
+                match fid {
                     "biome" => {
-                        if let Some(b) = json_int_field(fi, "__value") {
+                        if let Some(b) = val.and_then(|v| v.as_i32()) {
                             room.biome = b.max(1) as u32;
                         }
                     }
                     "room_kind" => {
-                        if let Some(k) = json_str_field(fi, "__value") {
+                        if let Some(k) = val.and_then(|v| v.as_str()) {
                             room.kind = match k {
                                 "Start" => crate::rooms::RoomKind::Start,
                                 "Treasure" => crate::rooms::RoomKind::Treasure,
@@ -497,7 +409,7 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                         }
                     }
                     "boss_id" => {
-                        if let Some(b) = json_int_field(fi, "__value") {
+                        if let Some(b) = val.and_then(|v| v.as_i32()) {
                             room.boss_id = if b >= 0 { Some(b as u8) } else { None };
                         }
                     }
@@ -505,19 +417,27 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                 }
             }
         }
-        let Some(layers_arr) = json_array_slice(lv, "layerInstances") else {
+        let Some(layers_arr) = lv.get("layerInstances").and_then(|v| v.as_array()) else {
             continue;
         };
 
-        for layer in split_array_objects(layers_arr) {
-            let ltype = json_str_field(layer, "__type").unwrap_or("");
+        for layer in layers_arr {
+            let ltype = layer.get("__type").and_then(|v| v.as_str()).unwrap_or("");
             if ltype == "IntGrid" {
-                if let Some(csv) = json_array_slice(layer, "intGridCsv") {
-                    let cw = json_int_field(layer, "__cWid").unwrap_or(room.w as i32).max(1) as usize;
-                    let ch = json_int_field(layer, "__cHei").unwrap_or(room.h as i32).max(1) as usize;
+                if let Some(csv) = layer.get("intGridCsv").and_then(|v| v.as_array()) {
+                    let cw = layer
+                        .get("__cWid")
+                        .and_then(|v| v.as_i32())
+                        .unwrap_or(room.w as i32)
+                        .max(1) as usize;
+                    let ch = layer
+                        .get("__cHei")
+                        .and_then(|v| v.as_i32())
+                        .unwrap_or(room.h as i32)
+                        .max(1) as usize;
                     let parsed: Vec<RoomTile> = csv
-                        .split(',')
-                        .filter_map(|s| s.trim().parse::<u8>().ok())
+                        .iter()
+                        .filter_map(|v| v.as_i32())
                         .map(|v| match v {
                             1 => RoomTile::Solid,
                             2 => RoomTile::Platform,
@@ -536,7 +456,7 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                     }
                 }
             } else if ltype == "Entities" {
-                if let Some(ents_arr) = json_array_slice(layer, "entityInstances") {
+                if let Some(ents_arr) = layer.get("entityInstances").and_then(|v| v.as_array()) {
                     let mut spawns = Vec::new();
                     let mut bumpers = Vec::new();
                     let mut urns = Vec::new();
@@ -549,46 +469,49 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                     let mut ashton = None;
                     let mut merchant = None;
 
-                    for ent in split_array_objects(ents_arr) {
-                        let eid = json_str_field(ent, "__identifier").unwrap_or("");
-                        let Some(px_slice) = json_array_slice(ent, "px") else {
+                    for ent in ents_arr {
+                        let eid = ent.get("__identifier").and_then(|v| v.as_str()).unwrap_or("");
+                        let Some(px_arr) = ent.get("px").and_then(|v| v.as_array()) else {
                             continue;
                         };
-                        let coords: Vec<f32> = px_slice
-                            .split(',')
-                            .filter_map(|s| s.trim().parse::<f32>().ok())
-                            .collect();
-                        if coords.len() < 2 {
+                        if px_arr.len() < 2 {
                             continue;
                         }
-                        let (ex, ey) = (coords[0], coords[1]);
+                        let (Some(ex), Some(ey)) = (px_arr[0].as_f32(), px_arr[1].as_f32()) else {
+                            continue;
+                        };
                         match eid {
                             "Enemy" => {
-                                let k = entity_field_str(ent, "kind")
-                                    .or_else(|| json_str_field(ent, "__value"))
+                                let k = entity_field(ent, "kind")
+                                    .and_then(|v| v.as_str())
                                     .map(parse_enemy_kind)
                                     .unwrap_or(EnemyKind::AshHusk);
                                 spawns.push(EnemySpawn { kind: k, x: ex, y: ey });
                             }
                             "Bell" => {
-                                let w = json_int_field(ent, "width").unwrap_or(24) as f32;
-                                bumpers.push(Bumper { x: ex, y: ey, r: (w * 0.5).max(8.0), hit_flash: 0 });
+                                let w = ent.get("width").and_then(|v| v.as_f32()).unwrap_or(24.0);
+                                bumpers.push(Bumper {
+                                    x: ex,
+                                    y: ey,
+                                    r: (w * 0.5).max(8.0),
+                                    hit_flash: 0,
+                                });
                             }
                             "Urn" => {
                                 urns.push(Urn { x: ex, y: ey, broken: false });
                             }
                             "Lever" => {
-                                let fid = entity_field_int(ent, "flag_id")
-                                    .or_else(|| json_int_field(ent, "__value"))
+                                let fid = entity_field(ent, "flag_id")
+                                    .and_then(|v| v.as_i32())
                                     .unwrap_or(0)
                                     .clamp(0, 7) as u8;
                                 levers.push(GateLever { x: ex, y: ey, flag_id: fid });
                             }
                             "Barrier" => {
-                                let w = json_int_field(ent, "width").unwrap_or(20) as f32;
-                                let h = json_int_field(ent, "height").unwrap_or(96) as f32;
-                                let bid = entity_field_int(ent, "id")
-                                    .or_else(|| json_int_field(ent, "__value"))
+                                let w = ent.get("width").and_then(|v| v.as_f32()).unwrap_or(20.0);
+                                let h = ent.get("height").and_then(|v| v.as_f32()).unwrap_or(96.0);
+                                let bid = entity_field(ent, "id")
+                                    .and_then(|v| v.as_i32())
                                     .unwrap_or(0)
                                     .clamp(0, 31) as u8;
                                 barriers.push(RimeBarrier {
@@ -602,11 +525,16 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                                 });
                             }
                             "Pedestal" => {
-                                let k = entity_field_str(ent, "kind")
+                                let k = entity_field(ent, "kind")
+                                    .and_then(|v| v.as_str())
                                     .map(parse_pedestal_kind)
                                     .unwrap_or(PedestalKind::SoulOrb);
-                                let price = entity_field_int(ent, "price").unwrap_or(0).max(0) as u32;
-                                let shop_bit = entity_field_int(ent, "shop_bit")
+                                let price = entity_field(ent, "price")
+                                    .and_then(|v| v.as_i32())
+                                    .unwrap_or(0)
+                                    .max(0) as u32;
+                                let shop_bit = entity_field(ent, "shop_bit")
+                                    .and_then(|v| v.as_i32())
                                     .and_then(|v| if v >= 0 { Some(v as u8) } else { None });
                                 pedestals.push(Pedestal {
                                     x: ex,
@@ -618,24 +546,45 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                                 });
                             }
                             "Tablet" => {
-                                let fb = entity_field_int(ent, "flag_bit").unwrap_or(-1);
-                                if fb >= 0 {
-                                    if let Some(t) = room.tablets.iter_mut().find(|t| t.flag_bit == fb as u8) {
-                                        t.x = ex;
-                                        t.y = ey;
+                                if let Some(fb) = entity_field(ent, "flag_bit").and_then(|v| v.as_i32()) {
+                                    if fb >= 0 {
+                                        if let Some(t) =
+                                            room.tablets.iter_mut().find(|t| t.flag_bit == fb as u8)
+                                        {
+                                            t.x = ex;
+                                            t.y = ey;
+                                        }
                                     }
                                 }
                             }
                             "Door" => {
-                                if let Some(side) = entity_field_str(ent, "side").and_then(parse_door_side) {
-                                    let pos = entity_field_int(ent, "pos").unwrap_or(0).max(0) as usize;
-                                    let target_room = entity_field_str(ent, "target_key")
-                                        .and_then(|k| room_keys.iter().find(|&&(_, rk)| rk == k).map(|&(i, _)| i))
-                                        .or_else(|| entity_field_int(ent, "target_room").map(|v| v.max(0) as usize))
+                                if let Some(side) = entity_field(ent, "side")
+                                    .and_then(|v| v.as_str())
+                                    .and_then(parse_door_side)
+                                {
+                                    let pos = entity_field(ent, "pos")
+                                        .and_then(|v| v.as_i32())
+                                        .unwrap_or(0)
+                                        .max(0) as usize;
+                                    let target_room = entity_field(ent, "target_key")
+                                        .and_then(|v| v.as_str())
+                                        .and_then(|k| {
+                                            room_keys.iter().find(|&&(_, rk)| rk == k).map(|&(i, _)| i)
+                                        })
+                                        .or_else(|| {
+                                            entity_field(ent, "target_room")
+                                                .and_then(|v| v.as_i32())
+                                                .map(|v| v.max(0) as usize)
+                                        })
                                         .unwrap_or(0);
-                                    let spawn_x = entity_field_int(ent, "spawn_x").unwrap_or(0) as f32;
-                                    let spawn_y = entity_field_int(ent, "spawn_y").unwrap_or(0) as f32;
-                                    let gate_flag = entity_field_int(ent, "gate_flag")
+                                    let spawn_x = entity_field(ent, "spawn_x")
+                                        .and_then(|v| v.as_f32())
+                                        .unwrap_or(0.0);
+                                    let spawn_y = entity_field(ent, "spawn_y")
+                                        .and_then(|v| v.as_f32())
+                                        .unwrap_or(0.0);
+                                    let gate_flag = entity_field(ent, "gate_flag")
+                                        .and_then(|v| v.as_i32())
                                         .and_then(|v| if v >= 0 { Some(v as u8) } else { None });
                                     doors.push(DoorLink {
                                         side,
