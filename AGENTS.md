@@ -4,7 +4,8 @@ Guide for coding agents working in `ambermage-rs`.
 
 ## Game Identity & Lore Invariants
 - **Protagonist:** **The Cube** — a glossy block of ice in jet-black sunglasses who speaks **strictly in the third person** (`"The Cube"` / never `" I "`, `"I "`, `"I'm"`). Enforced by unit tests across both tablets and `ASHTON_SCENES`.
-- **Dynamic:** The Cube is a delusional superfan of *Prank'd* (offbrand *Punk'd*) and believes the burning cathedral is an elaborate canceled-show revival set. **Ashton** (an ash man who used to host *Prank'd*) just wants to be left alone and insists there are no cameras.
+  - **Voice origin:** Corruption of Ice Cube's announcer lines in *Call of Duty: Black Ops* (e.g., `"Enemy picture of a ... inbound"` callouts), devolved into an upward-inflected, lovable himbo who says `"um"` and `"yeah"` a lot, frequently ends sentences with `"yeah?"` / `"uh yeah"`, and can't tell gender by sight (`"Um, hey little boy or girl, are you a boy or a girl? The Cube can't really tell, uh yeah."`).
+- **Dynamic:** The Cube is a delusional superfan of *Prank'd* (offbrand *Punk'd*) who always thinks he's being pranked and asks Ashton to come out. **Ashton** (an ash man who used to host *Prank'd*) just wants to be left alone and insists there are no cameras.
 - **Act I Scope:** Focus on **introducing character and mechanics** in 10 distinct multi-screen rooms—not cramming a full RPG/economy into Act I.
 - **Target Platform:** **Steam (desktop keyboard/mouse + DualSense/Xbox)**. Mobile touch controls in `web/index.html` are intentionally left as-is for now.
 

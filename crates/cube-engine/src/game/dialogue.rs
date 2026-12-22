@@ -32,9 +32,9 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: None,
         cond: AshtonCond::Always,
         lines: &[
-            (Speaker::Cube, "The Cube made it to the roof! Huge view! Where is the boom mic guy?"),
+            (Speaker::Cube, "Um, The Cube made it to the roof? Huge view! Where is the boom mic guy, yeah?"),
             (Speaker::Ashton, "How did you climb a sheer ice flue without melting?"),
-            (Speaker::Cube, "Pointy ice! Honestly The Cube didn't expect it to work that well."),
+            (Speaker::Cube, "Pointy ice, uh yeah. Honestly The Cube didn't expect it to work that well?"),
             (Speaker::Ashton, "The show was canceled years ago, Cube. Take the keystone and go check the Clockwork Keep."),
         ],
     },
@@ -43,9 +43,9 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: Some(0),
         cond: AshtonCond::Always,
         lines: &[
-            (Speaker::Cube, "WAIT. Ashton from Prank'd?! The Cube knows all the words to the theme song!"),
+            (Speaker::Cube, "Um, hey little boy or girl, are you a boy or a girl? The Cube can't really tell, uh yeah."),
             (Speaker::Ashton, "Oh no. Not down here."),
-            (Speaker::Cube, "Setting a whole church on fire to prank The Cube? Best episode ever!"),
+            (Speaker::Cube, "WAIT. Ashton from Prank'd?! Come on out, the show's over! Best episode ever, yeah?"),
             (Speaker::Ashton, "I didn't touch the Kilns. There are no cameras. Please leave me alone."),
         ],
     },
@@ -54,9 +54,9 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: Some(2),
         cond: AshtonCond::BossDefeated,
         lines: &[
-            (Speaker::Cube, "Good news! The Cube bonked your big furnace guy! He fell down real loud!"),
+            (Speaker::Cube, "Good news! The Cube bonked your big furnace guy! He fell down real loud, uh yeah."),
             (Speaker::Ashton, "Not my knight. Never my knight."),
-            (Speaker::Cube, "High-five? The Cube is barely even melting."),
+            (Speaker::Cube, "High-five? The Cube is barely even melting, yeah?"),
             (Speaker::Ashton, "There is no crew. Stop winking at the pillars."),
         ],
     },
@@ -65,9 +65,9 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: Some(1),
         cond: AshtonCond::HasDeaths(1),
         lines: &[
-            (Speaker::Cube, "Uh... The Cube melted a little out there. Good prank, Ashton! Totally got it!"),
+            (Speaker::Cube, "Um... The Cube melted a little out there. Good prank, Ashton! Totally got it, yeah?"),
             (Speaker::Ashton, "I wasn't even in that room! That was literally you."),
-            (Speaker::Cube, "Haha, classic Ashton! Always pretending not to be there! Where is the hidden mic?"),
+            (Speaker::Cube, "Classic Ashton, hiding from the cameras! Come on out already, uh yeah."),
             (Speaker::Ashton, "Please go melt somewhere else."),
         ],
     },
@@ -76,7 +76,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: Some(3),
         cond: AshtonCond::SpikesUnlocked,
         lines: &[
-            (Speaker::Cube, "Look! The Cube grew pointy triangles! Pretty sweet upgrade, right?"),
+            (Speaker::Cube, "Look! Enemy pointy triangles inbound—oh wait, they're on The Cube! Pretty sweet, yeah?"),
             (Speaker::Ashton, "Great. Use them to climb away from me."),
         ],
     },
@@ -85,9 +85,9 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: Some(4),
         cond: AshtonCond::VisitedAnyRoom(&["kiln_threshold", "first_kiln"]),
         lines: &[
-            (Speaker::Cube, "Big metal guy downstairs is super mad! Is that your cousin?"),
+            (Speaker::Cube, "Enemy picture of a mad furnace guy inbound! Um, is that your cousin, yeah?"),
             (Speaker::Ashton, "That's the Kiln Warden. You're going to get yourself killed."),
-            (Speaker::Cube, "Ooh, spooky voice! Ashton is so good at pretending!"),
+            (Speaker::Cube, "Ooh, spooky voice! Ashton is so good at pretending, uh yeah."),
         ],
     },
     AshtonScene {
@@ -95,7 +95,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: Some(5),
         cond: AshtonCond::VisitedAtLeast(6),
         lines: &[
-            (Speaker::Cube, "The Cube walked everywhere and still can't find the snack table. Did it get moved?"),
+            (Speaker::Cube, "Um, The Cube walked everywhere and still can't find the snack table? Did it move, yeah?"),
             (Speaker::Ashton, "Because nobody invited you to this belfry, Cube."),
         ],
     },
@@ -104,7 +104,7 @@ pub const ASHTON_SCENES: &[AshtonScene] = &[
         flag_bit: None,
         cond: AshtonCond::Always,
         lines: &[
-            (Speaker::Cube, "Still hanging out, Ashton? The Cube can wait for the finale."),
+            (Speaker::Cube, "Still hanging out, Ashton? The Cube can wait for the finale, uh yeah."),
             (Speaker::Ashton, "Leave."),
         ],
     },
