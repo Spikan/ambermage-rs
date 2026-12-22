@@ -138,7 +138,10 @@ impl CubeGame {
 
     pub(super) fn tile_at(&self, tx: i32, ty: i32) -> RoomTile {
         let r = &self.world.rooms[self.world.cur_room];
-        if tx < 0 || ty < 0 || tx >= r.w as i32 || ty >= r.h as i32 {
+        if ty >= r.h as i32 {
+            return RoomTile::Air;
+        }
+        if tx < 0 || ty < 0 || tx >= r.w as i32 {
             return RoomTile::Solid;
         }
         r.tiles[ty as usize * r.w + tx as usize]

@@ -163,7 +163,12 @@ impl CubeGame {
                 if self.world.player.skating { 5 } else { 3 },
             );
         }
-        if !jump_now && self.world.player.vy < -2.6 && self.world.player.slide_timer == 0 {
+        if !jump_now
+            && self.world.player.vy < -2.6
+            && self.world.player.slide_timer == 0
+            && !self.world.player.skating
+            && self.world.player.wall_hit_cd == 0
+        {
             self.world.player.vy *= 0.80;
         }
         if self.world.player.clinging_wall != 0 {
