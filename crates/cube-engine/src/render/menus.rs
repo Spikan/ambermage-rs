@@ -275,7 +275,7 @@ impl CubeGame {
         draw_gothic_header(fb, 240, 72, "CONTROLS", 0x9DEFFF, 2, 3);
         let (move_s, jump_s, tackle_s, launch_s, spike_s, meta_s) = match dev {
             InputDevice::KeyboardMouse => (
-                "Move / Slick Mode        Arrows / Hold Shift",
+                "Move / Slope Dive        Arrows (Hold Down)",
                 "Jump / Long-Jump         Z / Space",
                 "Dash / Tackle (1 dmg)    Tap X / L-Click",
                 "Aimed Launch (2 dmg)     Hold X / L-Click (aim)",
@@ -283,7 +283,7 @@ impl CubeGame {
                 "Menus: Wheel / L-Click / R-Click   Map: Tab",
             ),
             InputDevice::Xbox => (
-                "Slick Mode (Hold)        X (roll into A)",
+                "Move / Slope Dive        D-Pad / Stick (Down)",
                 "Jump / Long-Jump         A",
                 "Dash / Tackle (1 dmg)    Tap B / RB / RT",
                 "Aimed Launch (2 dmg)     Hold B / RB / RT",
@@ -291,7 +291,7 @@ impl CubeGame {
                 "Interact: D-Up  Map: View   Pause: Menu",
             ),
             InputDevice::PlayStation => (
-                "Slick Mode (Hold)        Square (roll into X)",
+                "Move / Slope Dive        D-Pad / Stick (Down)",
                 "Jump / Long-Jump         X",
                 "Dash / Tackle (1 dmg)    Tap Circle / R1 / R2",
                 "Aimed Launch (2 dmg)     Hold Circle / R1 / R2",
@@ -299,7 +299,7 @@ impl CubeGame {
                 "Interact: D-Up  Map: Share  Pause: Options",
             ),
             InputDevice::Touch => (
-                "Move / Slick Mode        D-Pad / Slide",
+                "Move / Slope Dive        D-Pad (Hold Down)",
                 "Jump / Long-Jump         Jump Button",
                 "Dash / Tackle (1 dmg)    Quick Swipe on Screen",
                 "Aimed Launch (2 dmg)     Drag & Release on Screen",

@@ -340,10 +340,10 @@ impl CubeGame {
         if room.id == 0 && self.world.dialogue.is_none() {
             if (self.world.progress.seen_flags & (1 << 12)) == 0 {
                 let msg = match dev {
-                    crate::types::InputDevice::KeyboardMouse => "Hold Shift for Slick",
-                    crate::types::InputDevice::Xbox => "Hold X for Slick",
-                    crate::types::InputDevice::PlayStation => "Hold Square for Slick",
-                    crate::types::InputDevice::Touch => "Hold Slick to slide",
+                    crate::types::InputDevice::KeyboardMouse => "Hold Down on slopes",
+                    crate::types::InputDevice::Xbox => "Hold Down on slopes",
+                    crate::types::InputDevice::PlayStation => "Hold Down on slopes",
+                    crate::types::InputDevice::Touch => "Hold Down on slopes",
                 };
                 draw_text_centered(fb, 88 + ox, 108 + oy, msg, 0x9DEFFF, 1);
             } else if (self.world.progress.seen_flags & (1 << 13)) == 0 {

@@ -158,42 +158,46 @@ mod tests {
         let walk_v = g.world.player.vx;
         assert!((walk_v - 2.65).abs() < 0.1);
 
-        // Hold Slick on ground: input is locked (no free acceleration above walk speed, no reversal),
-        // and earned speed (e.g. from Dash or downhill slope) is preserved with near-zero drag!
+        // Earned momentum glides smoothly with Down and responds immediately to braking/reversal!
         g.world.player.vx = 5.2;
-        g.world.player.skating = false;
+        g.world.player.skating = true;
         for _ in 0..8 {
             let _ = g.step_frame(
                 InputState {
-                    buttons: btn::LEFT | btn::SLICK,
+                    buttons: btn::DOWN,
                 },
                 false,
                 false,
             );
         }
-        assert!(g.world.player.skating, "Holding Slick must engage low-friction glide!");
+        assert!(g.world.player.skating, "Holding Down while gliding must preserve slope flow!");
         assert!(
             g.world.player.vx > 4.8,
-            "Locked ground Slick must preserve momentum and ignore opposing input (got {})",
+            "Down-tuck glide must preserve momentum (got {})",
             g.world.player.vx
         );
 
-        // Jump while Slick -> preserves high horizontal momentum mid-air!
+        // Jump while gliding -> preserves high horizontal momentum mid-air!
         let _ = g.step_frame(
             InputState {
-                buttons: btn::RIGHT | btn::SLICK | btn::JUMP,
+                buttons: btn::RIGHT | btn::JUMP,
             },
             false,
             false,
         );
         assert!(!g.world.player.on_ground && g.world.player.skating && g.world.player.vx > 4.5);
 
-        // Land and release Slick -> exits Slick with skid puff!
+        // Land and brake left -> responsive turnaround instead of locked sliding!
         g.world.player.on_ground = true;
         g.world.player.py = 240.0;
         g.world.player.vy = 0.0;
+        let v_before = g.world.player.vx;
         let _ = g.step_frame(InputState { buttons: btn::LEFT }, false, false);
-        assert!(!g.world.player.skating && g.world.player.skid_timer > 0);
+        assert!(
+            g.world.player.vx < v_before - 0.5,
+            "Opposing input on ground must brake immediately (before={v_before}, after={})",
+            g.world.player.vx
+        );
     }
 
     #[test]
@@ -443,7 +447,7 @@ mod tests {
         assert!(g.world.player.py <= 240.5, "Player must respawn cleanly onto the drawbridge lip!");
         assert!(g.world.player.px < 460.0, "Player must respawn before the drawbridge kicker!");
         let dlg = g.world.dialogue.as_ref().expect("First moat fall must trigger Cube's mechanic hint!");
-        assert!(dlg.pages[0].contains("Slick"), "Hint must mention holding Slick!");
+        assert!(dlg.pages[0].contains("ramp"), "Hint must mention hitting the ramp with speed!");
     }
 
     #[test]
@@ -903,14 +907,14 @@ mod tests {
         g.world.player.wall_hit_cd = 0;
         g.step_frame(
             InputState {
-                buttons: btn::RIGHT | btn::SLICK,
+                buttons: btn::RIGHT,
             },
             false,
             false,
         );
         assert!(
             g.world.player.vy < -6.0 && g.world.player.vx > 4.0,
-            "Slick-sliding into KickerRight must launch up-right! Got vx={}, vy={}",
+            "Sliding fast into KickerRight must launch up-right! Got vx={}, vy={}",
             g.world.player.vx,
             g.world.player.vy
         );
@@ -932,7 +936,7 @@ mod tests {
         for _ in 0..8 {
             g.step_frame(
                 InputState {
-                    buttons: btn::SLICK,
+                    buttons: btn::DOWN,
                 },
                 false,
                 false,
@@ -940,7 +944,7 @@ mod tests {
         }
         assert!(
             g.world.player.vx > v0 + 1.0,
-            "Holding Slick downhill must accelerate via gravity! start={v0:.2}, end={:.2}",
+            "Slopes must accelerate downhill automatically! start={v0:.2}, end={:.2}",
             g.world.player.vx
         );
     }

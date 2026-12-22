@@ -160,10 +160,10 @@ impl InputDevice {
 
     pub fn tutorial_skate_chip(self) -> &'static str {
         match self {
-            Self::KeyboardMouse => "SHIFT",
-            Self::Xbox => "HOLD X",
-            Self::PlayStation => "HOLD SQ",
-            Self::Touch => "SLICK",
+            Self::KeyboardMouse => "DOWN",
+            Self::Xbox => "D-DOWN",
+            Self::PlayStation => "D-DOWN",
+            Self::Touch => "DOWN",
         }
     }
 
@@ -187,10 +187,10 @@ impl InputDevice {
 
     pub fn tutorial_skate_hint(self) -> &'static str {
         match self {
-            Self::KeyboardMouse => "Hold Shift for Slick mode to preserve speed and hit ramps.",
-            Self::Xbox => "Hold X for Slick mode to preserve speed and hit ramps.",
-            Self::PlayStation => "Hold Square for Slick mode to preserve speed and hit ramps.",
-            Self::Touch => "Hold Slick to slide and launch farther off ramps.",
+            Self::KeyboardMouse => "Slopes accelerate you automatically — hold Down to dive faster.",
+            Self::Xbox => "Slopes accelerate you automatically — hold Down to dive faster.",
+            Self::PlayStation => "Slopes accelerate you automatically — hold Down to dive faster.",
+            Self::Touch => "Slopes accelerate you automatically — hold Down to dive faster.",
         }
     }
 

@@ -138,7 +138,6 @@
       transform: scale(0.94);
       background: rgba(124, 243, 255, 0.35);
     }
-    #btn-slick { width: 64px; height: 64px; right: 112px; bottom: 52px; border-color: #e8fcff; color: #e8fcff; font-size: 11px; background: rgba(92, 235, 255, 0.16); }
     #btn-jump  { width: 66px; height: 66px; right: 56px; bottom: 6px; border-color: #7cf3ff; color: #e6fcff; }
     #btn-slide { width: 62px; height: 62px; right: 2px; bottom: 52px; border-color: #ffd23f; color: #fff7b8; font-size: 11px; }
     #btn-prism { width: 56px; height: 56px; right: 61px; bottom: 102px; border-color: #57e37a; color: #b8ffca; font-size: 11px; }
@@ -184,7 +183,6 @@
     <div class="actions">
       <div class="abtn" id="btn-jump">JUMP</div>
       <div class="abtn" id="btn-slide">DASH</div>
-      <div class="abtn" id="btn-slick">SLICK</div>
       <div class="abtn" id="btn-prism">SPIKE</div>
     </div>
   </div>
@@ -414,7 +412,6 @@
     }
     bindTouchBtn('btn-jump', (v) => { if (v) touchMask |= BTN.A; else touchMask &= ~BTN.A; });
     bindTouchBtn('btn-slide', (v) => { touchSlide = v; });
-    bindTouchBtn('btn-slick', (v) => { if (v) touchMask |= BTN.SLICK; else touchMask &= ~BTN.SLICK; });
     bindTouchBtn('btn-prism', (v) => { touchPrism = v; });
 
     let activeInputDevice = isTouchDevice ? 3 : 0; // 0=KB/M, 1=Xbox, 2=PlayStation, 3=Touch
@@ -432,7 +429,6 @@
       if (keys.has('ArrowDown') || keys.has('KeyS')) m |= BTN.DOWN;
       if (keys.has('KeyZ') || keys.has('Space')) m |= BTN.A;
       if (keys.has('KeyX') || keys.has('KeyJ')) m |= BTN.B;
-      if (keys.has('ShiftLeft') || keys.has('ShiftRight')) m |= BTN.SLICK;
       if (keys.has('Enter') || menuPulse > 0) { m |= BTN.START; if (menuPulse > 0) menuPulse--; }
       if (keys.has('Escape')) { m |= BTN.ESCAPE; }
       if (keys.has('Tab') || keys.has('KeyP') || mapPulse > 0) { m |= BTN.SELECT; if (mapPulse > 0) mapPulse--; }
@@ -473,7 +469,6 @@
         if (gp.buttons[12]?.pressed || ay < -0.35) { m |= BTN.UP; gpUsed = true; }
         if (gp.buttons[13]?.pressed || ay > 0.35) { m |= BTN.DOWN; gpUsed = true; }
         if (gp.buttons[0]?.pressed) { m |= BTN.A; gpUsed = true; }
-        if (gp.buttons[2]?.pressed) { m |= BTN.SLICK; gpUsed = true; }
         if (gp.buttons[1]?.pressed) { m |= BTN.CANCEL; slide = true; gpUsed = true; }
         if (gp.buttons[5]?.pressed || gp.buttons[7]?.pressed) { slide = true; gpUsed = true; }
         if (gp.buttons[3]?.pressed || gp.buttons[4]?.pressed || gp.buttons[6]?.pressed) { prism = true; gpUsed = true; }
@@ -487,7 +482,7 @@
     let wasmRestart = null;
 
     async function start() {
-      const WASM_URL = './cube_web.wasm?v=20261222q';
+      const WASM_URL = './cube_web.wasm?v=20261222r';
       let res = await fetch(WASM_URL);
       let instance;
       if (WebAssembly.instantiateStreaming) {

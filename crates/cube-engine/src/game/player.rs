@@ -1,5 +1,5 @@
-//! Player horizontal movement, hold-to-Slick glide, wavedash, jump/wall-kick,
-//! Frost Spikes, and 360° bullet-time aimed launch.
+//! Player horizontal movement, automatic slope momentum, Down dive-pump, wavedash,
+//! jump/wall-kick, Frost Spikes, and 360° bullet-time aimed launch.
 
 use crate::audio::Sfx;
 use super::{CubeGame, AIM_HOLD_THRESHOLD, GRAVITY, JUMP_VEL, MAX_FALL, SKATE_SPD, WALK_SPD};
@@ -9,11 +9,11 @@ impl CubeGame {
         &mut self,
         left_now: bool,
         right_now: bool,
+        down_now: bool,
         jump_now: bool,
-        slick_now: bool,
         slow_step: bool,
     ) {
-        // --- Horizontal Movement (Grip Walk vs. Hold-to-Slick Low-Friction Momentum!) ---
+        // --- Horizontal Movement (Always Responsive + Smooth Slope/Dash Momentum!) ---
         let spike_drag = if self.world.player.spikes_out
             && self.world.player.on_ground
             && self.world.player.slide_timer == 0
@@ -60,10 +60,9 @@ impl CubeGame {
                         self.world.player.slide_timer = 0;
                     }
                 } else {
-                    self.world.player.vx *= if slick_now { 0.994 } else { 0.985 };
-                    // Flowing out of a grounded Dash while holding Slick preserves full momentum!
+                    self.world.player.vx *= if down_now { 0.994 } else { 0.985 };
+                    // Flowing out of a grounded Dash preserves momentum automatically!
                     if self.world.player.slide_timer == 0
-                        && slick_now
                         && ((right_now && self.world.player.vx > 1.5)
                             || (left_now && self.world.player.vx < -1.5))
                     {
@@ -71,28 +70,14 @@ impl CubeGame {
                     }
                 }
             }
-        } else if slick_now && self.world.player.on_ground {
-            // Pure locked-input Slick mode on ground: The Cube freezes glossy and rides
-            // pure physics (slopes, Dash, Kickers, Bells) with zero free walking or braking!
-            self.world.player.vx *= 0.994;
-            if self.world.player.vx.abs() < 0.12 {
-                self.world.player.vx = 0.0;
-            } else if self.world.tick % 5 == 0 {
-                self.spawn_dust(
-                    self.world.player.px,
-                    self.world.player.py,
-                    -self.world.player.vx.signum() * 0.6,
-                    1,
-                );
-            }
         } else if right_now && !left_now {
             self.world.player.facing_right = true;
-            if !self.world.player.on_ground && (self.world.player.skating || slick_now) {
-                // Gentle mid-air feather control while preserving high Slick/ramp momentum!
+            if !self.world.player.on_ground && self.world.player.skating {
+                // Gentle mid-air feather control while preserving high ramp/launch momentum!
                 if self.world.player.vx < 0.0 {
-                    self.world.player.vx *= 0.965;
+                    self.world.player.vx *= 0.96;
                 } else if self.world.player.vx < walk_spd {
-                    self.world.player.vx = (self.world.player.vx + 0.16).min(walk_spd);
+                    self.world.player.vx = (self.world.player.vx + 0.18).min(walk_spd);
                 } else {
                     self.world.player.vx = (self.world.player.vx + 0.04).min(self.world.player.vx.max(walk_spd));
                 }
@@ -108,8 +93,9 @@ impl CubeGame {
                 if self.world.player.vx < target_spd {
                     self.world.player.vx = (self.world.player.vx + accel).min(target_spd);
                 } else if self.world.player.on_ground {
-                    // Forgiving momentum coast: releasing Slick bleeds speed smoothly instead of slamming to walk speed!
-                    self.world.player.vx = (self.world.player.vx * 0.968).max(target_spd);
+                    // Smooth momentum coast coming off slopes, kickers, or dashes!
+                    let drag = if down_now { 0.992 } else { 0.978 };
+                    self.world.player.vx = (self.world.player.vx * drag).max(target_spd);
                 } else {
                     self.world.player.vx = (self.world.player.vx - accel).max(target_spd);
                 }
@@ -119,11 +105,11 @@ impl CubeGame {
             }
         } else if left_now && !right_now {
             self.world.player.facing_right = false;
-            if !self.world.player.on_ground && (self.world.player.skating || slick_now) {
+            if !self.world.player.on_ground && self.world.player.skating {
                 if self.world.player.vx > 0.0 {
-                    self.world.player.vx *= 0.965;
+                    self.world.player.vx *= 0.96;
                 } else if self.world.player.vx > -walk_spd {
-                    self.world.player.vx = (self.world.player.vx - 0.16).max(-walk_spd);
+                    self.world.player.vx = (self.world.player.vx - 0.18).max(-walk_spd);
                 } else {
                     self.world.player.vx = (self.world.player.vx - 0.04).max(self.world.player.vx.min(-walk_spd));
                 }
@@ -138,7 +124,8 @@ impl CubeGame {
                 if self.world.player.vx > -target_spd {
                     self.world.player.vx = (self.world.player.vx - accel).max(-target_spd);
                 } else if self.world.player.on_ground {
-                    self.world.player.vx = (self.world.player.vx * 0.968).min(-target_spd);
+                    let drag = if down_now { 0.992 } else { 0.978 };
+                    self.world.player.vx = (self.world.player.vx * drag).min(-target_spd);
                 } else {
                     self.world.player.vx = (self.world.player.vx + accel).min(-target_spd);
                 }
@@ -147,13 +134,18 @@ impl CubeGame {
                 self.spawn_dust(self.world.player.px + 6.0, self.world.player.py, 0.7, 1);
             }
         } else if self.world.player.on_ground {
-            self.world.player.vx *= if self.world.player.skid_timer > 0 { 0.76 } else { 0.65 };
-            if self.world.player.vx.abs() < 0.25 {
-                self.world.player.vx = 0.0;
+            if (self.world.player.skating || down_now) && down_now && self.world.player.vx.abs() > 0.3 {
+                // Holding Down on ground/slopes lets you tuck & glide effortlessly!
+                self.world.player.vx *= 0.993;
+            } else {
+                self.world.player.vx *= if self.world.player.skid_timer > 0 { 0.76 } else { 0.65 };
+                if self.world.player.vx.abs() < 0.25 {
+                    self.world.player.vx = 0.0;
+                }
             }
         } else {
-            // Mid-air Slick momentum decays very gently so ramp & launch jumps soar!
-            self.world.player.vx *= if self.world.player.skating || slick_now {
+            // Mid-air momentum decays very gently so ramp & launch jumps soar!
+            self.world.player.vx *= if self.world.player.skating {
                 0.988
             } else {
                 0.94
@@ -214,9 +206,9 @@ impl CubeGame {
                 || self.world.player.vy.abs() > 0.25
                 || !self.world.player.on_ground)
         {
-            // Tiny Wings active dive: holding Slick near apex/descent slams you into downslopes
+            // Tiny Wings active dive: holding Down near apex/descent slams you into downslopes
             // without chopping fresh upward Kicker or Bell launch arcs!
-            let diving = slick_now
+            let diving = down_now
                 && !self.world.player.on_ground
                 && self.world.player.vy > -1.2
                 && self.world.player.wall_hit_cd == 0;
@@ -365,32 +357,15 @@ impl CubeGame {
     }
 
 
-    pub(super) fn step_slick_mode(&mut self, slick_now: bool) {
-        if slick_now {
-            if !self.world.player.skating && self.world.player.clinging_wall == 0 && !self.world.player.aiming {
-                self.world.player.skating = true;
-                self.world.player.shade_glint = 7;
-                if self.world.player.on_ground {
-                    self.spawn_dust(
-                        self.world.player.px,
-                        self.world.player.py,
-                        if self.world.player.vx >= 0.0 { -1.0 } else { 1.0 },
-                        4,
-                    );
-                    self.audio.trigger(Sfx::Skate);
-                }
-            }
-        } else if self.world.player.on_ground && self.world.player.skating {
+    pub(super) fn step_slick_mode(&mut self, down_now: bool) {
+        if self.world.player.clinging_wall != 0 || self.world.player.aiming {
             self.world.player.skating = false;
-            if self.world.player.vx.abs() > 3.0 {
-                self.world.player.skid_timer = 5;
-                self.spawn_dust(
-                    self.world.player.px,
-                    self.world.player.py,
-                    self.world.player.vx.signum(),
-                    4,
-                );
-                self.audio.trigger(Sfx::Land);
+            return;
+        }
+        if self.world.player.on_ground && self.world.player.skating {
+            let still_fast = self.world.player.vx.abs() > super::WALK_SPD + 0.35;
+            if !down_now && !still_fast {
+                self.world.player.skating = false;
             }
         }
     }

@@ -374,7 +374,6 @@ impl CubeGame {
         let map_now = (b & btn::MAP) != 0;
         let cancel_now = (b & btn::CANCEL) != 0;
         let escape_now = (b & btn::ESCAPE) != 0;
-        let slick_now = (b & btn::SLICK) != 0;
         let slide_now = slide_held || slide_btn;
 
         let jump_edge = jump_now && !self.world.input.prev_a;
@@ -531,7 +530,7 @@ impl CubeGame {
             self.world.progress.seen_flags |= 1 << 12;
         }
 
-        self.step_slick_mode(slick_now);
+        self.step_slick_mode(down_now);
 
         // --- SINGLE-FACE TRIANGULAR FROST SPIKES ---
         self.step_spikes_and_aim(
@@ -547,7 +546,7 @@ impl CubeGame {
 
         let slow_step = !self.world.player.aiming || (self.world.tick % 4) == 0;
 
-        self.step_horizontal_and_jump(left_now, right_now, jump_now, slick_now, slow_step);
+        self.step_horizontal_and_jump(left_now, right_now, down_now, jump_now, slow_step);
 
         // --- Move + Collisions ---
         if slow_step && self.world.player.clinging_wall == 0 {
@@ -727,8 +726,8 @@ impl CubeGame {
                 self.start_dialogue(
                     Speaker::Cube,
                     vec![
-                        "Whoa, sheer drop! Um, hold Slick and slide into that ramp, yeah?".into(),
-                        "Build up speed first and let the wood ramp launch The Cube, uh yeah.".into(),
+                        "Whoa, sheer drop! Um, hit that ramp with speed, yeah?".into(),
+                        "Hold Down on slopes to go faster and let the wood ramp launch The Cube, uh yeah.".into(),
                     ],
                 );
             }
