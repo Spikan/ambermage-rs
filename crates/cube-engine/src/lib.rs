@@ -316,7 +316,7 @@ mod tests {
         assert!(g.world.rooms[8].barriers[0].broken);
 
         let enc = g.export_meta();
-        assert!(enc.starts_with("cube2,"));
+        assert!(enc.starts_with("cube3;"));
         let mut g2 = CubeGame::new(48_000, 0);
         g2.load_meta(&enc);
         g2.continue_from_save();

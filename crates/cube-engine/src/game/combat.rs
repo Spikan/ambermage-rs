@@ -1,19 +1,9 @@
 //! Enemies, Kiln Warden boss AI, Tarnished Bells, Rime Barriers, urns, projectiles, and pickups.
 
-#![allow(unused_imports)]
 use crate::audio::Sfx;
-use crate::font::{RENDER_SCALE, SCREEN_H, SCREEN_W, WORLD_H, WORLD_W};
-use crate::items::ItemId;
-use crate::rooms::{EnemyKind, PedestalKind, RoomKind, RoomTile, TILE};
-use crate::types::{
-    DamagePop, Dialogue, Mode, Particle, Pickup, PickupKind, Projectile, Speaker, SpikeFace,
-    Transition,
-};
-use crate::world::DoorSide;
-use super::{
-    BannerExt, CubeGame, AIM_HOLD_THRESHOLD, CUBE_H, DOUBLE_TAP_WINDOW, GRAVITY, HALF_W, JUMP_VEL,
-    MAX_FALL, SKATE_SPD, SLIDE_FRAMES, SLIDE_SPD, TACKLE_FRAMES, TACKLE_SPD, WALK_SPD,
-};
+use crate::rooms::{EnemyKind, RoomTile, TILE};
+use crate::types::{DamagePop, Mode, Pickup, PickupKind, Projectile, SpikeFace};
+use super::{CubeGame, HALF_W};
 
 impl CubeGame {
     pub(super) fn trigger_bell_clapper_aoe(&mut self, bx: f32, by: f32) {

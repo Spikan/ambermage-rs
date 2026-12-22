@@ -1,18 +1,12 @@
 //! Pure-collision physics, Ice-Skate, 360 aim preview, Frost Spikes wall-cling, and doors.
 
-#![allow(unused_imports)]
 use crate::audio::Sfx;
-use crate::font::{RENDER_SCALE, SCREEN_H, SCREEN_W, WORLD_H, WORLD_W};
-use crate::items::ItemId;
-use crate::rooms::{EnemyKind, PedestalKind, RoomKind, RoomTile, TILE};
-use crate::types::{
-    DamagePop, Dialogue, Mode, Particle, Pickup, PickupKind, Projectile, Speaker, SpikeFace,
-    Transition,
-};
+use crate::rooms::RoomTile;
+use crate::types::SpikeFace;
 use crate::world::DoorSide;
 use super::{
-    BannerExt, CubeGame, AIM_HOLD_THRESHOLD, CUBE_H, DOUBLE_TAP_WINDOW, GRAVITY, HALF_W, JUMP_VEL,
-    MAX_FALL, SKATE_SPD, SLIDE_FRAMES, SLIDE_SPD, TACKLE_FRAMES, TACKLE_SPD, WALK_SPD,
+    CubeGame, CUBE_H, GRAVITY, HALF_W, MAX_FALL, SLIDE_FRAMES, SLIDE_SPD, TACKLE_FRAMES,
+    TACKLE_SPD,
 };
 
 impl CubeGame {

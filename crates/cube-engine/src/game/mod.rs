@@ -218,13 +218,17 @@ impl CubeGame {
             }
         }
         let spawn_room = w.progress.shrine_room;
-        let (sx, sy) = w.rooms[spawn_room].shrine.unwrap_or((74.0, 240.0));
+        let (sx, sy) = Self::shrine_spawn_in(&w.rooms, spawn_room);
         self.world = w;
         self.world.fx.fade_alpha = 256;
         self.world.fx.fade_dir = -1;
         self.transition = None;
         self.audio.reset_music();
         self.enter_room(spawn_room, sx, sy, None);
+    }
+
+    pub(super) fn shrine_spawn_in(rooms: &[crate::world::WorldRoom], room_idx: usize) -> (f32, f32) {
+        rooms[room_idx].shrine.unwrap_or((74.0, 240.0))
     }
 
     pub(crate) fn sync_save(&mut self) {
@@ -799,7 +803,7 @@ impl CubeGame {
                         4 => self.audio.music_enabled = !self.audio.music_enabled,
                         5 => {
                             let sh = self.world.progress.shrine_room;
-                            let (sx, sy) = self.world.rooms[sh].shrine.unwrap_or((74.0, 240.0));
+                            let (sx, sy) = Self::shrine_spawn_in(&self.world.rooms, sh);
                             self.world.mode = Mode::Playing;
                             self.world.player.hp = self.world.progress.stats.max_hp;
                             self.world.player.soul_hp = self
@@ -854,7 +858,7 @@ impl CubeGame {
                 self.update_particles();
                 if menu_ok {
                     let sh = self.world.progress.shrine_room;
-                    let (sx, sy) = self.world.rooms[sh].shrine.unwrap_or((74.0, 240.0));
+                    let (sx, sy) = Self::shrine_spawn_in(&self.world.rooms, sh);
                     self.world.mode = Mode::Playing;
                     self.world.player.hp = self.world.progress.stats.max_hp;
                     self.world.player.soul_hp = self.world.progress.stats.base_armor.min(6);

@@ -708,24 +708,33 @@ impl CubeGame {
             draw_text_shadow(fb, 62, 22, &sp_lbl, scol, 1);
         }
 
-        // Top-right corner radar WITH pulsing amber unexplored-exit ticks!
+        // Top-right corner radar driven by real LDtk world coords (centered on current room!)
         let cur_r = &self.world.rooms[self.world.cur_room];
         let mm_x0 = SCREEN_W as i32 - 64;
         let mm_y0 = 8;
+        let (mm_w, mm_h) = (56i32, 34i32);
+        let cur_cx = cur_r.world_x as f32 + (cur_r.w as f32 * TILE as f32) * 0.5;
+        let cur_cy = cur_r.world_y as f32 + (cur_r.h as f32 * TILE as f32) * 0.5;
+        let mm_scale = 0.015f32;
         let pulse_exit = if (self.world.tick / 16) % 2 == 0 { 0xFFE27A } else { 0xFF8838 };
-        fill_rect_alpha(fb, mm_x0, mm_y0, 56, 34, 0x07040E, 175);
-        stroke_rect(fb, mm_x0, mm_y0, 56, 34, 0x4A4169);
+        fill_rect_alpha(fb, mm_x0, mm_y0, mm_w, mm_h, 0x07040E, 175);
+        stroke_rect(fb, mm_x0, mm_y0, mm_w, mm_h, 0x4A4169);
         for (ri, r) in self.world.rooms.iter().enumerate() {
             if !r.visited {
                 continue;
             }
-            let dx = r.gx - cur_r.gx;
-            let dy = r.gy - cur_r.gy;
-            if dx.abs() > 3 || dy.abs() > 2 {
+            let x0 = mm_x0 + mm_w / 2 + ((r.world_x as f32 - cur_cx) * mm_scale).round() as i32;
+            let y0 = mm_y0 + mm_h / 2 + ((r.world_y as f32 - cur_cy) * mm_scale).round() as i32;
+            let rw = ((r.w as f32 * TILE as f32) * mm_scale).round().max(4.0) as i32;
+            let rh = ((r.h as f32 * TILE as f32) * mm_scale).round().max(3.0) as i32;
+            // Clip strictly inside the radar interior (1px inset from border)
+            let cx0 = x0.max(mm_x0 + 1);
+            let cy0 = y0.max(mm_y0 + 1);
+            let cx1 = (x0 + rw).min(mm_x0 + mm_w - 1);
+            let cy1 = (y0 + rh).min(mm_y0 + mm_h - 1);
+            if cx1 <= cx0 || cy1 <= cy0 {
                 continue;
             }
-            let rx = mm_x0 + 25 + dx * 7;
-            let ry = mm_y0 + 15 + dy * 6;
             let col = if ri == self.world.cur_room {
                 0xFFFFFF
             } else if r.kind == RoomKind::Boss {
@@ -739,15 +748,20 @@ impl CubeGame {
             } else {
                 0x4FA8CC
             };
-            fill_rect(fb, rx, ry, 6, 4, col);
-            // Tiny amber exit dots on radar for any door leading to an unvisited room!
+            fill_rect(fb, cx0, cy0, cx1 - cx0, cy1 - cy0, col);
+            // Tiny amber/cyan exit dots for any door leading to an unvisited room
             for d in &r.doors {
-                if !self.world.rooms[d.target_room].visited {
-                    match d.side {
-                        DoorSide::Left => put_px(fb, rx - 1, ry + 2, pulse_exit),
-                        DoorSide::Right => put_px(fb, rx + 6, ry + 2, pulse_exit),
-                        DoorSide::Up => put_px(fb, rx + 3, ry - 1, pulse_exit),
-                        DoorSide::Down => put_px(fb, rx + 3, ry + 4, pulse_exit),
+                let dest = &self.world.rooms[d.target_room];
+                if !dest.visited {
+                    let dot_col = if dest.shrine.is_some() { 0x62E8FF } else { pulse_exit };
+                    let (dx, dy) = match d.side {
+                        DoorSide::Left => (cx0 - 1, (cy0 + cy1) / 2),
+                        DoorSide::Right => (cx1, (cy0 + cy1) / 2),
+                        DoorSide::Up => ((cx0 + cx1) / 2, cy0 - 1),
+                        DoorSide::Down => ((cx0 + cx1) / 2, cy1),
+                    };
+                    if dx > mm_x0 && dx < mm_x0 + mm_w - 1 && dy > mm_y0 && dy < mm_y0 + mm_h - 1 {
+                        put_px(fb, dx, dy, dot_col);
                     }
                 }
             }

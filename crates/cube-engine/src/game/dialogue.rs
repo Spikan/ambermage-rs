@@ -1,9 +1,7 @@
 //! Declarative Ashton & Cube *Prank'd* scripts, steles, shrines, merchant, and levers.
 //! Keyed by stable `WorldRoom::key` instead of brittle `usize` room indices!
 
-#![allow(unused_imports)]
 use crate::audio::Sfx;
-use crate::items::ItemId;
 use crate::rooms::PedestalKind;
 use crate::types::{DamagePop, Dialogue, Speaker};
 use super::{BannerExt, CubeGame};

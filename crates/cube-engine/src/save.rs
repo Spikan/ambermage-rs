@@ -43,28 +43,9 @@ pub struct MetaSave {
 }
 
 impl MetaSave {
-    /// Encode as legacy-compatible `cube2` CSV, or extensible `cube3` key=value format.
+    /// Encode as the extensible `cube3;` key=value format (legacy `cube2` remains readable in `decode`).
     pub fn encode(&self) -> String {
-        format!(
-            "cube2,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
-            if self.has_save { 1 } else { 0 },
-            self.shrine_room,
-            self.visited_mask,
-            self.taken_rooms_mask,
-            self.broken_crystals_mask,
-            self.gates_open,
-            self.shop_bought,
-            if self.spikes_unlocked { 1 } else { 0 },
-            self.bosses_defeated,
-            self.items_mask,
-            self.gold,
-            self.deaths,
-            self.wins,
-            self.run_ticks,
-            self.biomes_discovered,
-            self.seen_flags,
-            self.ashton_seen,
-        )
+        self.encode_v3()
     }
 
     /// Extensible multi-act key=value save encoder (`cube3`) with unlimited named flags.
