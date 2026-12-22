@@ -158,25 +158,37 @@ mod tests {
         let walk_v = g.world.player.vx;
         assert!((walk_v - 2.65).abs() < 0.1);
 
-        // Release briefly, then second tap RIGHT within window -> enters Ice-Skate (~4.25)!
-        let _ = g.step_frame(InputState::default(), false, false);
-        for _ in 0..6 {
-            let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
+        // Hold Slick on ground: input is locked (no free acceleration above walk speed, no reversal),
+        // and earned speed (e.g. from Dash or downhill slope) is preserved with near-zero drag!
+        g.world.player.vx = 5.2;
+        g.world.player.skating = false;
+        for _ in 0..8 {
+            let _ = g.step_frame(
+                InputState {
+                    buttons: btn::LEFT | btn::SLICK,
+                },
+                false,
+                false,
+            );
         }
-        assert!(g.world.player.skating, "Double-tapping Right must engage Ice-Skate glide!");
-        assert!(g.world.player.vx > 4.1, "Skate speed must exceed 4.1 (got {})", g.world.player.vx);
+        assert!(g.world.player.skating, "Holding Slick must engage low-friction glide!");
+        assert!(
+            g.world.player.vx > 4.8,
+            "Locked ground Slick must preserve momentum and ignore opposing input (got {})",
+            g.world.player.vx
+        );
 
-        // Jump while skating -> preserves high horizontal momentum mid-air!
+        // Jump while Slick -> preserves high horizontal momentum mid-air!
         let _ = g.step_frame(
             InputState {
-                buttons: btn::RIGHT | btn::JUMP,
+                buttons: btn::RIGHT | btn::SLICK | btn::JUMP,
             },
             false,
             false,
         );
-        assert!(!g.world.player.on_ground && g.world.player.skating && g.world.player.vx > 4.1);
+        assert!(!g.world.player.on_ground && g.world.player.skating && g.world.player.vx > 4.5);
 
-        // Land and tap opposite direction (LEFT) -> triggers turn-skid puff!
+        // Land and release Slick -> exits Slick with skid puff!
         g.world.player.on_ground = true;
         g.world.player.py = 240.0;
         g.world.player.vy = 0.0;
@@ -201,7 +213,7 @@ mod tests {
         g.restart(0, true);
         g.world.fx.fade_dir = 0;
         g.world.fx.fade_alpha = 0;
-        g.world.player.px = 120.0;
+        g.world.player.px = 280.0;
         g.world.player.py = 200.0;
         g.world.player.on_ground = false;
         g.world.player.vy = 0.0;
@@ -429,7 +441,7 @@ mod tests {
         assert!(g.world.player.py <= 240.5, "Player must respawn cleanly onto the drawbridge lip!");
         assert!(g.world.player.px < 460.0, "Player must respawn before the drawbridge kicker!");
         let dlg = g.world.dialogue.as_ref().expect("First moat fall must trigger Cube's mechanic hint!");
-        assert!(dlg.pages[0].contains("double-tap"), "Hint must mention double-tap Ice-Skate!");
+        assert!(dlg.pages[0].contains("Slick"), "Hint must mention holding Slick!");
     }
 
     #[test]
@@ -694,7 +706,7 @@ mod tests {
         });
         g.world.pickups.push(crate::types::Pickup {
             kind: crate::types::PickupKind::Coin,
-            x: 200.0,
+            x: 816.0,
             y: 188.0,
             vx: 0.0,
             vy: 2.0,
@@ -867,9 +879,9 @@ mod tests {
     fn ice_kicker_launches_skating_cube_without_disturbing_slow_walk() {
         let mut g = CubeGame::new(48_000, 0);
         g.world.mode = Mode::Playing;
-        // Room 0 has KickerRight at col 16, row 14 (x=256..272, y=224..240)
+        // Room 0 drawbridge has KickerRight at col 30, row 14 (x=480..496, y=224..240)
         g.world.cur_room = 0;
-        g.world.player.px = 264.0;
+        g.world.player.px = 488.0;
         g.world.player.py = 240.0;
         g.world.player.on_ground = true;
         g.world.player.skating = false;
@@ -878,20 +890,55 @@ mod tests {
         g.step_frame(InputState::default(), false, false);
         assert!(g.world.player.vy >= 0.0, "Walking slowly across Ice Kicker must not launch!");
 
-        // Now skate into the same kicker -> diagonal launch!
-        g.world.player.px = 260.0;
+        // Now Slick-slide into the same kicker -> speed-scaled diagonal launch!
+        g.world.player.px = 484.0;
         g.world.player.py = 240.0;
         g.world.player.on_ground = true;
         g.world.player.skating = true;
         g.world.player.vx = 4.25;
         g.world.player.vy = 0.0;
         g.world.player.wall_hit_cd = 0;
-        g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
+        g.step_frame(
+            InputState {
+                buttons: btn::RIGHT | btn::SLICK,
+            },
+            false,
+            false,
+        );
         assert!(
             g.world.player.vy < -6.0 && g.world.player.vx > 4.0,
-            "Skating into KickerRight must launch up-right! Got vx={}, vy={}",
+            "Slick-sliding into KickerRight must launch up-right! Got vx={}, vy={}",
             g.world.player.vx,
             g.world.player.vy
+        );
+    }
+
+    #[test]
+    fn qa_slick_downhill_slope_accelerates_cube_for_moat_kicker() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.restart(0, true);
+        g.world.fx.fade_alpha = 0;
+        g.world.fx.fade_dir = 0;
+        // Start at the top of R00's 6-tile opening ski-drop (col 7, row 9)
+        g.world.player.px = 112.0;
+        g.world.player.py = 144.0;
+        g.world.player.on_ground = true;
+        g.world.player.vx = 2.0;
+        g.world.player.vy = 0.0;
+        let v0 = g.world.player.vx;
+        for _ in 0..8 {
+            g.step_frame(
+                InputState {
+                    buttons: btn::SLICK,
+                },
+                false,
+                false,
+            );
+        }
+        assert!(
+            g.world.player.vx > v0 + 1.0,
+            "Holding Slick downhill must accelerate via gravity! start={v0:.2}, end={:.2}",
+            g.world.player.vx
         );
     }
 
@@ -954,7 +1001,7 @@ mod tests {
 
         // 3. simulate_aim_preview shares compute_ice_kicker with live movement
         g.world.cur_room = 0;
-        g.world.player.px = 236.0;
+        g.world.player.px = 456.0;
         g.world.player.py = 240.0;
         g.world.player.on_ground = true;
         g.world.player.aim_dx = 1.0;

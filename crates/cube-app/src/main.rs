@@ -225,9 +225,10 @@ fn read_keyboard(win: &Window) -> (u16, bool, bool) {
     if win.is_key_down(Key::Tab) || win.is_key_down(Key::P) {
         m |= btn::MAP;
     }
-    let slide = win.is_key_down(Key::LeftShift)
-        || win.is_key_down(Key::RightShift)
-        || win.is_key_down(Key::K);
+    if win.is_key_down(Key::LeftShift) || win.is_key_down(Key::RightShift) {
+        m |= btn::SLICK;
+    }
+    let slide = win.is_key_down(Key::K);
     let spikes = win.is_key_down(Key::C)
         || win.is_key_down(Key::Q)
         || win.is_key_down(Key::E)

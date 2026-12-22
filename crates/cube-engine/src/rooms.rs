@@ -16,6 +16,8 @@ pub enum RoomTile {
     PrismBackslash, // 45-deg '\' crystal mirror: reflects slides 90 deg (Left<->Up, Right<->Down)
     KickerRight,    // One-way ski-jump ramp launching skating/sliding Cube up-right
     KickerLeft,     // One-way ski-jump ramp launching skating/sliding Cube up-left
+    SlopeUpRight,   // 45-deg '/' skiable stone slope (rises right, accelerates left under Slick)
+    SlopeUpLeft,    // 45-deg '\' skiable stone slope (drops right, accelerates right under Slick)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

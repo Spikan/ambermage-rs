@@ -24,7 +24,6 @@ use crate::sprites::{
     draw_ash_coffer, draw_ash_husk, draw_ashton, draw_censer_wisp, draw_cryo_font,
     draw_door_emblem, draw_gate_lever, draw_kiln_brute, draw_kiln_warden, draw_merchant,
     draw_pedestal, draw_rime_barrier, draw_rune_tablet, draw_shield_acolyte, draw_tarnished_bell,
-    draw_the_cube,
 };
 use crate::types::Mode;
 use crate::world::{DoorSide, WorldRoom};
@@ -340,11 +339,16 @@ impl CubeGame {
 
         if room.id == 0 && self.world.dialogue.is_none() {
             if (self.world.progress.seen_flags & (1 << 12)) == 0 {
-                let msg = format!("Double-tap {} to skate", dev.skate_dirs());
-                draw_text_centered(fb, 118 + ox, 198 + oy, &msg, 0x9DEFFF, 1);
+                let msg = match dev {
+                    crate::types::InputDevice::KeyboardMouse => "Hold Shift for Slick",
+                    crate::types::InputDevice::Xbox => "Hold LT for Slick",
+                    crate::types::InputDevice::PlayStation => "Hold L2 for Slick",
+                    crate::types::InputDevice::Touch => "Hold Slick to slide",
+                };
+                draw_text_centered(fb, 88 + ox, 108 + oy, msg, 0x9DEFFF, 1);
             } else if (self.world.progress.seen_flags & (1 << 13)) == 0 {
                 let msg = format!("[{}] Jump", dev.jump_wide());
-                draw_text_centered(fb, 196 + ox, 166 + oy, &msg, 0x9DEFFF, 1);
+                draw_text_centered(fb, 408 + ox, 188 + oy, &msg, 0x9DEFFF, 1);
             }
         } else if room.id == 1
             && (self.world.progress.seen_flags & (1 << 14)) == 0
@@ -497,6 +501,37 @@ impl CubeGame {
         }
 
         if self.world.mode != Mode::Dead {
+            // Velocity-aligned momentum trail (matches exact slope angle & jump arc!)
+            let spd = self.world.player.vx.hypot(self.world.player.vy);
+            if spd > 3.8 && !self.world.player.aiming {
+                let (ux, uy) = if self.world.player.on_ground && self.world.player.visual_angle.abs() > 0.05 {
+                    let sign = self.world.player.vx.signum();
+                    (-self.world.player.visual_angle.cos() * sign, -self.world.player.visual_angle.sin() * sign)
+                } else {
+                    (-self.world.player.vx / spd, -self.world.player.vy / spd)
+                };
+                let px_n = -uy;
+                let py_n = ux;
+                let cx = self.world.player.px + ox as f32;
+                let cy = self.world.player.py - 12.0 + oy as f32;
+                let trail_len = (spd * 1.4).min(11.0);
+                for (i, off) in [-6.0f32, 0.0, 6.0].iter().enumerate() {
+                    let phase = ((self.world.tick as i32 * 2 + i as i32 * 5) % 9) as f32;
+                    let sx = cx + px_n * *off + ux * (11.0 + phase);
+                    let sy = cy + py_n * *off + uy * (11.0 + phase);
+                    let ex = sx + ux * trail_len;
+                    let ey = sy + uy * trail_len;
+                    draw_line(
+                        fb,
+                        sx.round() as i32,
+                        sy.round() as i32,
+                        ex.round() as i32,
+                        ey.round() as i32,
+                        1,
+                        if i == 1 { 0xE8FCFF } else { 0x9DEFFF },
+                    );
+                }
+            }
             let hurt_blink = self.world.player.hurt_timer > 0 && (self.world.tick & 2) == 0;
             if !self.sprites.blit_bottom_center(
                 SpriteKey::Cube,
@@ -506,7 +541,7 @@ impl CubeGame {
                 !self.world.player.facing_right,
                 hurt_blink,
             ) {
-                draw_the_cube(
+                crate::sprites::draw_the_cube_rotated(
                     fb,
                     self.world.player.px as i32 + ox,
                     self.world.player.py as i32 + oy,
@@ -520,6 +555,7 @@ impl CubeGame {
                     hurt_blink,
                     self.world.player.squash,
                     if self.world.player.aiming { 8 } else { self.world.player.shade_glint },
+                    self.world.player.visual_angle,
                     self.world.tick,
                 );
             }

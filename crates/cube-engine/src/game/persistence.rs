@@ -64,7 +64,7 @@ impl CubeGame {
         });
         self.transition = None;
         self.audio.reset_music();
-        self.enter_room(0, 74.0, 240.0, None);
+        self.enter_room(0, 68.0, 144.0, None);
         if start_playing {
             self.world.fx.fade_alpha = 256;
             self.world.fx.fade_dir = -1;
@@ -129,7 +129,7 @@ impl CubeGame {
     }
 
     pub(super) fn shrine_spawn_in(rooms: &[crate::world::WorldRoom], room_idx: usize) -> (f32, f32) {
-        rooms[room_idx].shrine.unwrap_or((74.0, 240.0))
+        rooms[room_idx].shrine.unwrap_or((68.0, 144.0))
     }
 
     pub(crate) fn sync_save(&mut self) {
@@ -211,6 +211,7 @@ impl CubeGame {
                 air_launches_left: 1,
                 bell_pitch_step: 0,
                 squash: 0.0,
+                visual_angle: 0.0,
                 shade_glint: 0,
                 enemy_hit_cd: 0,
                 wall_hit_cd: 0,

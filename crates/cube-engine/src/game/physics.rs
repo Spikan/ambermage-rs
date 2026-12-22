@@ -129,6 +129,23 @@ impl CubeGame {
             let right = ((self.world.player.px + HALF_W) / 16.0).floor() as i32;
             for ty in top..=bot {
                 if self.tile_at(right, ty) == RoomTile::Solid {
+                    // Don't snag the front edge on the solid block supporting a skiable slope!
+                    if ty == bot
+                        && matches!(
+                            self.tile_at(right - 1, ty),
+                            RoomTile::SlopeUpRight
+                        )
+                        || matches!(
+                            self.tile_at(right, ty - 1),
+                            RoomTile::SlopeUpRight
+                        )
+                        || matches!(
+                            self.tile_at((self.world.player.px / 16.0).floor() as i32, ty),
+                            RoomTile::SlopeUpRight
+                        )
+                    {
+                        continue;
+                    }
                     self.world.player.px = right as f32 * 16.0 - HALF_W;
                     if self.world.player.spikes_out && !self.world.player.on_ground {
                         self.stick_to_wall(1);
@@ -145,6 +162,22 @@ impl CubeGame {
             let left = ((self.world.player.px - HALF_W) / 16.0).floor() as i32;
             for ty in top..=bot {
                 if self.tile_at(left, ty) == RoomTile::Solid {
+                    if ty == bot
+                        && matches!(
+                            self.tile_at(left + 1, ty),
+                            RoomTile::SlopeUpLeft
+                        )
+                        || matches!(
+                            self.tile_at(left, ty - 1),
+                            RoomTile::SlopeUpLeft
+                        )
+                        || matches!(
+                            self.tile_at((self.world.player.px / 16.0).floor() as i32, ty),
+                            RoomTile::SlopeUpLeft
+                        )
+                    {
+                        continue;
+                    }
                     self.world.player.px = (left + 1) as f32 * 16.0 + HALF_W;
                     if self.world.player.spikes_out && !self.world.player.on_ground {
                         self.stick_to_wall(-1);
@@ -282,16 +315,18 @@ impl CubeGame {
             return None;
         }
         let dir = match tile {
-            RoomTile::KickerRight if vx > 2.2 => 1.0,
-            RoomTile::KickerLeft if vx < -2.2 => -1.0,
+            RoomTile::KickerRight if vx > 2.0 => 1.0,
+            RoomTile::KickerLeft if vx < -2.0 => -1.0,
             _ => return None,
         };
-        let speed = vx.abs().max(4.6).min(6.8);
-        Some((dir * speed, -7.6))
+        let t = ((vx.abs() - 2.0) / 4.6).clamp(0.0, 1.0);
+        let speed = vx.abs().max(4.4).min(7.2);
+        let vy = -(5.4 + t * 2.8);
+        Some((dir * speed, vy))
     }
 
     /// One-way icy ski-jump kicker: walking slowly across does nothing, while
-    /// skating or sliding into it launches The Cube into a crisp diagonal arc!
+    /// holding Slick or dashing into it launches The Cube at a speed-scaled arc!
     pub(super) fn check_ice_kicker(&mut self) -> bool {
         if self.world.player.wall_hit_cd > 0 {
             return false;
@@ -311,9 +346,10 @@ impl CubeGame {
         self.world.player.air_launches_left = 1;
         self.world.player.wall_hit_cd = 10;
         self.world.player.shade_glint = 10;
-        self.world.player.squash = 0.38;
+        self.world.player.squash = 0.44;
+        self.world.fx.shake = self.world.fx.shake.max(2);
         self.world.fx.shockwaves.push((self.world.player.px, self.world.player.py - 6.0, 12, 0x70FFDF));
-        self.spawn_burst(self.world.player.px, self.world.player.py - 4.0, 0x9DEFFF, 10);
+        self.spawn_burst(self.world.player.px, self.world.player.py - 4.0, 0x9DEFFF, 12);
         self.audio.trigger(Sfx::Jump);
         true
     }
@@ -729,6 +765,76 @@ impl CubeGame {
                 }
             }
         }
+    }
+
+    /// Exact surface Y coordinate on a 45-degree skiable stone slope tile at world `px`.
+    pub(super) fn slope_floor_y(tile: RoomTile, tx: i32, ty: i32, px: f32) -> Option<f32> {
+        let u = (px - tx as f32 * 16.0).clamp(0.0, 16.0);
+        match tile {
+            RoomTile::SlopeUpRight => Some((ty + 1) as f32 * 16.0 - u),
+            RoomTile::SlopeUpLeft => Some(ty as f32 * 16.0 + u),
+            _ => None,
+        }
+    }
+
+    /// Smoothly adheres The Cube to 45-degree stone slopes (`/` and `\`) and converts
+    /// gravity into downhill acceleration when holding Slick!
+    pub(super) fn resolve_slope(&mut self, was_ground: bool) -> Option<RoomTile> {
+        if self.world.player.vy < -0.5 || self.world.player.clinging_wall != 0 {
+            return None;
+        }
+        let tx = (self.world.player.px / 16.0).floor() as i32;
+        let ty_min = ((self.world.player.py - 14.0) / 16.0).floor() as i32;
+        let ty_max = ((self.world.player.py + 12.0) / 16.0).floor() as i32;
+
+        let mut best: Option<(RoomTile, f32, f32)> = None;
+        for ty in ty_min..=ty_max {
+            let t = self.tile_at(tx, ty);
+            let Some(fy) = Self::slope_floor_y(t, tx, ty, self.world.player.px) else {
+                continue;
+            };
+            let dist = (self.world.player.py - fy).abs();
+            let hit = if was_ground {
+                self.world.player.py >= fy - 12.0 && self.world.player.py <= fy + 14.0
+            } else {
+                self.world.player.py >= fy - 3.0 && self.world.player.py <= fy + 12.0
+            };
+            if hit && best.map_or(true, |b| dist < b.2) {
+                best = Some((t, fy, dist));
+            }
+        }
+
+        let Some((tile, fy, _)) = best else {
+            return None;
+        };
+        self.world.player.py = fy;
+        self.world.player.vy = 0.0;
+        self.world.player.on_ground = true;
+        self.world.player.air_launches_left = 1;
+        self.world.player.bell_pitch_step = 0;
+
+        if self.world.player.skating || self.world.player.slide_timer > 0 {
+            match tile {
+                // '\' drops rightward -> gravity accelerates right!
+                RoomTile::SlopeUpLeft => {
+                    self.world.player.vx = (self.world.player.vx + 0.30).min(7.8);
+                }
+                // '/' drops leftward -> gravity accelerates left!
+                RoomTile::SlopeUpRight => {
+                    self.world.player.vx = (self.world.player.vx - 0.30).max(-7.8);
+                }
+                _ => {}
+            }
+            if self.world.player.vx.abs() > 4.2 && self.world.tick % 4 == 0 {
+                self.spawn_dust(
+                    self.world.player.px,
+                    self.world.player.py,
+                    -self.world.player.vx.signum() * 0.7,
+                    1,
+                );
+            }
+        }
+        Some(tile)
     }
 
     pub(super) fn update_closed_gates(&mut self) {

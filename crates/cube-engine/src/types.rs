@@ -185,9 +185,10 @@ impl InputDevice {
 
     pub fn tutorial_skate_hint(self) -> &'static str {
         match self {
-            Self::KeyboardMouse => "Double-tap Left or Right to glide and jump farther.",
-            Self::Xbox | Self::PlayStation => "Double-tap stick Left/Right to glide and jump farther.",
-            Self::Touch => "Double-tap D-pad Left/Right to glide and jump farther.",
+            Self::KeyboardMouse => "Hold Shift for Slick mode to preserve speed and hit ramps.",
+            Self::Xbox => "Hold LT for Slick mode to preserve speed and hit ramps.",
+            Self::PlayStation => "Hold L2 for Slick mode to preserve speed and hit ramps.",
+            Self::Touch => "Hold Slick to slide and launch farther off ramps.",
         }
     }
 
@@ -389,6 +390,7 @@ pub struct PlayerState {
     pub air_launches_left: u8, // 1 per ground/wall touch; refreshed by Tarnished Bells & Censer Wisps!
     pub bell_pitch_step: u8,   // Musical ascending bell pitch only (no combo damage mechanic)
     pub squash: f32,
+    pub visual_angle: f32,
     pub shade_glint: u8,
     pub enemy_hit_cd: u8,
     pub wall_hit_cd: u8,

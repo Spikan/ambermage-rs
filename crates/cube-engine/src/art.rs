@@ -597,6 +597,38 @@ pub fn draw_room_tiles(
                         put_px(fb, ax, ay + 2, hi);
                     }
                 }
+                RoomTile::SlopeUpRight | RoomTile::SlopeUpLeft => {
+                    let up_right = t == RoomTile::SlopeUpRight;
+                    if up_right {
+                        fill_triangle(fb, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, x + TILE - 1, y, b.stone_edge);
+                        fill_triangle(fb, x + 1, y + TILE - 1, x + TILE - 1, y + TILE - 1, x + TILE - 1, y + 1, b.stone_mid);
+                        fill_triangle(fb, x + 4, y + TILE - 1, x + TILE - 1, y + TILE - 1, x + TILE - 1, y + 4, b.stone_dark);
+                        for k in 0..TILE {
+                            let ry = y + TILE - 1 - k;
+                            put_px(fb, x + k, ry, 0xD8F4FF);
+                            if ry + 1 < y + TILE {
+                                put_px(fb, x + k, ry + 1, b.stone_hi);
+                            }
+                            if ry + 2 < y + TILE {
+                                put_px(fb, x + k, ry + 2, 0x5CEBFF);
+                            }
+                        }
+                    } else {
+                        fill_triangle(fb, x, y, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, b.stone_edge);
+                        fill_triangle(fb, x, y + 1, x, y + TILE - 1, x + TILE - 2, y + TILE - 1, b.stone_mid);
+                        fill_triangle(fb, x, y + 4, x, y + TILE - 1, x + TILE - 5, y + TILE - 1, b.stone_dark);
+                        for k in 0..TILE {
+                            let ry = y + k;
+                            put_px(fb, x + k, ry, 0xD8F4FF);
+                            if ry + 1 < y + TILE {
+                                put_px(fb, x + k, ry + 1, b.stone_hi);
+                            }
+                            if ry + 2 < y + TILE {
+                                put_px(fb, x + k, ry + 2, 0x5CEBFF);
+                            }
+                        }
+                    }
+                }
                 RoomTile::Air => {}
             }
         }

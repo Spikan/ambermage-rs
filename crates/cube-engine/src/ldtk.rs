@@ -155,7 +155,9 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
     out.push_str("          { \"value\": 4, \"identifier\": \"PrismSlash\", \"color\": \"#7CF3FF\", \"tile\": null, \"groupUid\": 0 },\n");
     out.push_str("          { \"value\": 5, \"identifier\": \"PrismBackslash\", \"color\": \"#5CEBFF\", \"tile\": null, \"groupUid\": 0 },\n");
     out.push_str("          { \"value\": 6, \"identifier\": \"KickerRight\", \"color\": \"#70FFDF\", \"tile\": null, \"groupUid\": 0 },\n");
-    out.push_str("          { \"value\": 7, \"identifier\": \"KickerLeft\", \"color\": \"#57E37A\", \"tile\": null, \"groupUid\": 0 }\n");
+    out.push_str("          { \"value\": 7, \"identifier\": \"KickerLeft\", \"color\": \"#57E37A\", \"tile\": null, \"groupUid\": 0 },\n");
+    out.push_str("          { \"value\": 8, \"identifier\": \"SlopeUpRight\", \"color\": \"#8BA3C7\", \"tile\": null, \"groupUid\": 0 },\n");
+    out.push_str("          { \"value\": 9, \"identifier\": \"SlopeUpLeft\", \"color\": \"#6D87AD\", \"tile\": null, \"groupUid\": 0 }\n");
     out.push_str("        ],\n");
     out.push_str("        \"intGridValuesGroups\": [], \"autoRuleGroups\": [], \"autoSourceLayerDefUid\": null, \"tilesetDefUid\": null, \"tilePivotX\": 0, \"tilePivotY\": 0, \"biomeFieldUid\": null\n");
     out.push_str("      }\n");
@@ -330,6 +332,8 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
                 RoomTile::PrismBackslash => '5',
                 RoomTile::KickerRight => '6',
                 RoomTile::KickerLeft => '7',
+                RoomTile::SlopeUpRight => '8',
+                RoomTile::SlopeUpLeft => '9',
             };
             out.push(v);
         }
@@ -446,6 +450,8 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                             5 => RoomTile::PrismBackslash,
                             6 => RoomTile::KickerRight,
                             7 => RoomTile::KickerLeft,
+                            8 => RoomTile::SlopeUpRight,
+                            9 => RoomTile::SlopeUpLeft,
                             _ => RoomTile::Air,
                         })
                         .collect();

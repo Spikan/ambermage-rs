@@ -109,7 +109,7 @@ impl CubeGame {
         fill_circle(fb, 52, 26, 2, if air_ready { 0x7CF3FF } else { 0x26293B });
         let dev = self.world.input.input_device;
         if self.world.player.skating {
-            draw_text_shadow(fb, 62, 22, "Skating", 0x9DEFFF, 1);
+            draw_text_shadow(fb, 62, 22, "Slick", 0x9DEFFF, 1);
         } else if self.world.progress.spikes_unlocked {
             let scol = if self.world.player.spikes_out { 0xFFFFFF } else { 0x6E859E };
             let sp_lbl = if self.world.player.spikes_out {

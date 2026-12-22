@@ -432,3 +432,140 @@ pub fn draw_bevel_panel(
     crate::font::fill_rect(fb, x + w - 2, y + 1, 1, h - 2, lo_col);
 }
 
+/// RotSprite-style Scale2x (EPX) upscale followed by crisp inverse-mapped rotation.
+/// Preserves thin 1px details (sunglasses, rims) on slopes without blurry filtering!
+#[allow(clippy::too_many_arguments)]
+pub fn blit_rotated_scale2x(
+    fb: &mut [u32],
+    src: &[u32],
+    sw: usize,
+    sh: usize,
+    pivot_x: f32,
+    pivot_y: f32,
+    dst_x: i32,
+    dst_y: i32,
+    angle: f32,
+    transparent: u32,
+) {
+    let dw = sw * 2;
+    let dh = sh * 2;
+    let mut up = vec![transparent; dw * dh];
+
+    let sample = |x: i32, y: i32| -> u32 {
+        if x < 0 || y < 0 || x >= sw as i32 || y >= sh as i32 {
+            transparent
+        } else {
+            src[y as usize * sw + x as usize]
+        }
+    };
+
+    for y in 0..sh as i32 {
+        for x in 0..sw as i32 {
+            let p = sample(x, y);
+            let a = sample(x, y - 1);
+            let b = sample(x + 1, y);
+            let c = sample(x - 1, y);
+            let d = sample(x, y + 1);
+            let (p1, p2, p3, p4) = if a != d && c != b {
+                (
+                    if c == a { a } else { p },
+                    if a == b { b } else { p },
+                    if c == d { c } else { p },
+                    if d == b { d } else { p },
+                )
+            } else {
+                (p, p, p, p)
+            };
+            let oy = (y as usize) * 2;
+            let ox = (x as usize) * 2;
+            up[oy * dw + ox] = p1;
+            up[oy * dw + ox + 1] = p2;
+            up[(oy + 1) * dw + ox] = p3;
+            up[(oy + 1) * dw + ox + 1] = p4;
+        }
+    }
+
+    let cos_a = (-angle).cos();
+    let sin_a = (-angle).sin();
+    let max_r = (sw.max(sh) as f32 * 0.85).ceil() as i32 + 2;
+    let up_px = pivot_x * 2.0;
+    let up_py = pivot_y * 2.0;
+
+    for dy in -max_r..=max_r {
+        let sy_screen = dst_y + dy;
+        if sy_screen < 0 || sy_screen >= SCREEN_H as i32 {
+            continue;
+        }
+        let row_idx = sy_screen as usize * SCREEN_W;
+        for dx in -max_r..=max_r {
+            let sx_screen = dst_x + dx;
+            if sx_screen < 0 || sx_screen >= SCREEN_W as i32 {
+                continue;
+            }
+            let fx = dx as f32;
+            let fy = dy as f32;
+            let ux = (up_px + (fx * cos_a - fy * sin_a) * 2.0).round() as i32;
+            let uy = (up_py + (fx * sin_a + fy * cos_a) * 2.0).round() as i32;
+            if ux < 0 || uy < 0 || ux >= dw as i32 || uy >= dh as i32 {
+                continue;
+            }
+            let col = up[uy as usize * dw + ux as usize];
+            if col != transparent {
+                fb[row_idx + sx_screen as usize] = col;
+            }
+        }
+    }
+}
+
+/// Universally captures any opaque procedural sprite draw closure into a tiny scratch
+/// patch, restores the framebuffer background, and blits it rotated via `blit_rotated_scale2x`.
+#[allow(clippy::too_many_arguments)]
+pub fn capture_and_blit_rotated<F: FnOnce(&mut [u32], i32, i32)>(
+    fb: &mut [u32],
+    dst_x: i32,
+    dst_y: i32,
+    angle: f32,
+    patch_w: usize,
+    patch_h: usize,
+    pivot_x: usize,
+    pivot_y: usize,
+    draw_fn: F,
+) {
+    const SENTINEL: u32 = 0xFF01_0203;
+    // Capture near screen center if dst is close to an edge so the sprite never clips!
+    let cap_x = (SCREEN_W / 2) as i32;
+    let cap_y = (SCREEN_H / 2) as i32;
+    let x0 = (cap_x - pivot_x as i32).max(0) as usize;
+    let y0 = (cap_y - pivot_y as i32).max(0) as usize;
+    let pw = patch_w.min(SCREEN_W - x0);
+    let ph = patch_h.min(SCREEN_H - y0);
+
+    let mut saved = vec![0u32; pw * ph];
+    for r in 0..ph {
+        let off = (y0 + r) * SCREEN_W + x0;
+        saved[r * pw..(r + 1) * pw].copy_from_slice(&fb[off..off + pw]);
+        fb[off..off + pw].fill(SENTINEL);
+    }
+
+    draw_fn(fb, cap_x, cap_y);
+
+    let mut sprite = vec![SENTINEL; pw * ph];
+    for r in 0..ph {
+        let off = (y0 + r) * SCREEN_W + x0;
+        sprite[r * pw..(r + 1) * pw].copy_from_slice(&fb[off..off + pw]);
+        fb[off..off + pw].copy_from_slice(&saved[r * pw..(r + 1) * pw]);
+    }
+
+    blit_rotated_scale2x(
+        fb,
+        &sprite,
+        pw,
+        ph,
+        (cap_x - x0 as i32) as f32,
+        (cap_y - y0 as i32) as f32,
+        dst_x,
+        dst_y,
+        angle,
+        SENTINEL,
+    );
+}

@@ -94,14 +94,7 @@ pub fn draw_the_cube(
             draw_ring(fb, cx, cy, hw + 4 + ((tick / 2) % 3) as i32, 1, 0xC8F8FF, 145);
         }
     } else {
-        radial_glow(fb, cx, cy, 18, 0x5CEBFF, if skating { 46 } else { 34 });
-        if skating {
-            for k in 0..2i32 {
-                let wy = by - 5 - k * 7;
-                let wx = cx - dir * (hw + 4 + ((tick as i32 * 2 + k * 5) % 8));
-                draw_line(fb, wx, wy, wx - dir * 6, wy, 1, 0xB8F8FF);
-            }
-        }
+        radial_glow(fb, cx, cy, if skating { 22 } else { 18 }, if skating { 0x9DEFFF } else { 0x5CEBFF }, if skating { 56 } else { 34 });
     }
 
     // 3 chunky triangular Frost Spikes ONLY on the 1 active cardinal face!
@@ -137,6 +130,9 @@ pub fn draw_the_cube(
 
     let (edge, hi, mid, deep) = if hurt_flash {
         (0xFF6B6B, 0xFFFFFF, 0xFFB0B0, 0xD94A4A)
+    } else if skating {
+        // Glossy frozen shell sheen makes Slick mode unmistakably readable even standing still!
+        (0xE8FCFF, 0xFFFFFF, 0x9DEFFF, 0x3FB8E8)
     } else {
         (0x162C42, 0xE6FCFF, 0x7CE3FF, 0x2B95CC)
     };
@@ -166,6 +162,121 @@ pub fn draw_the_cube(
     put_px(fb, gx - 5, sy + 1, glint_col);
     put_px(fb, gx + 3, sy, glint_col);
     put_px(fb, gx + 4, sy + 1, glint_col);
+}
+
+/// Renders The Cube with world-aligned glow/speed-lines and a RotSprite-style Scale2x
+/// rotated body anchored at the foot pivot `(cx, by)` so slopes and jump arcs feel smooth!
+#[allow(clippy::too_many_arguments)]
+pub fn draw_the_cube_rotated(
+    fb: &mut [u32],
+    cx: i32,
+    by: i32,
+    facing_right: bool,
+    on_ground: bool,
+    skating: bool,
+    sliding: bool,
+    heavy: bool,
+    spikes_out: bool,
+    spike_face: SpikeFace,
+    hurt_flash: bool,
+    squash: f32,
+    shade_glint: u8,
+    angle: f32,
+    tick: u32,
+) {
+    if angle.abs() < 0.03 {
+        draw_the_cube(
+            fb, cx, by, facing_right, on_ground, skating, sliding, heavy, spikes_out,
+            spike_face, hurt_flash, squash, shade_glint, tick,
+        );
+        return;
+    }
+
+    let dir = if facing_right { 1 } else { -1 };
+    let sq = squash.clamp(-0.42, 0.42);
+    let hw = (11.0 * (1.0 - sq * 0.50)).round() as i32;
+    let h = (23.0 * (1.0 + sq * 0.50)).round() as i32;
+    let cy = by - h / 2;
+
+    // Keep radial glow & speed lines world-aligned so lighting doesn't spin awkwardly!
+    if sliding {
+        let acol = if heavy { 0x9DEFFF } else { 0x4CE3FF };
+        radial_glow(fb, cx, cy, if heavy { 26 } else { 20 }, acol, if heavy { 78 } else { 52 });
+        if heavy {
+            draw_ring(fb, cx, cy, hw + 4 + ((tick / 2) % 3) as i32, 1, 0xC8F8FF, 145);
+        }
+    } else {
+        radial_glow(fb, cx, cy, if skating { 22 } else { 18 }, if skating { 0x9DEFFF } else { 0x5CEBFF }, if skating { 56 } else { 34 });
+    }
+
+    crate::gfx::capture_and_blit_rotated(fb, cx, by, angle, 56, 56, 28, 40, |pfb, px, py| {
+        let lean = if sliding || skating { dir * 2 } else { 0 };
+        let x0 = px - hw + lean / 2;
+        let y0 = py - h;
+        let pcy = py - h / 2;
+
+        if spikes_out {
+            let tip = if sliding { 10 } else { 8 };
+            match spike_face {
+                SpikeFace::Right => {
+                    let rx = x0 + hw * 2 - 1;
+                    for &off in &[-7, 0, 7] {
+                        draw_icicle_wedge(pfb, rx, pcy + off - 3, rx, pcy + off + 3, rx + tip, pcy + off);
+                    }
+                }
+                SpikeFace::Left => {
+                    let lx = x0 + 1;
+                    for &off in &[-7, 0, 7] {
+                        draw_icicle_wedge(pfb, lx, pcy + off - 3, lx, pcy + off + 3, lx - tip, pcy + off);
+                    }
+                }
+                SpikeFace::Up => {
+                    let uy = y0 + 1;
+                    for &off in &[-6, 0, 6] {
+                        draw_icicle_wedge(pfb, px + off - 3, uy, px + off + 3, uy, px + off, uy - tip);
+                    }
+                }
+                SpikeFace::Down => {
+                    let dy = py - 1;
+                    for &off in &[-6, 0, 6] {
+                        draw_icicle_wedge(pfb, px + off - 3, dy, px + off + 3, dy, px + off, dy + tip);
+                    }
+                }
+            }
+        }
+
+        let (edge, hi, mid, deep) = if hurt_flash {
+            (0xFF6B6B, 0xFFFFFF, 0xFFB0B0, 0xD94A4A)
+        } else if skating {
+            (0xE8FCFF, 0xFFFFFF, 0x9DEFFF, 0x3FB8E8)
+        } else {
+            (0x162C42, 0xE6FCFF, 0x7CE3FF, 0x2B95CC)
+        };
+        fill_rect(pfb, x0, y0 + 2, hw * 2, h - 4, edge);
+        fill_rect(pfb, x0 + 2, y0, hw * 2 - 4, h, edge);
+        fill_rect(pfb, x0 + 1, y0 + 2, hw * 2 - 2, h - 4, mid);
+        fill_rect(pfb, x0 + 2, y0 + 1, hw * 2 - 4, h - 2, mid);
+        fill_rect(pfb, x0 + 2, py - 6, hw * 2 - 4, 4, deep);
+        fill_rect(pfb, if dir > 0 { x0 + 2 } else { x0 + hw * 2 - 5 }, y0 + 4, 3, h - 9, deep);
+        fill_rect(pfb, x0 + 2, y0 + 2, hw * 2 - 5, 3, hi);
+        fill_rect(pfb, x0 + 2, y0 + 2, 3, h - 8, hi);
+        draw_line(pfb, x0 + 3, y0 + h - 7, x0 + hw * 2 - 6, y0 + 4, 1, 0xC8F8FF);
+        put_px(pfb, x0 + 3, y0 + 3, 0xFFFFFF);
+        put_px(pfb, x0 + 4, y0 + 3, 0xFFFFFF);
+
+        let sy = y0 + (h / 3) + 1;
+        let gx = x0 + hw + dir * 2;
+        fill_rect(pfb, x0 + 2, sy, hw * 2 - 4, 2, 0x0C0814);
+        fill_rect(pfb, gx - 8, sy - 1, 7, 5, 0x0B0812);
+        fill_rect(pfb, gx - 7, sy + 3, 5, 1, 0x262038);
+        fill_rect(pfb, gx + 1, sy - 1, 7, 5, 0x0B0812);
+        fill_rect(pfb, gx + 2, sy + 3, 5, 1, 0x262038);
+        let glint_col = if shade_glint > 0 || (tick / 28) % 7 == 0 { 0xFFFFFF } else { 0x8CEFFF };
+        put_px(pfb, gx - 6, sy, glint_col);
+        put_px(pfb, gx - 5, sy + 1, glint_col);
+        put_px(pfb, gx + 3, sy, glint_col);
+        put_px(pfb, gx + 4, sy + 1, glint_col);
+    });
 }
 
 pub fn draw_cube_portrait(fb: &mut [u32], x: i32, y: i32, rising: bool) {

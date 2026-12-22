@@ -1,9 +1,9 @@
 //! THE CUBE — Act I: The Ashen Belfry simulation core.
 //! Pure-collision physics & movement with ZERO legacy wizard code:
-//! - Double-Tap `Left / Right`: crisp **Ice-Skate Glide** (`~1.6x` walk speed) carrying momentum
-//!   into soaring long-jumps, with frost shavings and turn-skid puffs!
-//! - Quick-Tap `SLIDE` (`< 8f`): instant zero-slowdown **Ice Tackle** (`1 dmg`)
-//! - Hold `SLIDE` (`>= 8f`): `0.25x` Bullet-Time **360° Aimed Launch** (`2 dmg`, bank shots, 1
+//! - Hold `SLICK` (`L2 / Shift`): low-friction **Slick Mode** that preserves Dash, launch, and
+//!   ramp momentum across floors and arcs!
+//! - Quick-Tap `DASH / SLIDE` (`R2 / X`, `< 8f`): instant zero-slowdown **Ice Tackle** (`1 dmg`)
+//! - Hold `DASH / SLIDE` (`>= 8f`): `0.25x` Bullet-Time **360° Aimed Launch** (`2 dmg`, bank shots, 1
 //!   mid-air launch refreshed by ground, wall-cling, Tarnished Bells, and Censer Wisps!)
 //! - Hold `SPIKES` (`C / Q / Right-Click / L1`): single-face triangular **Frost Spikes** (`SpikeFace`)
 //!   that cling to sheer walls/ceilings, shatter Iron-Rime Barriers, and pierce shields (`+2 dmg`).
@@ -30,8 +30,7 @@ pub(super) const GRAVITY: f32 = 0.36;
 pub(super) const MAX_FALL: f32 = 7.4;
 pub(super) const JUMP_VEL: f32 = -6.9;
 pub(super) const WALK_SPD: f32 = 2.65;
-pub(super) const SKATE_SPD: f32 = 4.25; // ~1.6x walk speed on double-tap Left/Right!
-pub(super) const DOUBLE_TAP_WINDOW: u8 = 16;
+pub(super) const SKATE_SPD: f32 = 4.25; // Upper push cap while holding Slick from rest
 pub(super) const TACKLE_SPD: f32 = 5.4;
 pub(super) const TACKLE_FRAMES: u8 = 14;
 pub(super) const SLIDE_SPD: f32 = 6.4;
@@ -331,14 +330,13 @@ impl CubeGame {
         let map_now = (b & btn::MAP) != 0;
         let cancel_now = (b & btn::CANCEL) != 0;
         let escape_now = (b & btn::ESCAPE) != 0;
+        let slick_now = (b & btn::SLICK) != 0;
         let slide_now = slide_held || slide_btn;
 
         let jump_edge = jump_now && !self.world.input.prev_a;
         let slide_edge = slide_now && !self.world.input.prev_b;
         let up_edge = up_now && !self.world.input.prev_up;
         let down_edge = down_now && !self.world.input.prev_down;
-        let left_edge = left_now && !self.world.input.prev_left;
-        let right_edge = right_now && !self.world.input.prev_right;
         let pause_edge = pause_now && !self.world.input.prev_start;
         let map_edge = map_now && !self.world.input.prev_map;
         let cancel_edge = cancel_now && !self.world.input.prev_cancel;
@@ -489,7 +487,7 @@ impl CubeGame {
             self.world.progress.seen_flags |= 1 << 12;
         }
 
-        self.update_double_tap_skate(left_edge, right_edge, left_now, right_now);
+        self.step_slick_mode(slick_now);
 
         // --- SINGLE-FACE TRIANGULAR FROST SPIKES ---
         self.step_spikes_and_aim(
@@ -505,7 +503,7 @@ impl CubeGame {
 
         let slow_step = !self.world.player.aiming || (self.world.tick % 4) == 0;
 
-        self.step_horizontal_and_jump(left_now, right_now, jump_now, slow_step);
+        self.step_horizontal_and_jump(left_now, right_now, jump_now, slick_now, slow_step);
 
         // --- Move + Collisions ---
         if slow_step && self.world.player.clinging_wall == 0 {
@@ -520,6 +518,20 @@ impl CubeGame {
                 self.resolve_x();
                 let block_down_drop = self.is_door_gated_closed(self.world.cur_room, DoorSide::Down);
                 self.resolve_y(prev_y, down_now && !block_down_drop);
+                let slope_tile = self.resolve_slope(was_ground);
+                let target_angle = match slope_tile {
+                    Some(RoomTile::SlopeUpLeft) => std::f32::consts::FRAC_PI_4,
+                    Some(RoomTile::SlopeUpRight) => -std::f32::consts::FRAC_PI_4,
+                    _ if !self.world.player.on_ground && self.world.player.vx.abs() > 2.8 => {
+                        let dir = self.world.player.vx.signum();
+                        ((self.world.player.vy / 10.0) * dir * 0.24).clamp(-0.24, 0.24)
+                    }
+                    _ => 0.0,
+                };
+                self.world.player.visual_angle += (target_angle - self.world.player.visual_angle) * 0.24;
+                if self.world.player.visual_angle.abs() < 0.01 && target_angle == 0.0 {
+                    self.world.player.visual_angle = 0.0;
+                }
             }
             if !was_ground && self.world.player.on_ground && fall_v > 2.2 {
                 self.world.player.squash = -0.32;
@@ -648,7 +660,7 @@ impl CubeGame {
                 self.start_dialogue(
                     Speaker::Cube,
                     vec![
-                        "Whoa, sheer drop! Um, double-tap right to skate into that ramp, yeah?".into(),
+                        "Whoa, sheer drop! Um, hold Slick and slide into that ramp, yeah?".into(),
                         "Build up speed first and let the wood ramp launch The Cube, uh yeah.".into(),
                     ],
                 );

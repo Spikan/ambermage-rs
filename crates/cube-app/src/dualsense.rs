@@ -160,10 +160,10 @@ mod imp {
         if len == 0 {
             return None;
         }
-        let (lx, ly, l2_analog, b_face, b_shoulder) = match (buf[0], len) {
-            (0x31, l) if l >= 11 => (buf[2], buf[3], buf[6], buf[9], buf[10]),
-            (0x01, 10) => (buf[1], buf[2], 0u8, buf[5], buf[6]),
-            (0x01, l) if l >= 10 => (buf[1], buf[2], buf[5], buf[8], buf[9]),
+        let (lx, ly, l2_analog, r2_analog, b_face, b_shoulder) = match (buf[0], len) {
+            (0x31, l) if l >= 11 => (buf[2], buf[3], buf[6], buf[7], buf[9], buf[10]),
+            (0x01, 10) => (buf[1], buf[2], 0u8, 0u8, buf[5], buf[6]),
+            (0x01, l) if l >= 10 => (buf[1], buf[2], buf[5], buf[6], buf[8], buf[9]),
             _ => return None,
         };
 
@@ -198,8 +198,15 @@ mod imp {
         }
 
         let square = (b_face & 0x10) != 0;
-        if square {
+        let lb = (b_shoulder & 0x01) != 0;
+        let rb = (b_shoulder & 0x02) != 0;
+        let l2 = (b_shoulder & 0x04) != 0 || l2_analog > 80;
+        let r2 = (b_shoulder & 0x08) != 0 || r2_analog > 80;
+        if square || r2 {
             buttons |= btn::SLIDE;
+        }
+        if l2 {
+            buttons |= btn::SLICK;
         }
         if (b_face & 0x20) != 0 {
             buttons |= btn::JUMP;
@@ -208,9 +215,6 @@ mod imp {
             buttons |= btn::CANCEL;
         }
         let triangle = (b_face & 0x80) != 0;
-        let lb = (b_shoulder & 0x01) != 0;
-        let rb = (b_shoulder & 0x02) != 0;
-        let l2 = (b_shoulder & 0x04) != 0 || l2_analog > 80;
         if (b_shoulder & 0x10) != 0 {
             buttons |= btn::MAP;
         }
@@ -222,8 +226,8 @@ mod imp {
             buttons,
             aim_x,
             aim_y,
-            slide_held: square || rb,
-            spikes_held: triangle || lb || l2,
+            slide_held: square || rb || r2,
+            spikes_held: triangle || lb,
             connected: true,
             report_id: buf[0],
             report_len: len,

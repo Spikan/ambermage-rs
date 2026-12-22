@@ -22,7 +22,7 @@ Guide for coding agents working in `ambermage-rs`.
 - **Soft-lock rule:** Both ends of `cooling_flue` (`R7 ↔ R8` and `R3 ↔ R8`) stay gated on `Some(1)` until **Kiln Warden** falls and unlocks **Frost Spikes**.
 
 ## Core Physics & Visual Rules
-- **Ice-Skate:** **Double-tap `L/R` only** (do not re-add an auto-skate sprint ramp). Flowing out of a grounded slide or jumping out of one (wavedash) preserves skate momentum.
+- **Slick Mode & Dash:** Hold **Slick** (`L2` / `Shift`) for low-friction momentum preservation across floors, ramps, and jumps; **Dash / Slide** (`R2` / `X`) does Ice Tackle (tap) or 360° Aimed Launch (hold). Flowing out of a grounded Dash or jumping out of one (wavedash) preserves momentum.
 - **Aim Preview Parity:** Live physics and `simulate_aim_preview` MUST share pure helpers:
   - `CubeGame::reflect_prism` (45° cyan crystalline Prisms, tiles `4`/`5`)
   - `CubeGame::compute_ice_kicker` (timber-and-brass ski-jump ramps, tiles `6`/`7` — run **before** `resolve_x` and clear ramp lip!)
