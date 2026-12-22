@@ -584,6 +584,17 @@ mod tests {
         assert_eq!(g.world.rooms[1].bumpers.len(), rooms[1].bumpers.len());
         assert_eq!(g.world.rooms[3].ashton, rooms[3].ashton);
         assert_eq!(g.world.rooms[7].spawns.len(), rooms[7].spawns.len());
+        for (i, r) in rooms.iter().enumerate() {
+            assert_eq!(g.world.rooms[i].pedestals.len(), r.pedestals.len(), "R{i} pedestals mismatch");
+            assert_eq!(g.world.rooms[i].doors.len(), r.doors.len(), "R{i} doors mismatch");
+            assert_eq!(g.world.rooms[i].tablets.len(), r.tablets.len(), "R{i} tablets mismatch");
+            for (d_got, d_exp) in g.world.rooms[i].doors.iter().zip(r.doors.iter()) {
+                assert_eq!(d_got.side, d_exp.side);
+                assert_eq!(d_got.pos, d_exp.pos);
+                assert_eq!(d_got.target_room, d_exp.target_room);
+                assert_eq!(d_got.gate_flag, d_exp.gate_flag);
+            }
+        }
 
         // Custom 4x4 RGBA sprite override blits cleanly onto framebuffer
         let rgba = vec![0x11, 0xCC, 0xFF, 0xFF].repeat(16);

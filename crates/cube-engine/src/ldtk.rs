@@ -1,11 +1,12 @@
 //! Zero-dependency LDtk 1.5.3 JSON exporter & runtime hot-reload loader for THE CUBE.
 //! - Open `levels/act1.ldtk` in the free LDtk editor (https://ldtk.io) to visually edit any of
-//!   the 25 Act I rooms (paint Solid/Platform/Spike tiles and move Bells, Urns, Enemies, etc.).
+//!   the 10 Act I rooms (paint Solid/Platform/Spike tiles and move Bells, Urns, Enemies, etc.).
 //! - Press F5 in-game to hot-reload `levels/act1.ldtk` without recompiling!
 
-use crate::rooms::{EnemyKind, EnemySpawn, RoomTile, Urn};
+use crate::items::ItemId;
+use crate::rooms::{EnemyKind, EnemySpawn, Pedestal, PedestalKind, RoomTile, Urn};
 use crate::types::{Bumper, GateLever, RimeBarrier};
-use crate::world::WorldRoom;
+use crate::world::{DoorLink, DoorSide, WorldRoom};
 
 fn sanitize_ident(id: usize, name: &str) -> String {
     let mut s = format!("Room_{id:02}_");
@@ -36,6 +37,53 @@ fn parse_enemy_kind(s: &str) -> EnemyKind {
         "KilnBrute" => EnemyKind::KilnBrute,
         "KilnWarden" => EnemyKind::KilnWarden,
         _ => EnemyKind::AshHusk,
+    }
+}
+
+fn pedestal_kind_str(k: PedestalKind) -> &'static str {
+    match k {
+        PedestalKind::SoulOrb => "SoulOrb",
+        PedestalKind::Relic(ItemId::RimeHeart) => "RimeHeart",
+        PedestalKind::Relic(ItemId::QuicksilverGlaze) => "QuicksilverGlaze",
+        PedestalKind::Relic(ItemId::IroncladRime) => "IroncladRime",
+        PedestalKind::Relic(ItemId::BellClapper) => "BellClapper",
+        PedestalKind::Relic(ItemId::GlacierCore) => "GlacierCore",
+        PedestalKind::Relic(ItemId::MirrorShades) => "MirrorShades",
+        PedestalKind::Relic(ItemId::GildedFrost) => "GildedFrost",
+        PedestalKind::Relic(ItemId::SpireKeystone) => "SpireKeystone",
+    }
+}
+
+fn parse_pedestal_kind(s: &str) -> PedestalKind {
+    match s {
+        "RimeHeart" => PedestalKind::Relic(ItemId::RimeHeart),
+        "QuicksilverGlaze" => PedestalKind::Relic(ItemId::QuicksilverGlaze),
+        "IroncladRime" => PedestalKind::Relic(ItemId::IroncladRime),
+        "BellClapper" => PedestalKind::Relic(ItemId::BellClapper),
+        "GlacierCore" => PedestalKind::Relic(ItemId::GlacierCore),
+        "MirrorShades" => PedestalKind::Relic(ItemId::MirrorShades),
+        "GildedFrost" => PedestalKind::Relic(ItemId::GildedFrost),
+        "SpireKeystone" => PedestalKind::Relic(ItemId::SpireKeystone),
+        _ => PedestalKind::SoulOrb,
+    }
+}
+
+fn door_side_str(s: DoorSide) -> &'static str {
+    match s {
+        DoorSide::Left => "Left",
+        DoorSide::Right => "Right",
+        DoorSide::Up => "Up",
+        DoorSide::Down => "Down",
+    }
+}
+
+fn parse_door_side(s: &str) -> Option<DoorSide> {
+    match s {
+        "Left" => Some(DoorSide::Left),
+        "Right" => Some(DoorSide::Right),
+        "Up" => Some(DoorSide::Up),
+        "Down" => Some(DoorSide::Down),
+        _ => None,
     }
 }
 
@@ -126,6 +174,9 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
         entity_def_json("Ashton", 16, 16, 28, "#FF8C9E", ""),
         entity_def_json("Merchant", 17, 24, 32, "#FFE27A", ""),
         entity_def_json("Torch", 18, 8, 16, "#FF9F43", ""),
+        entity_def_json("Pedestal", 19, 20, 28, "#70FFDF", ""),
+        entity_def_json("Tablet", 20, 16, 24, "#9DEFFF", ""),
+        entity_def_json("Door", 21, 16, 32, "#FFD166", ""),
     ];
     out.push_str(&edefs.join(",\n"));
     out.push_str("\n    ],\n");
@@ -215,6 +266,40 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
         }
         for &(tx, ty) in &r.torches {
             push_ent("Torch", 18, tx, ty, 8, 16, String::new());
+        }
+        for p in &r.pedestals {
+            let k = pedestal_kind_str(p.kind);
+            let sb = p.shop_bit.map(|v| v as i32).unwrap_or(-1);
+            let f = format!(
+                "{{ \"__identifier\": \"kind\", \"__type\": \"String\", \"__value\": \"{k}\", \"__tile\": null, \"defUid\": 33, \"realEditorValues\": [] }}, {{ \"__identifier\": \"price\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 34, \"realEditorValues\": [] }}, {{ \"__identifier\": \"shop_bit\", \"__type\": \"Int\", \"__value\": {sb}, \"__tile\": null, \"defUid\": 35, \"realEditorValues\": [] }}",
+                p.price
+            );
+            push_ent("Pedestal", 19, p.x.round() as i32, p.y.round() as i32, 20, 28, f);
+        }
+        for t in &r.tablets {
+            let f = format!(
+                "{{ \"__identifier\": \"flag_bit\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 36, \"realEditorValues\": [] }}",
+                t.flag_bit
+            );
+            push_ent("Tablet", 20, t.x.round() as i32, t.y.round() as i32, 16, 24, f);
+        }
+        for d in &r.doors {
+            let side = door_side_str(d.side);
+            let gf = d.gate_flag.map(|v| v as i32).unwrap_or(-1);
+            let (dx, dy, dw, dh) = match d.side {
+                DoorSide::Left => (8, ((d.pos + 2) * 16) as i32, 16, 80),
+                DoorSide::Right => ((r.w * 16) as i32 - 8, ((d.pos + 2) * 16) as i32, 16, 80),
+                DoorSide::Up => (((d.pos + 2) * 16) as i32, 8, 64, 16),
+                DoorSide::Down => (((d.pos + 2) * 16) as i32, (r.h * 16) as i32 - 8, 64, 16),
+            };
+            let f = format!(
+                "{{ \"__identifier\": \"side\", \"__type\": \"String\", \"__value\": \"{side}\", \"__tile\": null, \"defUid\": 37, \"realEditorValues\": [] }}, {{ \"__identifier\": \"pos\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 38, \"realEditorValues\": [] }}, {{ \"__identifier\": \"target_room\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 39, \"realEditorValues\": [] }}, {{ \"__identifier\": \"spawn_x\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 42, \"realEditorValues\": [] }}, {{ \"__identifier\": \"spawn_y\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 43, \"realEditorValues\": [] }}, {{ \"__identifier\": \"gate_flag\", \"__type\": \"Int\", \"__value\": {gf}, \"__tile\": null, \"defUid\": 44, \"realEditorValues\": [] }}",
+                d.pos,
+                d.target_room,
+                d.spawn_x.round() as i32,
+                d.spawn_y.round() as i32
+            );
+            push_ent("Door", 21, dx, dy, dw, dh, f);
         }
         out.push_str(&ents.join(",\n"));
         if !ents.is_empty() {
@@ -347,6 +432,26 @@ fn parse_room_id(ident: &str) -> Option<usize> {
 
 /// Apply tile & entity overrides from an LDtk JSON string onto the live `rooms` array.
 /// Returns the number of rooms updated.
+fn entity_field_str<'a>(ent: &'a str, field_name: &str) -> Option<&'a str> {
+    let arr = json_array_slice(ent, "fieldInstances")?;
+    for fi in split_array_objects(arr) {
+        if json_str_field(fi, "__identifier") == Some(field_name) {
+            return json_str_field(fi, "__value");
+        }
+    }
+    None
+}
+
+fn entity_field_int(ent: &str, field_name: &str) -> Option<i32> {
+    let arr = json_array_slice(ent, "fieldInstances")?;
+    for fi in split_array_objects(arr) {
+        if json_str_field(fi, "__identifier") == Some(field_name) {
+            return json_int_field(fi, "__value");
+        }
+    }
+    None
+}
+
 pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize, String> {
     let levels_arr = json_array_slice(json, "levels")
         .ok_or_else(|| "LDtk JSON missing \"levels\" array".to_string())?;
@@ -427,6 +532,8 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                     let mut levers = Vec::new();
                     let mut barriers = Vec::new();
                     let mut torches = Vec::new();
+                    let mut pedestals = Vec::new();
+                    let mut doors = Vec::new();
                     let mut shrine = None;
                     let mut ashton = None;
                     let mut merchant = None;
@@ -446,7 +553,8 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                         let (ex, ey) = (coords[0], coords[1]);
                         match eid {
                             "Enemy" => {
-                                let k = json_str_field(ent, "__value")
+                                let k = entity_field_str(ent, "kind")
+                                    .or_else(|| json_str_field(ent, "__value"))
                                     .map(parse_enemy_kind)
                                     .unwrap_or(EnemyKind::AshHusk);
                                 spawns.push(EnemySpawn { kind: k, x: ex, y: ey });
@@ -459,13 +567,19 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                                 urns.push(Urn { x: ex, y: ey, broken: false });
                             }
                             "Lever" => {
-                                let fid = json_int_field(ent, "__value").unwrap_or(0).clamp(0, 7) as u8;
+                                let fid = entity_field_int(ent, "flag_id")
+                                    .or_else(|| json_int_field(ent, "__value"))
+                                    .unwrap_or(0)
+                                    .clamp(0, 7) as u8;
                                 levers.push(GateLever { x: ex, y: ey, flag_id: fid });
                             }
                             "Barrier" => {
                                 let w = json_int_field(ent, "width").unwrap_or(20) as f32;
                                 let h = json_int_field(ent, "height").unwrap_or(96) as f32;
-                                let bid = json_int_field(ent, "__value").unwrap_or(0).clamp(0, 31) as u8;
+                                let bid = entity_field_int(ent, "id")
+                                    .or_else(|| json_int_field(ent, "__value"))
+                                    .unwrap_or(0)
+                                    .clamp(0, 31) as u8;
                                 barriers.push(RimeBarrier {
                                     id: bid,
                                     x: ex,
@@ -475,6 +589,49 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                                     broken: false,
                                     shake: 0,
                                 });
+                            }
+                            "Pedestal" => {
+                                let k = entity_field_str(ent, "kind")
+                                    .map(parse_pedestal_kind)
+                                    .unwrap_or(PedestalKind::SoulOrb);
+                                let price = entity_field_int(ent, "price").unwrap_or(0).max(0) as u32;
+                                let shop_bit = entity_field_int(ent, "shop_bit")
+                                    .and_then(|v| if v >= 0 { Some(v as u8) } else { None });
+                                pedestals.push(Pedestal {
+                                    x: ex,
+                                    y: ey,
+                                    kind: k,
+                                    price,
+                                    taken: false,
+                                    shop_bit,
+                                });
+                            }
+                            "Tablet" => {
+                                let fb = entity_field_int(ent, "flag_bit").unwrap_or(-1);
+                                if fb >= 0 {
+                                    if let Some(t) = room.tablets.iter_mut().find(|t| t.flag_bit == fb as u8) {
+                                        t.x = ex;
+                                        t.y = ey;
+                                    }
+                                }
+                            }
+                            "Door" => {
+                                if let Some(side) = entity_field_str(ent, "side").and_then(parse_door_side) {
+                                    let pos = entity_field_int(ent, "pos").unwrap_or(0).max(0) as usize;
+                                    let target_room = entity_field_int(ent, "target_room").unwrap_or(0).max(0) as usize;
+                                    let spawn_x = entity_field_int(ent, "spawn_x").unwrap_or(0) as f32;
+                                    let spawn_y = entity_field_int(ent, "spawn_y").unwrap_or(0) as f32;
+                                    let gate_flag = entity_field_int(ent, "gate_flag")
+                                        .and_then(|v| if v >= 0 { Some(v as u8) } else { None });
+                                    doors.push(DoorLink {
+                                        side,
+                                        pos,
+                                        target_room,
+                                        spawn_x,
+                                        spawn_y,
+                                        gate_flag,
+                                    });
+                                }
                             }
                             "Shrine" => shrine = Some((ex, ey)),
                             "Ashton" => ashton = Some((ex, ey)),
@@ -493,6 +650,12 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                     room.shrine = shrine;
                     room.ashton = ashton;
                     room.merchant = merchant;
+                    if !pedestals.is_empty() {
+                        room.pedestals = pedestals;
+                    }
+                    if !doors.is_empty() {
+                        room.doors = doors;
+                    }
                 }
             }
         }

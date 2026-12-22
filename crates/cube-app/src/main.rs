@@ -416,6 +416,19 @@ fn main() {
         if win.is_key_pressed(Key::F6, KeyRepeat::No) {
             game.audio.stereo_warm = !game.audio.stereo_warm;
         }
+        #[cfg(debug_assertions)]
+        {
+            if win.is_key_pressed(Key::F7, KeyRepeat::No) {
+                let shift = win.is_key_down(Key::LeftShift) || win.is_key_down(Key::RightShift);
+                game.debug_cycle_room(if shift { -1 } else { 1 });
+            }
+            if win.is_key_pressed(Key::F8, KeyRepeat::No) {
+                game.debug_toggle_spikes();
+            }
+            if win.is_key_pressed(Key::F10, KeyRepeat::No) {
+                game.debug_toggle_overlay();
+            }
+        }
         if win.is_key_pressed(Key::F9, KeyRepeat::No) {
             muted = !muted;
         }
