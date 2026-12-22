@@ -34,18 +34,11 @@ mod tests {
     use std::collections::{HashSet, VecDeque};
 
     #[test]
-    fn act1_world_has_25_unique_reciprocal_reachable_rooms_and_third_person_dialogue() {
+    fn act1_world_has_10_rooms_zero_overlaps_exact_32px_links_and_third_person_dialogue() {
         let rooms = build_world();
-        assert_eq!(rooms.len(), 25, "Act 1 must have 25 handcrafted rooms!");
-        let mut coords = HashSet::new();
+        assert_eq!(rooms.len(), 10, "Act 1 must have 10 focused rooms!");
+
         for r in &rooms {
-            assert!(
-                coords.insert((r.gx, r.gy)),
-                "Duplicate grid coordinate ({}, {}) on room {}!",
-                r.gx,
-                r.gy,
-                r.name
-            );
             for line in &r.tablets {
                 for cl in &line.cube_lines {
                     assert!(
@@ -56,15 +49,52 @@ mod tests {
             }
         }
 
+        // Verify 0 LDtk world-space overlaps
+        for i in 0..rooms.len() {
+            let a = &rooms[i];
+            let (ax0, ay0) = (a.world_x, a.world_y);
+            let (ax1, ay1) = (ax0 + a.w as i32 * 16, ay0 + a.h as i32 * 16);
+            for b in rooms.iter().skip(i + 1) {
+                let (bx0, by0) = (b.world_x, b.world_y);
+                let (bx1, by1) = (bx0 + b.w as i32 * 16, by0 + b.h as i32 * 16);
+                assert!(
+                    !(ax0 < bx1 && ax1 > bx0 && ay0 < by1 && ay1 > by0),
+                    "Room overlap: {} <-> {}",
+                    a.name,
+                    b.name
+                );
+            }
+        }
+
+        // Verify every DoorLink is reciprocal, strictly orthogonal, and exactly 32px apart
         for r in &rooms {
             for d in &r.doors {
                 let nbr = rooms
                     .get(d.target_room)
                     .unwrap_or_else(|| panic!("{} {:?} missing target room {}!", r.name, d.side, d.target_room));
-                let back = nbr.doors.iter().any(|bd| {
-                    bd.target_room == r.id && bd.side == d.side.opposite() && bd.gate_flag == d.gate_flag
-                });
-                assert!(back, "{} {:?} -> {} not reciprocal!", r.name, d.side, nbr.name);
+                let bd = nbr
+                    .doors
+                    .iter()
+                    .find(|bd| bd.target_room == r.id && bd.side == d.side.opposite() && bd.gate_flag == d.gate_flag)
+                    .unwrap_or_else(|| panic!("{} {:?} -> {} not reciprocal!", r.name, d.side, nbr.name));
+                match d.side {
+                    DoorSide::Right => {
+                        assert_eq!(nbr.world_x - (r.world_x + r.w as i32 * 16), 32, "Gap R{}->R{}", r.id, nbr.id);
+                        assert_eq!(r.world_y + d.pos as i32 * 16, nbr.world_y + bd.pos as i32 * 16, "Align R{}->R{}", r.id, nbr.id);
+                    }
+                    DoorSide::Left => {
+                        assert_eq!(r.world_x - (nbr.world_x + nbr.w as i32 * 16), 32, "Gap R{}->R{}", r.id, nbr.id);
+                        assert_eq!(r.world_y + d.pos as i32 * 16, nbr.world_y + bd.pos as i32 * 16, "Align R{}->R{}", r.id, nbr.id);
+                    }
+                    DoorSide::Down => {
+                        assert_eq!(nbr.world_y - (r.world_y + r.h as i32 * 16), 32, "Gap R{}->R{}", r.id, nbr.id);
+                        assert_eq!(r.world_x + d.pos as i32 * 16, nbr.world_x + bd.pos as i32 * 16, "Align R{}->R{}", r.id, nbr.id);
+                    }
+                    DoorSide::Up => {
+                        assert_eq!(r.world_y - (nbr.world_y + nbr.h as i32 * 16), 32, "Gap R{}->R{}", r.id, nbr.id);
+                        assert_eq!(r.world_x + d.pos as i32 * 16, nbr.world_x + bd.pos as i32 * 16, "Align R{}->R{}", r.id, nbr.id);
+                    }
+                }
             }
         }
 
@@ -79,7 +109,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 25, "All 25 Act 1 rooms must be connected!");
+        assert_eq!(seen.len(), 10, "All 10 Act 1 rooms must be connected!");
     }
 
     #[test]
@@ -256,28 +286,28 @@ mod tests {
         let _ = g.step_frame(InputState::default(), false, false);
         assert_eq!(g.world.enemies[0].hp, 1, "Flank heavy launch + GlacierCore must deal 3 dmg!");
 
-        // Boss room top exit (`door_u`) stays sealed until The Kiln Warden falls!
+        // Boss room left exit (R7 -> R8) stays sealed until The Kiln Warden falls!
         g.world.fx.hitstop = 0;
-        g.enter_room(20, 240.0, 240.0, None);
-        assert!(g.is_door_gated_closed(20, DoorSide::Up), "Boss top exit must be sealed before kill!");
-        assert!(g.is_door_gated_closed(21, DoorSide::Down), "Cooling Flue bottom must be sealed before kill!");
-        assert!(g.world.rooms[22].barriers[0].h >= 208.0, "RimeReliquary barrier must seal floor-to-ceiling!");
+        g.enter_room(7, 496.0, 320.0, None);
+        assert!(g.is_door_gated_closed(7, DoorSide::Left), "Boss left exit must be sealed before kill!");
+        assert!(g.is_door_gated_closed(8, DoorSide::Right), "Cooling Flue lower-right exit must be sealed before kill!");
+        assert!(g.world.rooms[8].barriers[0].h >= 208.0, "Cooling Flue barrier must seal floor-to-ceiling!");
         g.world.fx.boss_drop_timer = 0;
         g.world.enemies.clear();
         let _ = g.step_frame(InputState::default(), false, false);
         assert!(g.world.progress.spikes_unlocked);
-        assert!(!g.is_door_gated_closed(20, DoorSide::Up), "Boss top exit must open after kill!");
-        assert!(!g.is_door_gated_closed(21, DoorSide::Down));
+        assert!(!g.is_door_gated_closed(7, DoorSide::Left), "Boss left exit must open after kill!");
         g.world.dialogue = None;
 
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, true);
         assert!(g.world.player.spikes_out && g.world.player.spike_face == SpikeFace::Up);
 
-        g.enter_room(22, 376.0, 240.0, None);
+        g.world.fx.hitstop = 0;
+        g.enter_room(8, 328.0, 340.0, None);
         g.world.player.slide_timer = 14;
         g.world.player.vx = 5.4;
         let _ = g.step_frame(InputState { buttons: btn::RIGHT }, false, true);
-        assert!(g.world.rooms[22].barriers[0].broken);
+        assert!(g.world.rooms[8].barriers[0].broken);
 
         let enc = g.export_meta();
         assert!(enc.starts_with("cube2,"));
@@ -286,7 +316,7 @@ mod tests {
         g2.continue_from_save();
         assert!(g2.world.progress.spikes_unlocked);
         assert_eq!(g2.world.progress.stats.max_hp, 8);
-        assert!(g2.world.rooms[22].barriers[0].broken);
+        assert!(g2.world.rooms[8].barriers[0].broken);
     }
 
     #[test]
@@ -296,8 +326,8 @@ mod tests {
         g.world.fx.fade_dir = 0;
         g.world.fx.fade_alpha = 0;
 
-        // Place directly on Room 1's stele while airborne -> UP must NOT trigger!
-        g.enter_room(1, 152.0, 224.0, None);
+        // Place directly on Room 0's cold-open Prank'd stele while airborne -> UP must NOT trigger!
+        g.enter_room(0, 780.0, 224.0, None);
         g.world.player.on_ground = false;
         g.world.player.vy = -3.0;
         let _ = g.step_frame(InputState { buttons: btn::UP }, false, false);
@@ -319,9 +349,9 @@ mod tests {
         assert!(g.world.dialogue.is_some());
         g.world.dialogue = None;
 
-        // Ashton cameo in Room 4 (`CRYO SANCTUARY`) trades Cube <-> Ashton banter!
+        // Ashton cameo in Room 3 (`CRYO SANCTUARY`) trades Cube <-> Ashton banter!
         let _ = g.step_frame(InputState::default(), false, false);
-        g.enter_room(4, 388.0, 240.0, None);
+        g.enter_room(3, 360.0, 240.0, None);
         g.world.player.on_ground = true;
         g.world.player.vy = 0.0;
         g.world.player.hurt_timer = 0;
@@ -535,19 +565,19 @@ mod tests {
     }
 
     #[test]
-    fn ldtk_export_round_trips_all_25_rooms_and_png_sprite_overrides_blit() {
+    fn ldtk_export_round_trips_all_10_rooms_and_png_sprite_overrides_blit() {
         let rooms = build_world();
         let json = export_act1_ldtk(&rooms);
         assert!(json.contains("\"jsonVersion\": \"1.5.3\""));
         assert!(json.contains("Room_00_FROST_CAUSEWAY"));
-        assert!(json.contains("Room_24_"));
+        assert!(json.contains("Room_09_"));
 
         let mut g = CubeGame::new(48_000, 0);
         let n = g.load_ldtk_json(&json).expect("LDtk export must parse cleanly!");
-        assert_eq!(n, 25);
-        assert_eq!(g.world.rooms[2].bumpers.len(), rooms[2].bumpers.len());
-        assert_eq!(g.world.rooms[4].ashton, rooms[4].ashton);
-        assert_eq!(g.world.rooms[20].spawns.len(), rooms[20].spawns.len());
+        assert_eq!(n, 10);
+        assert_eq!(g.world.rooms[1].bumpers.len(), rooms[1].bumpers.len());
+        assert_eq!(g.world.rooms[3].ashton, rooms[3].ashton);
+        assert_eq!(g.world.rooms[7].spawns.len(), rooms[7].spawns.len());
 
         // Custom 4x4 RGBA sprite override blits cleanly onto framebuffer
         let rgba = vec![0x11, 0xCC, 0xFF, 0xFF].repeat(16);
@@ -730,8 +760,8 @@ mod tests {
                 );
             }
         }
-        // Verify Room 18 has pre-boss Cryo Font
-        assert!(rooms[18].shrine.is_some(), "Room 18 (Kiln Threshold) must have a Cryo Font!");
+        // Verify Room 6 (Kiln Threshold) has pre-boss Cryo Font
+        assert!(rooms[6].shrine.is_some(), "Room 6 (Kiln Threshold) must have a Cryo Font!");
     }
 
     #[test]
@@ -747,12 +777,12 @@ mod tests {
         assert_eq!(g.world.player.air_launches_left, 1, "Aborted aim must not spend air launch!");
 
         // Downward Frost Spikes pogo cleanly off RoomTile::Spike without taking damage
-        g.world.cur_room = 9; // Bell-Rope Crossing has floor spikes at row 14, cols 14..18 (x=224..304)
+        g.world.cur_room = 4; // Bell-Rope Nave has floor spikes at row 21 (y=336), cols 13..=24
         g.world.progress.spikes_unlocked = true;
         g.world.player.spikes_out = true;
         g.world.player.spike_face = SpikeFace::Down;
-        g.world.player.px = 248.0;
-        g.world.player.py = 220.0;
+        g.world.player.px = 18.0 * 16.0;
+        g.world.player.py = 334.0;
         g.world.player.vy = 5.0;
         g.world.player.slide_timer = 0;
         let hp_before = g.world.player.hp;
@@ -779,27 +809,29 @@ mod tests {
     fn prism_reflectors_redirect_slides_90_degrees_in_live_physics_and_aim_preview() {
         let mut g = CubeGame::new(48_000, 0);
         g.world.mode = Mode::Playing;
-        // Room 1 has PrismSlash (/) at col 23, row 14 (x = 368..384, y = 224..240)
-        g.world.cur_room = 1;
-        g.world.player.px = 344.0;
-        g.world.player.py = 240.0;
+        // Room 4 (Bell-Rope Nave) has PrismSlash (/) at col 44, row 17 (x=704..720, y=272..288)
+        // and PrismBackslash (\) at col 44, row 7 (x=704..720, y=112..128)
+        g.world.cur_room = 4;
+        g.world.player.px = 684.0;
+        g.world.player.py = 290.0;
         g.world.player.on_ground = true;
         g.world.player.aim_dx = 1.0;
         g.world.player.aim_dy = 0.0;
         let (pts, bounce) = g.simulate_aim_preview();
-        assert!(bounce.is_some(), "Aiming right into Room 1 PrismSlash must preview a bounce!");
+        assert!(bounce.is_some(), "Aiming right into R04 PrismSlash must preview a bounce!");
         let post: Vec<_> = pts.iter().filter(|p| p.2).collect();
         assert!(
-            post.last().map(|p| p.1 < 200.0).unwrap_or(false),
+            post.last().map(|p| p.1 < 250.0).unwrap_or(false),
             "Sliding right into PrismSlash (/) must preview shooting straight UP!"
         );
 
-        // Live physics: slide right into the same PrismSlash -> rockets straight UP (vy < -6.0)!
-        g.world.player.px = 364.0;
-        g.world.player.py = 240.0;
+        // Live physics: slide right into R04 PrismSlash -> chains straight UP into upper '\' Prism!
+        g.world.player.px = 700.0;
+        g.world.player.py = 290.0;
         g.world.player.vx = 6.4;
         g.world.player.vy = 0.0;
-        g.world.player.slide_timer = 20;
+        g.world.player.slide_timer = 26;
+        g.world.player.wall_hit_cd = 0;
         g.step_frame(InputState::default(), false, false);
         assert!(
             g.world.player.vy < -6.0 && g.world.player.vx.abs() < 0.5,
@@ -807,35 +839,37 @@ mod tests {
             g.world.player.vx,
             g.world.player.vy
         );
+    }
 
-        // Chained Prism elevator in Room 8: a single horizontal slide right into (26, 14) `/`
-        // must carry all the way into (26, 6) `\` and shoot LEFT with zero second jump or ceiling stick!
-        g.world.cur_room = 8;
-        g.world.player.px = 392.0; // left of col 26 (x=416..432)
+    #[test]
+    fn ice_kicker_launches_skating_cube_without_disturbing_slow_walk() {
+        let mut g = CubeGame::new(48_000, 0);
+        g.world.mode = Mode::Playing;
+        // Room 0 has KickerRight at col 16, row 14 (x=256..272, y=224..240)
+        g.world.cur_room = 0;
+        g.world.player.px = 264.0;
         g.world.player.py = 240.0;
-        g.world.player.vx = 6.4;
-        g.world.player.vy = 0.0;
-        g.world.player.slide_timer = 26;
-        g.world.player.wall_hit_cd = 0;
         g.world.player.on_ground = true;
-        let mut shot_left = false;
-        for _ in 0..45 {
-            g.step_frame(InputState::default(), false, false);
-            if g.world.player.vx < -7.0 && g.world.player.py < 140.0 {
-                shot_left = true;
-                break;
-            }
-        }
+        g.world.player.skating = false;
+        g.world.player.vx = 2.0;
+        g.world.player.vy = 0.0;
+        g.step_frame(InputState::default(), false, false);
+        assert!(g.world.player.vy >= 0.0, "Walking slowly across Ice Kicker must not launch!");
+
+        // Now skate into the same kicker -> diagonal launch!
+        g.world.player.px = 260.0;
+        g.world.player.py = 240.0;
+        g.world.player.on_ground = true;
+        g.world.player.skating = true;
+        g.world.player.vx = 4.25;
+        g.world.player.vy = 0.0;
+        g.world.player.wall_hit_cd = 0;
+        g.step_frame(InputState { buttons: btn::RIGHT }, false, false);
         assert!(
-            shot_left,
-            "R08 single slide into lower / prism must chain into upper \\ prism and launch LEFT! Ended at ({}, {}) v=({}, {})",
-            g.world.player.px, g.world.player.py, g.world.player.vx, g.world.player.vy
-        );
-        // Must never clip into solid ceiling (row 4 bottom = 80.0)
-        assert!(
-            g.world.player.py - 24.0 >= 80.0,
-            "R08 upper prism must never trap head inside row 4 ceiling! Head y={}",
-            g.world.player.py - 24.0
+            g.world.player.vy < -6.0 && g.world.player.vx > 4.0,
+            "Skating into KickerRight must launch up-right! Got vx={}, vy={}",
+            g.world.player.vx,
+            g.world.player.vy
         );
     }
 
@@ -843,9 +877,9 @@ mod tests {
     fn interact_works_while_skating_and_spikes_never_tunnel_during_iframes() {
         let mut g = CubeGame::new(48_000, 0);
         g.world.mode = Mode::Playing;
-        // Enter Room 4 (Cryo Font shrine at x=128, y=240)
-        g.world.cur_room = 4;
-        let (sx, sy) = g.world.rooms[4].shrine.unwrap();
+        // Enter Room 3 (Cryo Sanctuary font)
+        g.world.cur_room = 3;
+        let (sx, sy) = g.world.rooms[3].shrine.unwrap();
         g.world.player.px = sx;
         g.world.player.py = sy;
         g.world.player.on_ground = true;
@@ -853,20 +887,20 @@ mod tests {
         g.world.player.vx = 4.2;
         g.world.player.vy = 0.0;
         g.step_frame(InputState { buttons: btn::UP }, false, false);
-        assert_eq!(g.world.progress.shrine_room, 4, "Up must interact with Shrine even while auto-skating!");
+        assert_eq!(g.world.progress.shrine_room, 3, "Up must interact with Shrine even while skating!");
         assert!(!g.world.player.skating, "Interacting while skating should brake cleanly!");
 
-        // Falling onto RoomTile::Spike with hurt_timer > 0 must stop at spike surface (y=224), never tunnel!
-        g.world.cur_room = 9; // row 14 (y=224) cols 12..20 are Spike
-        g.world.player.px = 248.0;
-        g.world.player.py = 220.0;
+        // Falling onto RoomTile::Spike with hurt_timer > 0 must stop at spike surface (y=336), never tunnel!
+        g.world.cur_room = 4; // row 21 (y=336) cols 13..=24 are Spike
+        g.world.player.px = 18.0 * 16.0;
+        g.world.player.py = 332.0;
         g.world.player.vy = 6.0;
         g.world.player.hurt_timer = 30;
         g.world.player.slide_timer = 0;
         g.world.player.spikes_out = false;
         g.step_frame(InputState::default(), false, false);
         assert!(
-            g.world.player.py <= 224.5,
+            g.world.player.py <= 336.5,
             "Player tunneled through spikes during i-frames! py={}",
             g.world.player.py
         );

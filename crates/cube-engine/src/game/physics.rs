@@ -282,6 +282,40 @@ impl CubeGame {
         true
     }
 
+    /// One-way icy ski-jump kicker: walking slowly across does nothing, while
+    /// skating or sliding into it launches The Cube into a crisp diagonal arc!
+    pub(super) fn check_ice_kicker(&mut self) -> bool {
+        if self.world.player.wall_hit_cd > 0 {
+            return false;
+        }
+        let fast = self.world.player.skating || self.world.player.slide_timer > 0;
+        if !fast {
+            return false;
+        }
+        let tx = (self.world.player.px / 16.0).floor() as i32;
+        let ty = ((self.world.player.py - 4.0) / 16.0).floor() as i32;
+        let t = self.tile_at(tx, ty);
+        let dir = match t {
+            RoomTile::KickerRight if self.world.player.vx > 2.2 => 1.0,
+            RoomTile::KickerLeft if self.world.player.vx < -2.2 => -1.0,
+            _ => return false,
+        };
+        let speed = self.world.player.vx.abs().max(4.6).min(6.8);
+        self.world.player.vx = dir * speed;
+        self.world.player.vy = -7.6;
+        self.world.player.on_ground = false;
+        self.world.player.skating = true;
+        self.world.player.slide_timer = 0;
+        self.world.player.air_launches_left = 1;
+        self.world.player.wall_hit_cd = 10;
+        self.world.player.shade_glint = 10;
+        self.world.player.squash = 0.38;
+        self.world.fx.shockwaves.push((self.world.player.px, self.world.player.py - 6.0, 12, 0x70FFDF));
+        self.spawn_burst(self.world.player.px, self.world.player.py - 4.0, 0x9DEFFF, 10);
+        self.audio.trigger(Sfx::Jump);
+        true
+    }
+
     pub(super) fn ricochet_x(&mut self, dir: f32) {
         self.world.player.wall_hit_cd = 6;
         let spd = (self.world.player.vx.abs() * 0.88).max(3.6);

@@ -1325,8 +1325,8 @@ impl CubeGame {
             self.world.player.px += self.world.player.vx;
             self.world.player.py += self.world.player.vy;
             self.world.player.on_ground = false;
-            // Reflect off 45-degree Ice Prisms BEFORE wall/ceiling collision so flush ceilings never swallow `vy`!
-            if !self.check_prism_reflect() {
+            // Reflect off 45-degree Ice Prisms & launch off Ice Kickers BEFORE wall/ceiling collision!
+            if !self.check_prism_reflect() && !self.check_ice_kicker() {
                 self.resolve_x();
                 let block_down_drop = self.is_door_gated_closed(self.world.cur_room, DoorSide::Down);
                 self.resolve_y(prev_y, down_now && !block_down_drop);
@@ -1393,7 +1393,7 @@ impl CubeGame {
                 self.world.progress.bosses_defeated |= 1u8 << bid;
                 if bid == 0 && !self.world.progress.spikes_unlocked {
                     self.world.progress.spikes_unlocked = true;
-                    self.world.progress.gates_open |= 1u8 << 2; // Unlock the Cooling Flue ceiling exit!
+                    self.world.progress.gates_open |= 1u8 << 1; // Unlock the Cooling Flue left exit!
                     self.world.fx.banner.push_or_replace(
                         "Frost Spikes Unlocked".into(),
                         "Cooling Flue Open · Hold C / Right-Click: Wall Cling".into(),

@@ -1,13 +1,13 @@
-//! Act I world metadata for **THE ASHEN BELFRY**.
+//! Act I world metadata for **THE ASHEN BELFRY** (focused 10-room multi-screen layout).
 //! All room tiles & entity placements (enemies, bells, urns, levers, barriers, shrines, Ashton,
-//! merchant, torches) are loaded directly from **`levels/act1.ldtk`** — the single source of truth!
+//! torches) are loaded directly from **`levels/act1.ldtk`** — the single source of truth!
 //!
 //! Desktop builds also support live **F5** hot-reload from `levels/act1.ldtk` on disk.
 
 use crate::items::ItemId;
 use crate::ldtk::apply_ldtk_overrides;
-use crate::rooms::{EnemySpawn, Pedestal, PedestalKind, RoomKind, RoomTile, Urn, ROOM_H, ROOM_W};
-use crate::types::{Bumper, GateLever, RimeBarrier, RuneTablet};
+use crate::rooms::{Pedestal, PedestalKind, RoomKind, RoomTile, ROOM_H, ROOM_W};
+use crate::types::RuneTablet;
 
 /// Embedded single source of truth for Act I tiles & entities (shared by desktop, web & tests!).
 pub const ACT1_LDTK: &str = include_str!("../../../levels/act1.ldtk");
@@ -70,15 +70,15 @@ pub struct WorldRoom {
     pub kind: RoomKind,
     pub tiles: Vec<RoomTile>,
     pub doors: Vec<DoorLink>,
-    pub levers: Vec<GateLever>,
+    pub levers: Vec<crate::types::GateLever>,
     pub cleared: bool,
     pub visited: bool,
-    pub spawns: Vec<EnemySpawn>,
-    pub bumpers: Vec<Bumper>,
-    pub barriers: Vec<RimeBarrier>,
+    pub spawns: Vec<crate::rooms::EnemySpawn>,
+    pub bumpers: Vec<crate::types::Bumper>,
+    pub barriers: Vec<crate::types::RimeBarrier>,
     pub tablets: Vec<RuneTablet>,
     pub pedestals: Vec<Pedestal>,
-    pub urns: Vec<Urn>,
+    pub urns: Vec<crate::rooms::Urn>,
     pub shrine: Option<(f32, f32)>,
     pub merchant: Option<(f32, f32)>,
     pub ashton: Option<(f32, f32)>,
@@ -90,8 +90,8 @@ pub struct WorldRoom {
 impl WorldRoom {
     pub fn default_door_pos(&self, side: DoorSide) -> usize {
         match side {
-            DoorSide::Left | DoorSide::Right => self.h - 6, // 11 for h=17, 28 for h=34
-            DoorSide::Up | DoorSide::Down => self.w / 2 - 2, // 13 for w=30, 22 for w=48
+            DoorSide::Left | DoorSide::Right => self.h - 6,
+            DoorSide::Up | DoorSide::Down => self.w / 2 - 2,
         }
     }
 
@@ -113,8 +113,8 @@ fn blank_room(
     id: usize,
     name: &'static str,
     biome: u32,
-    gx: i32,
-    gy: i32,
+    tx: i32,
+    ty: i32,
     w: usize,
     h: usize,
     kind: RoomKind,
@@ -123,10 +123,10 @@ fn blank_room(
         id,
         name,
         biome,
-        gx,
-        gy,
-        world_x: gx * 512,
-        world_y: gy * 304,
+        gx: tx,
+        gy: ty,
+        world_x: tx * 16,
+        world_y: ty * 16,
         w,
         h,
         kind,
@@ -154,19 +154,17 @@ fn link_rooms(
     rooms: &mut [WorldRoom],
     a: usize,
     side_a: DoorSide,
-    pos_a: Option<usize>,
+    pos_a: usize,
     b: usize,
-    pos_b: Option<usize>,
+    pos_b: usize,
     gate_flag: Option<u8>,
 ) {
     let side_b = side_a.opposite();
-    let pa = pos_a.unwrap_or_else(|| rooms[a].default_door_pos(side_a));
-    let pb = pos_b.unwrap_or_else(|| rooms[b].default_door_pos(side_b));
-    let (ax, ay) = rooms[a].entry_spawn(side_a, pa);
-    let (bx, by) = rooms[b].entry_spawn(side_b, pb);
+    let (ax, ay) = rooms[a].entry_spawn(side_a, pos_a);
+    let (bx, by) = rooms[b].entry_spawn(side_b, pos_b);
     rooms[a].doors.push(DoorLink {
         side: side_a,
-        pos: pa,
+        pos: pos_a,
         target_room: b,
         spawn_x: bx,
         spawn_y: by,
@@ -174,7 +172,7 @@ fn link_rooms(
     });
     rooms[b].doors.push(DoorLink {
         side: side_b,
-        pos: pb,
+        pos: pos_b,
         target_room: a,
         spawn_x: ax,
         spawn_y: ay,
@@ -184,78 +182,42 @@ fn link_rooms(
 
 pub fn build_world() -> Vec<WorldRoom> {
     let mut rooms = vec![
-        // 0..=3: Quiet snowy arrival -> soaring Belfry Shaft
-        blank_room(0, "FROST CAUSEWAY", 1, -3, -1, 60, ROOM_H, RoomKind::Start),
-        blank_room(1, "RUINED GATEHOUSE", 1, -2, -1, ROOM_W, ROOM_H, RoomKind::Start),
-        blank_room(2, "SILENT NARTHEX", 2, -1, -1, ROOM_W, ROOM_H, RoomKind::Start),
-        blank_room(3, "UPPER BELFRY SHAFT", 2, 0, -1, ROOM_W, 34, RoomKind::Combat),
-        // 4..=11: Sanctuary, Lower Belfry, Merchant Nook & Upper Bell-Walk Loop
-        blank_room(4, "CRYO SANCTUARY", 2, -1, 0, ROOM_W, ROOM_H, RoomKind::Start),
-        blank_room(5, "NAVE GALLERY", 2, 1, 0, ROOM_W, ROOM_H, RoomKind::Combat),
-        blank_room(6, "CANDLE NOOK", 2, 3, 0, ROOM_W, ROOM_H, RoomKind::Shop),
-        blank_room(7, "LOWER BELFRY SHAFT", 2, 0, 0, ROOM_W, 34, RoomKind::Combat),
-        blank_room(8, "BROKEN CLERESTORY", 2, 2, 0, ROOM_W, ROOM_H, RoomKind::Combat),
-        blank_room(9, "BELL-ROPE CROSSING", 2, 2, -1, 48, ROOM_H, RoomKind::Combat),
-        blank_room(10, "WEEPING CHAPEL", 2, 3, -1, ROOM_W, ROOM_H, RoomKind::Treasure),
-        blank_room(11, "BELFRY OVERLOOK", 2, 1, -1, ROOM_W, ROOM_H, RoomKind::Combat),
-        // 12..=19: Sunken Undercroft & Furnace Approach
-        blank_room(12, "ASH CISTERN", 3, 0, 1, ROOM_W, ROOM_H, RoomKind::Combat),
-        blank_room(13, "IRON GUARDROOM", 3, 1, 1, ROOM_W, ROOM_H, RoomKind::Combat),
-        blank_room(14, "SOOT AQUEDUCT", 3, 0, 2, 48, ROOM_H, RoomKind::Combat),
-        blank_room(15, "SEALED VAULT", 3, 1, 2, ROOM_W, ROOM_H, RoomKind::Treasure),
-        blank_room(16, "CINDER STAIR", 3, 2, 1, ROOM_W, ROOM_H, RoomKind::Combat),
-        blank_room(17, "FURNACE ANTECHAMBER", 3, 2, 2, ROOM_W, ROOM_H, RoomKind::Combat),
-        blank_room(18, "KILN THRESHOLD", 4, -1, 3, ROOM_W, ROOM_H, RoomKind::Start),
-        blank_room(19, "BRIDGE OF CHAINS", 3, -1, 2, ROOM_W, ROOM_H, RoomKind::Start),
-        // 20..=24: Boss 1, Sheer Cooling Flue Escape, Shortcut Lift & High Spire Vista!
-        blank_room(20, "THE FIRST KILN", 4, -2, 3, ROOM_W, ROOM_H, RoomKind::Boss),
-        blank_room(21, "COOLING FLUE", 3, -2, 2, ROOM_W, 34, RoomKind::Combat),
-        blank_room(22, "RIME RELIQUARY", 3, -2, 1, ROOM_W, ROOM_H, RoomKind::Treasure),
-        blank_room(23, "PENITENT LIFT", 2, -1, 1, ROOM_W, ROOM_H, RoomKind::Start),
-        blank_room(24, "HIGH SPIRE OVERLOOK", 5, 0, -2, ROOM_W, ROOM_H, RoomKind::Treasure),
+        blank_room(0, "FROST CAUSEWAY", 1, -60, 26, 60, ROOM_H, RoomKind::Start),
+        blank_room(1, "SILENT NARTHEX", 2, 2, 19, 48, 24, RoomKind::Combat),
+        blank_room(2, "BELFRY SHAFT", 2, 52, 19, ROOM_W, 54, RoomKind::Combat),
+        blank_room(3, "CRYO SANCTUARY", 2, 20, 56, ROOM_W, ROOM_H, RoomKind::Start),
+        blank_room(4, "BELL-ROPE NAVE", 2, 84, 19, 64, 24, RoomKind::Combat),
+        blank_room(5, "SOOT CISTERN", 3, 84, 45, 64, 28, RoomKind::Combat),
+        blank_room(6, "KILN THRESHOLD", 4, 84, 75, ROOM_W, ROOM_H, RoomKind::Start),
+        blank_room(7, "THE FIRST KILN", 4, 20, 75, 62, 22, RoomKind::Boss),
+        blank_room(8, "COOLING FLUE", 3, -12, 56, ROOM_W, 41, RoomKind::Combat),
+        blank_room(9, "HIGH SPIRE OVERLOOK", 5, 43, 0, 48, ROOM_H, RoomKind::Treasure),
     ];
 
-    // Explicit verified 25-room reciprocal DoorLink table:
-    // (room_a, side_a, custom_pos_a, room_b, custom_pos_b, optional_gate_flag)
-    const EDGES: &[(usize, DoorSide, Option<usize>, usize, Option<usize>, Option<u8>)] = &[
-        (0, DoorSide::Right, None, 1, None, None),
-        (1, DoorSide::Right, None, 2, None, None),
-        (2, DoorSide::Right, None, 3, None, None),
-        (3, DoorSide::Right, None, 11, None, Some(0)), // Gated by flag_id: 0 (unlocked from 11)
-        (3, DoorSide::Down, None, 7, None, None),
-        (3, DoorSide::Up, None, 24, None, None), // Sheer upper frost-spike flue!
-        (4, DoorSide::Right, None, 7, Some(15), None), // Mid-shaft balcony door on Room 7!
-        (4, DoorSide::Down, None, 23, None, Some(1)), // Gated by flag_id: 1 (unlocked from 23 before Boss!)
-        (7, DoorSide::Right, None, 5, None, None),
-        (5, DoorSide::Right, None, 8, None, None),
-        (8, DoorSide::Right, None, 6, None, None),
-        (8, DoorSide::Up, None, 9, None, None),
-        (9, DoorSide::Right, None, 10, None, None),
-        (11, DoorSide::Right, None, 9, None, None),
-        (7, DoorSide::Down, None, 12, None, None),
-        (12, DoorSide::Right, None, 13, None, None),
-        (13, DoorSide::Right, None, 16, None, None),
-        (16, DoorSide::Down, None, 17, None, None),
-        (15, DoorSide::Right, None, 17, None, None),
-        (14, DoorSide::Right, None, 15, None, None),
-        (19, DoorSide::Right, None, 14, None, None),
-        (23, DoorSide::Down, None, 19, None, None),
-        (19, DoorSide::Down, None, 18, None, None),
-        (20, DoorSide::Right, None, 18, None, None),
-        (21, DoorSide::Down, None, 20, None, Some(2)), // Post-boss sheer ceiling escape!
-        (22, DoorSide::Down, None, 21, None, None),
-        (22, DoorSide::Right, None, 23, None, None),
+    // All 11 DoorLinks are strictly orthogonal with an EXACT 32px (2-tile) gap!
+    const EDGES: &[(usize, DoorSide, usize, usize, usize, Option<u8>)] = &[
+        (0, DoorSide::Right, 11, 1, 18, None),
+        (1, DoorSide::Right, 18, 2, 18, None),
+        (2, DoorSide::Up, 13, 9, 22, None),        // Sheer upper Frost Spikes flue!
+        (2, DoorSide::Right, 18, 4, 18, Some(0)),  // Shortcut gate 0 (unlocked by lever in R4!)
+        (2, DoorSide::Right, 48, 5, 22, None),
+        (2, DoorSide::Left, 48, 3, 11, None),      // Lower-left glowing Cryo Font entrance!
+        (4, DoorSide::Down, 54, 5, 54, None),
+        (5, DoorSide::Down, 13, 6, 13, None),
+        (6, DoorSide::Left, 11, 7, 11, None),
+        (7, DoorSide::Left, 16, 8, 35, Some(1)),   // Boss gate 1 (opens when Kiln Warden falls!)
+        (8, DoorSide::Right, 11, 3, 11, None),     // Post-boss loop right back to Ashton & Font!
     ];
 
     for &(a, side_a, pos_a, b, pos_b, gate_flag) in EDGES {
         link_rooms(&mut rooms, a, side_a, pos_a, b, pos_b, gate_flag);
     }
 
-    // Room-specific metadata: pedestals, stele dialogue & boss info.
+    // Room metadata: steles, relics & boss info
     rooms[0].tablets.push(RuneTablet {
         x: 780.0,
         y: 240.0,
-        flag_bit: 7,
+        flag_bit: 0,
         inscription: "Pilgrim, turn back. Hot ash drifts up from the First Kiln.",
         cube_lines: vec![
             "Hot ash melting all the good snow. Wait—are the cameras rolling?",
@@ -264,141 +226,81 @@ pub fn build_world() -> Vec<WorldRoom> {
         ],
     });
 
-    rooms[1].tablets.push(RuneTablet {
-        x: 152.0,
-        y: 240.0,
-        flag_bit: 0,
-        inscription: "Beneath this belfry burn the Three Kilns. Pilgrims, turn back from the ash.",
-        cube_lines: vec![
-            "Hot ash blowing up here and melting all the good snow. Definitely Ashton.",
-            "The Cube doesn't even want to be a puddle today.",
-            "Time to skate downstairs and shut the heater off, uh, yeah?",
-        ],
-    });
-
-    rooms[3].cleared = true;
-    rooms[3].tablets.push(RuneTablet {
+    rooms[2].tablets.push(RuneTablet {
         x: 112.0,
-        y: 512.0,
+        y: 832.0,
         flag_bit: 1,
         inscription: "Only those clad in rime-thorns may scale the High Spire Flue.",
         cube_lines: vec![
-            "Super smooth walls going straight up. Classic Ashton move.",
-            "He probably greased them so The Cube slides right back down.",
-            "The Cube is gonna need some frost spikes first.",
+            "Super smooth walls going straight up. Classic TV stunt.",
+            "The Cube is gonna need some frost spikes before climbing that.",
+            "Meanwhile, something cold is glowing right through that left door.",
         ],
     });
 
-    rooms[4].tablets.push(RuneTablet {
-        x: 316.0,
+    rooms[3].tablets.push(RuneTablet {
+        x: 248.0,
         y: 240.0,
         flag_bit: 2,
         inscription: "Drink of the Cryo Font, that thy frost endure the ash.",
         cube_lines: vec![
             "Freezing stone basin. Great for The Cube's corners.",
-            "Floor grate's locked from underneath, though. Ashton definitely hid the lever.",
+            "If this is a green room, Ashton really skimped on snacks.",
         ],
     });
 
-    rooms[6].pedestals = vec![
-        Pedestal { x: 266.0, y: 240.0, kind: PedestalKind::SoulOrb, price: 10, taken: false, shop_bit: None },
-        Pedestal { x: 312.0, y: 240.0, kind: PedestalKind::Relic(ItemId::GildedFrost), price: 18, taken: false, shop_bit: Some(0) },
-        Pedestal { x: 358.0, y: 240.0, kind: PedestalKind::Relic(ItemId::BellClapper), price: 24, taken: false, shop_bit: Some(1) },
-        Pedestal { x: 404.0, y: 240.0, kind: PedestalKind::Relic(ItemId::GlacierCore), price: 32, taken: false, shop_bit: Some(2) },
-    ];
-
-    rooms[10].pedestals.push(Pedestal {
-        x: 240.0,
-        y: 176.0,
-        kind: PedestalKind::Relic(ItemId::RimeHeart),
-        price: 0,
-        taken: false,
-        shop_bit: None,
-    });
-    rooms[10].tablets.push(RuneTablet {
-        x: 146.0,
-        y: 240.0,
-        flag_bit: 3,
-        inscription: "Saint Vera sealed her heart in rime so the bells might rest.",
-        cube_lines: vec![
-            "There's a glowing cold heart up on that ledge.",
-            "Ashton must've left it out by accident during setup.",
-        ],
-    });
-
-    rooms[13].tablets.push(RuneTablet {
-        x: 92.0,
-        y: 240.0,
-        flag_bit: 4,
-        inscription: "The Iron Acolytes yield to no frontal blow. Strike from shadow or sky.",
-        cube_lines: vec![
-            "Enemy shield guy inbound. Blocking from the front is pretty cheap.",
-            "Just hop over and slide straight into his back.",
-        ],
-    });
-
-    rooms[15].pedestals.push(Pedestal {
-        x: 256.0,
-        y: 144.0,
+    rooms[4].pedestals.push(Pedestal {
+        x: 800.0,
+        y: 192.0,
         kind: PedestalKind::Relic(ItemId::QuicksilverGlaze),
         price: 0,
         taken: false,
         shop_bit: None,
     });
 
-    rooms[19].pedestals.push(Pedestal {
-        x: 384.0,
-        y: 96.0,
-        kind: PedestalKind::Relic(ItemId::MirrorShades),
-        price: 0,
-        taken: false,
-        shop_bit: None,
-    });
-
-    rooms[18].tablets.push(RuneTablet {
+    rooms[6].tablets.push(RuneTablet {
         x: 168.0,
         y: 240.0,
-        flag_bit: 5,
+        flag_bit: 3,
         inscription: "Beyond stands the First Warden. Slide cleanly through his embers to hurl them back.",
         cube_lines: vec![
             "Getting real toasty next door. Shades are fogging up.",
-            "Good thing there's a Cryo Font right here. If Ashton rented a furnace knight, respect, uh, yeah?",
+            "Big pyro budget on this episode. The Cube respects the hustle.",
         ],
     });
 
-    rooms[20].cleared = false;
-    rooms[20].boss_id = Some(0);
-    rooms[20].boss_name = "THE KILN WARDEN";
+    rooms[7].cleared = false;
+    rooms[7].boss_id = Some(0);
+    rooms[7].boss_name = "THE KILN WARDEN";
 
-    rooms[22].pedestals.push(Pedestal {
-        x: 156.0,
-        y: 176.0,
-        kind: PedestalKind::Relic(ItemId::IroncladRime),
+    rooms[8].pedestals.push(Pedestal {
+        x: 344.0,
+        y: 352.0,
+        kind: PedestalKind::Relic(ItemId::RimeHeart),
         price: 0,
         taken: false,
         shop_bit: None,
     });
 
-    rooms[24].pedestals.push(Pedestal {
-        x: 240.0,
-        y: 176.0,
+    rooms[9].pedestals.push(Pedestal {
+        x: 560.0,
+        y: 240.0,
         kind: PedestalKind::Relic(ItemId::SpireKeystone),
         price: 0,
         taken: false,
         shop_bit: None,
     });
-    rooms[24].tablets.push(RuneTablet {
-        x: 142.0,
+    rooms[9].tablets.push(RuneTablet {
+        x: 240.0,
         y: 240.0,
-        flag_bit: 6,
+        flag_bit: 4,
         inscription: "Ahead rises the Clockwork Keep, where the Second Kiln slumbers.",
         cube_lines: vec![
-            "Huge castle out there in the clouds. Ashton's budget is unreal.",
-            "At least the wind is freezing up here. Round one goes to The Cube.",
+            "Huge castle out there in the clouds. Season finale energy.",
+            "Round one goes to The Cube. Roll credits, Ashton.",
         ],
     });
 
-    // Load ALL room tiles & entity placements directly from `levels/act1.ldtk`!
     apply_ldtk_overrides(&mut rooms, ACT1_LDTK)
         .expect("embedded levels/act1.ldtk must be valid LDtk 1.5.3 JSON");
 

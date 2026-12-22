@@ -269,9 +269,37 @@ impl CubeGame {
         );
 
         for door in &room.doors {
-            let dest_kind = self.world.rooms[door.target_room].kind;
+            let dest = &self.world.rooms[door.target_room];
+            let dest_kind = dest.kind;
             let closed = self.is_door_link_closed(door);
             self.draw_world_door(fb, room, door, dest_kind, !boss_lock, closed, ox, oy);
+            // Diegetic Cryo Font wayfinding: cool frost mist & pulsing Font diamond on doorways leading to a sanctuary!
+            if !closed && dest.shrine.is_some() {
+                let (dx_base, dy_base) = match door.side {
+                    DoorSide::Left => (ox + 18, door.pos as i32 * TILE + 32 + oy),
+                    DoorSide::Right => (room.w as i32 * TILE - 18 + ox, door.pos as i32 * TILE + 32 + oy),
+                    DoorSide::Up => (door.pos as i32 * TILE + 32 + ox, oy + 26),
+                    DoorSide::Down => (door.pos as i32 * TILE + 32 + ox, (room.h as i32 - 2) * TILE - 10 + oy),
+                };
+                radial_glow(fb, dx_base, dy_base, 26, 0x62E8FF, 38);
+                for k in 0..4i32 {
+                    let drift = (self.world.tick as i32 + k * 11) % 28;
+                    let sway = (((self.world.tick as f32 * 0.08) + k as f32 * 1.7).sin() * 8.0) as i32;
+                    let (mx, my) = match door.side {
+                        DoorSide::Left => (dx_base + drift, dy_base + sway),
+                        DoorSide::Right => (dx_base - drift, dy_base + sway),
+                        DoorSide::Up => (dx_base + sway, dy_base + drift),
+                        DoorSide::Down => (dx_base + sway, dy_base - drift),
+                    };
+                    fill_circle_alpha(fb, mx, my, 2, 0x9DEFFF, 130);
+                }
+                let bob = ((self.world.tick as f32 * 0.1).sin() * 2.0) as i32;
+                let ix = if door.side == DoorSide::Left { dx_base + 12 } else if door.side == DoorSide::Right { dx_base - 12 } else { dx_base };
+                let iy = dy_base - 24 + bob;
+                fill_circle(fb, ix, iy, 4, 0x162C42);
+                fill_circle(fb, ix, iy, 3, 0x7CF3FF);
+                put_px(fb, ix - 1, iy - 1, 0xFFFFFF);
+            }
             if door.side == DoorSide::Right
                 && closed
                 && self.world.player.px > room.w as f32 * 16.0 - 76.0
@@ -990,8 +1018,13 @@ impl CubeGame {
             if r.doors.iter().any(|d| self.world.rooms[d.target_room].visited) {
                 let (rx, ry, rw, rh) = map_rect(r);
                 fill_rect_alpha(fb, rx, ry, rw, rh, 0x262038, 120);
-                stroke_rect(fb, rx, ry, rw, rh, 0x5E5238);
-                draw_text_centered(fb, rx + rw / 2, ry + rh / 2 - 4, "?", pulse_amber, 1);
+                stroke_rect(fb, rx, ry, rw, rh, if r.shrine.is_some() { 0x62E8FF } else { 0x5E5238 });
+                if r.shrine.is_some() {
+                    let pulse_c = if (self.world.tick / 12) % 2 == 0 { 0xE8FCFF } else { 0x62E8FF };
+                    fill_circle(fb, rx + rw / 2, ry + rh / 2, 3, pulse_c);
+                } else {
+                    draw_text_centered(fb, rx + rw / 2, ry + rh / 2 - 4, "?", pulse_amber, 1);
+                }
             }
         }
 
@@ -1428,8 +1461,8 @@ impl CubeGame {
             240,
             54,
             &format!(
-                "HP {}/{}   Armor {}   Gold {}   Gates {}/3   {}:{:02}",
-                self.world.player.hp, self.world.progress.stats.max_hp, self.world.player.soul_hp, self.world.progress.gold, (self.world.progress.gates_open & 0b111).count_ones(), secs / 60, secs % 60
+                "HP {}/{}   Armor {}   Gold {}   Gates {}/2   {}:{:02}",
+                self.world.player.hp, self.world.progress.stats.max_hp, self.world.player.soul_hp, self.world.progress.gold, (self.world.progress.gates_open & 0b11).count_ones(), secs / 60, secs % 60
             ),
             0xFFE26A,
             1,

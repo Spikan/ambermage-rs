@@ -14,7 +14,7 @@ pub fn compute_completion_pct(
     let vis = (visited_rooms as f32 / total_rooms.max(1) as f32).min(1.0);
     let bos = if (bosses_defeated & 1) != 0 { 1.0 } else { 0.0 };
     let sp = if spikes_unlocked { 1.0 } else { 0.0 };
-    let gt = ((gates_open & 0b111).count_ones() as f32 / 3.0).min(1.0);
+    let gt = ((gates_open & 0b11).count_ones() as f32 / 2.0).min(1.0);
     let itm = (items_count as f32 / ItemId::ALL.len().max(1) as f32).min(1.0);
     ((vis * 45.0 + bos * 20.0 + sp * 15.0 + gt * 10.0 + itm * 10.0).min(100.0)).round() as u32
 }

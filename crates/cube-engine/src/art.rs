@@ -554,6 +554,32 @@ pub fn draw_room_tiles(
                         }
                     }
                 }
+                RoomTile::KickerRight | RoomTile::KickerLeft => {
+                    let right = t == RoomTile::KickerRight;
+                    let pulse = if (tick / 10) % 2 == 0 { 0xE8FCFF } else { 0x70FFDF };
+                    radial_glow(fb, x + TILE / 2, y + TILE - 4, 12, 0x70FFDF, 36);
+                    if right {
+                        fill_triangle(fb, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, x + TILE - 1, y + 6, 0x1E4B59);
+                        fill_triangle(fb, x + 2, y + TILE - 2, x + TILE - 2, y + TILE - 2, x + TILE - 2, y + 8, 0x4EC8D9);
+                        for k in 0..TILE {
+                            let ry = y + TILE - 1 - (k * 10) / TILE;
+                            put_px(fb, x + k, ry, pulse);
+                            if ry + 1 < y + TILE {
+                                put_px(fb, x + k, ry + 1, 0x9DEFFF);
+                            }
+                        }
+                    } else {
+                        fill_triangle(fb, x, y + 6, x, y + TILE - 1, x + TILE - 1, y + TILE - 1, 0x1E4B59);
+                        fill_triangle(fb, x + 1, y + 8, x + 1, y + TILE - 2, x + TILE - 3, y + TILE - 2, 0x4EC8D9);
+                        for k in 0..TILE {
+                            let ry = y + 6 + (k * 10) / TILE;
+                            put_px(fb, x + k, ry, pulse);
+                            if ry + 1 < y + TILE {
+                                put_px(fb, x + k, ry + 1, 0x9DEFFF);
+                            }
+                        }
+                    }
+                }
                 RoomTile::Air => {}
             }
         }
