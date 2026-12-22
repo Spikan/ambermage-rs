@@ -139,8 +139,8 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
     let mut iid_seq = 1000usize;
     for (idx, r) in rooms.iter().enumerate() {
         let ident = sanitize_ident(r.id, r.name);
-        let wx = (r.gx + 3) * 512;
-        let wy = (r.gy + 2) * 304;
+        let wx = r.world_x;
+        let wy = r.world_y;
         let px_w = r.w * 16;
         let px_h = r.h * 16;
         let lv_iid = make_iid(iid_seq);
@@ -149,10 +149,21 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
         iid_seq += 1;
         let tile_layer_iid = make_iid(iid_seq);
         iid_seq += 1;
+        let kind_str = match r.kind {
+            crate::rooms::RoomKind::Start => "Start",
+            crate::rooms::RoomKind::Combat => "Combat",
+            crate::rooms::RoomKind::Treasure => "Treasure",
+            crate::rooms::RoomKind::Shop => "Shop",
+            crate::rooms::RoomKind::Boss => "Boss",
+        };
+        let lv_fields = format!(
+            "{{ \"__identifier\": \"biome\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 40, \"realEditorValues\": [] }}, {{ \"__identifier\": \"room_kind\", \"__type\": \"String\", \"__value\": \"{kind_str}\", \"__tile\": null, \"defUid\": 41, \"realEditorValues\": [] }}",
+            r.biome
+        );
 
         out.push_str("    {\n");
         out.push_str(&format!(
-            "      \"identifier\": \"{ident}\", \"iid\": \"{lv_iid}\", \"uid\": {}, \"worldX\": {wx}, \"worldY\": {wy}, \"worldDepth\": 0, \"pxWid\": {px_w}, \"pxHei\": {px_h}, \"__bgColor\": \"#1A152B\", \"bgColor\": null, \"useAutoIdentifier\": false, \"bgRelPath\": null, \"bgPos\": null, \"bgPivotX\": 0.5, \"bgPivotY\": 0.5, \"__smartColor\": \"#5C4D7D\", \"__bgPos\": null, \"externalRelPath\": null, \"fieldInstances\": [], \"__neighbours\": [],\n",
+            "      \"identifier\": \"{ident}\", \"iid\": \"{lv_iid}\", \"uid\": {}, \"worldX\": {wx}, \"worldY\": {wy}, \"worldDepth\": 0, \"pxWid\": {px_w}, \"pxHei\": {px_h}, \"__bgColor\": \"#1A152B\", \"bgColor\": null, \"useAutoIdentifier\": false, \"bgRelPath\": null, \"bgPos\": null, \"bgPivotX\": 0.5, \"bgPivotY\": 0.5, \"__smartColor\": \"#5C4D7D\", \"__bgPos\": null, \"externalRelPath\": null, \"fieldInstances\": [{lv_fields}], \"__neighbours\": [],\n",
             100 + r.id
         ));
         out.push_str("      \"layerInstances\": [\n");
@@ -354,6 +365,29 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
         }
         if let Some(wy) = json_int_field(lv, "worldY") {
             room.world_y = wy;
+        }
+        if let Some(fields_arr) = json_array_slice(lv, "fieldInstances") {
+            for fi in split_array_objects(fields_arr) {
+                match json_str_field(fi, "__identifier").unwrap_or("") {
+                    "biome" => {
+                        if let Some(b) = json_int_field(fi, "__value") {
+                            room.biome = b.max(1) as u32;
+                        }
+                    }
+                    "room_kind" => {
+                        if let Some(k) = json_str_field(fi, "__value") {
+                            room.kind = match k {
+                                "Start" => crate::rooms::RoomKind::Start,
+                                "Treasure" => crate::rooms::RoomKind::Treasure,
+                                "Shop" => crate::rooms::RoomKind::Shop,
+                                "Boss" => crate::rooms::RoomKind::Boss,
+                                _ => crate::rooms::RoomKind::Combat,
+                            };
+                        }
+                    }
+                    _ => {}
+                }
+            }
         }
         let Some(layers_arr) = json_array_slice(lv, "layerInstances") else {
             continue;

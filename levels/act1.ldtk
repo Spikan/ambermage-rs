@@ -619,7 +619,24 @@
       "__smartColor": "#5C4D7D",
       "__bgPos": null,
       "externalRelPath": null,
-      "fieldInstances": [],
+      "fieldInstances": [
+        {
+          "__identifier": "biome",
+          "__type": "Int",
+          "__value": 1,
+          "__tile": null,
+          "defUid": 40,
+          "realEditorValues": []
+        },
+        {
+          "__identifier": "room_kind",
+          "__type": "String",
+          "__value": "Start",
+          "__tile": null,
+          "defUid": 41,
+          "realEditorValues": []
+        }
+      ],
       "__neighbours": [],
       "layerInstances": [
         {
@@ -1922,7 +1939,24 @@
       "__smartColor": "#5C4D7D",
       "__bgPos": null,
       "externalRelPath": null,
-      "fieldInstances": [],
+      "fieldInstances": [
+        {
+          "__identifier": "biome",
+          "__type": "Int",
+          "__value": 2,
+          "__tile": null,
+          "defUid": 40,
+          "realEditorValues": []
+        },
+        {
+          "__identifier": "room_kind",
+          "__type": "String",
+          "__value": "Combat",
+          "__tile": null,
+          "defUid": 41,
+          "realEditorValues": []
+        }
+      ],
       "__neighbours": [],
       "layerInstances": [
         {
@@ -3513,7 +3547,24 @@
       "__smartColor": "#5C4D7D",
       "__bgPos": null,
       "externalRelPath": null,
-      "fieldInstances": [],
+      "fieldInstances": [
+        {
+          "__identifier": "biome",
+          "__type": "Int",
+          "__value": 2,
+          "__tile": null,
+          "defUid": 40,
+          "realEditorValues": []
+        },
+        {
+          "__identifier": "room_kind",
+          "__type": "String",
+          "__value": "Combat",
+          "__tile": null,
+          "defUid": 41,
+          "realEditorValues": []
+        }
+      ],
       "__neighbours": [],
       "layerInstances": [
         {
@@ -5540,7 +5591,24 @@
       "__smartColor": "#5C4D7D",
       "__bgPos": null,
       "externalRelPath": null,
-      "fieldInstances": [],
+      "fieldInstances": [
+        {
+          "__identifier": "biome",
+          "__type": "Int",
+          "__value": 2,
+          "__tile": null,
+          "defUid": 40,
+          "realEditorValues": []
+        },
+        {
+          "__identifier": "room_kind",
+          "__type": "String",
+          "__value": "Start",
+          "__tile": null,
+          "defUid": 41,
+          "realEditorValues": []
+        }
+      ],
       "__neighbours": [],
       "layerInstances": [
         {
@@ -6218,7 +6286,24 @@
       "__smartColor": "#5C4D7D",
       "__bgPos": null,
       "externalRelPath": null,
-      "fieldInstances": [],
+      "fieldInstances": [
+        {
+          "__identifier": "biome",
+          "__type": "Int",
+          "__value": 2,
+          "__tile": null,
+          "defUid": 40,
+          "realEditorValues": []
+        },
+        {
+          "__identifier": "room_kind",
+          "__type": "String",
+          "__value": "Combat",
+          "__tile": null,
+          "defUid": 41,
+          "realEditorValues": []
+        }
+      ],
       "__neighbours": [],
       "layerInstances": [
         {
@@ -8209,7 +8294,24 @@
       "__smartColor": "#5C4D7D",
       "__bgPos": null,
       "externalRelPath": null,
-      "fieldInstances": [],
+      "fieldInstances": [
+        {
+          "__identifier": "biome",
+          "__type": "Int",
+          "__value": 3,
+          "__tile": null,
+          "defUid": 40,
+          "realEditorValues": []
+        },
+        {
+          "__identifier": "room_kind",
+          "__type": "String",
+          "__value": "Combat",
+          "__tile": null,
+          "defUid": 41,
+          "realEditorValues": []
+        }
+      ],
       "__neighbours": [],
       "layerInstances": [
         {
@@ -10463,7 +10565,24 @@
       "__smartColor": "#5C4D7D",
       "__bgPos": null,
       "externalRelPath": null,
-      "fieldInstances": [],
+      "fieldInstances": [
+        {
+          "__identifier": "biome",
+          "__type": "Int",
+          "__value": 4,
+          "__tile": null,
+          "defUid": 40,
+          "realEditorValues": []
+        },
+        {
+          "__identifier": "room_kind",
+          "__type": "String",
+          "__value": "Start",
+          "__tile": null,
+          "defUid": 41,
+          "realEditorValues": []
+        }
+      ],
       "__neighbours": [],
       "layerInstances": [
         {
@@ -11164,7 +11283,24 @@
       "__smartColor": "#5C4D7D",
       "__bgPos": null,
       "externalRelPath": null,
-      "fieldInstances": [],
+      "fieldInstances": [
+        {
+          "__identifier": "biome",
+          "__type": "Int",
+          "__value": 4,
+          "__tile": null,
+          "defUid": 40,
+          "realEditorValues": []
+        },
+        {
+          "__identifier": "room_kind",
+          "__type": "String",
+          "__value": "Boss",
+          "__tile": null,
+          "defUid": 41,
+          "realEditorValues": []
+        }
+      ],
       "__neighbours": [],
       "layerInstances": [
         {
@@ -12781,7 +12917,24 @@
       "__smartColor": "#5C4D7D",
       "__bgPos": null,
       "externalRelPath": null,
-      "fieldInstances": [],
+      "fieldInstances": [
+        {
+          "__identifier": "biome",
+          "__type": "Int",
+          "__value": 3,
+          "__tile": null,
+          "defUid": 40,
+          "realEditorValues": []
+        },
+        {
+          "__identifier": "room_kind",
+          "__type": "String",
+          "__value": "Combat",
+          "__tile": null,
+          "defUid": 41,
+          "realEditorValues": []
+        }
+      ],
       "__neighbours": [],
       "layerInstances": [
         {
@@ -14342,7 +14495,24 @@
       "__smartColor": "#5C4D7D",
       "__bgPos": null,
       "externalRelPath": null,
-      "fieldInstances": [],
+      "fieldInstances": [
+        {
+          "__identifier": "biome",
+          "__type": "Int",
+          "__value": 5,
+          "__tile": null,
+          "defUid": 40,
+          "realEditorValues": []
+        },
+        {
+          "__identifier": "room_kind",
+          "__type": "String",
+          "__value": "Treasure",
+          "__tile": null,
+          "defUid": 41,
+          "realEditorValues": []
+        }
+      ],
       "__neighbours": [],
       "layerInstances": [
         {
