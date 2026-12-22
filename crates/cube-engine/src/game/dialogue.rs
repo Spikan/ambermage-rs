@@ -241,7 +241,7 @@ impl CubeGame {
                     vec![
                         "Um, hey little boy or girl, are you a boy or a girl? The Cube can't really tell, uh yeah.".into(),
                         "Well uh The Cube supports your decision to be a boy and or a girl, yeah.".into(),
-                        "Did Ashton pay you to set up shop down here? You take gold coins, right?".into(),
+                        "Did Ashton pay you to set up shop down here? You take round yellow circles, right?".into(),
                     ],
                 );
                 self.audio.trigger(Sfx::UiConfirm);
