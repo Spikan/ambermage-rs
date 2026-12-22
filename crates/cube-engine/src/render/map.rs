@@ -12,8 +12,8 @@ use crate::world::{DoorSide, WorldRoom};
 impl CubeGame {
     /// LDtk-driven World Map with pulsing amber Unexplored Exit markers!
     pub(super) fn render_pause_map(&self, fb: &mut [u32]) {
-        fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x07050E, 236);
-        stroke_rect(fb, 18, 12, 444, 246, 0x7CF3FF);
+        fill_rect_alpha(fb, 0, 0, SCREEN_W as i32, SCREEN_H as i32, 0x07050E, 232);
+        crate::gfx::draw_bevel_panel(fb, 18, 12, 444, 246, 0x0A0714, 0x05030B, 0x7CF3FF, 0x2A4F7A);
         draw_gothic_header(fb, 118, 22, "THE ASHEN BELFRY", 0x9DEFFF, 1, 2);
         let secs = self.world.run_ticks / 60;
         let visited_cnt = self.world.rooms.iter().filter(|r| r.visited).count();

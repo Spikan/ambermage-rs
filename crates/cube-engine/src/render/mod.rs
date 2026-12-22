@@ -632,11 +632,12 @@ impl CubeGame {
         let y0 = SCREEN_H as i32 - 26;
         let fill_w = ((hp.max(0) * bw) / max_hp.max(1)).min(bw);
         draw_gothic_header(fb, 240, y0 - 13, name, 0xFFF2C2, 1, 2);
-        fill_rect_alpha(fb, x0 - 4, y0 - 3, bw + 8, 12, 0x07040C, 215);
-        stroke_rect(fb, x0 - 2, y0 - 1, bw + 4, 8, 0xFFE26A);
+        crate::gfx::draw_bevel_panel(fb, x0 - 4, y0 - 3, bw + 8, 12, 0x100816, 0x05030B, 0xFFE26A, 0x7A4F22);
+        fill_rect(fb, x0 - 1, y0, bw + 2, 6, 0x07040C);
         if fill_w > 0 {
             fill_rect(fb, x0, y0, fill_w, 6, if hp <= max_hp / 2 { 0xFF3E4D } else { 0xC93845 });
             fill_rect(fb, x0, y0, fill_w, 2, 0xFFF2C2);
+            fill_rect(fb, x0, y0 + 5, fill_w, 1, 0x6E1B28);
         }
         fill_circle(fb, x0 - 5, y0 + 3, 3, 0xFFE26A);
         fill_circle(fb, x0 + bw + 5, y0 + 3, 3, 0xFFE26A);
@@ -761,8 +762,7 @@ impl CubeGame {
         let cur_cy = cur_r.world_y as f32 + (cur_r.h as f32 * TILE as f32) * 0.5;
         let mm_scale = 0.015f32;
         let pulse_exit = if (self.world.tick / 16) % 2 == 0 { 0xFFE27A } else { 0xFF8838 };
-        fill_rect_alpha(fb, mm_x0, mm_y0, mm_w, mm_h, 0x07040E, 175);
-        stroke_rect(fb, mm_x0, mm_y0, mm_w, mm_h, 0x4A4169);
+        crate::gfx::draw_bevel_panel(fb, mm_x0, mm_y0, mm_w, mm_h, 0x090612, 0x05030B, 0x6A6094, 0x2A2342);
         for (ri, r) in self.world.rooms.iter().enumerate() {
             if !r.visited {
                 continue;
@@ -823,9 +823,7 @@ impl CubeGame {
             draw_gothic_header(fb, 240, 14, r.name, floor_biome(r.biome).mote_color, 1, 2);
         }
         if let Some((ref t1, ref t2, col, _)) = self.world.fx.banner {
-            fill_rect_alpha(fb, 96, 50, 288, 30, 0x090612, 224);
-            stroke_rect(fb, 96, 50, 288, 30, 0x3D3554);
-            fill_rect(fb, 96, 50, 288, 1, col);
+            crate::gfx::draw_bevel_panel(fb, 96, 50, 288, 30, 0x0B0816, 0x05030B, col, 0x3D3554);
             draw_text_centered(fb, 240, 56, t1, col, 1);
             draw_text_centered(fb, 240, 68, t2, 0xECFCFF, 1);
         }
