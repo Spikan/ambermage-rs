@@ -12,10 +12,12 @@ Guide for coding agents working in `ambermage-rs`.
 - **`levels/act1.ldtk` is authoritative** for room layout, dimensions (`pxWid`/`pxHei`), world map placement (`worldX`/`worldY`), `biome` & `room_kind` metadata (`fieldInstances`), IntGrid tiles, and entity placements.
   - All 10 rooms must have **0 overlaps**, and every `DoorLink` must be **strictly orthogonal with an exact `32px` (2-tile) gap** (enforced in `crates/cube-engine/src/lib.rs`).
   - Desktop builds support live **F5** hot-reload from `levels/act1.ldtk`.
+  - Debug builds (`#[cfg(debug_assertions)]`) include **F7 / Shift+F7** room cycling, **F8** Frost Spikes toggle, and **F10** hitbox/velocity/barrier overlay.
+- **Module Layout:** `cube-engine` splits simulation into `game/{mod,persistence,menus,physics,combat,dialogue}.rs` and rendering into `render/{mod,map,menus}.rs`.
 - **Room Identifiers:** Prefer stable `WorldRoom::key` + `CubeGame::room_by_key(&str)` over brittle `usize` room indices (`cur == 3`, `rooms[8]`).
 - **Door System:** Rooms use `doors: Vec<DoorLink>` (supporting multiple exits per wall with independent `gate_flag`s and explicit `(target_room, spawn_x, spawn_y)`).
 - **Dialogue:** Ashton encounters live in the declarative `ASHTON_SCENES` table in `crates/cube-engine/src/game/dialogue.rs`, keyed by `room_key` and `AshtonCond`.
-- **Saves:** `cube-engine` has **zero external dependencies**. `MetaSave` supports legacy `cube2` CSV and extensible `cube3;` key=value saves with `named_flags: BTreeSet<String>` for multi-act scalability.
+- **Saves:** `cube-engine` has **zero external dependencies**. `MetaSave` defaults to extensible `cube3;` key=value saves with `named_flags: BTreeSet<String>` and remains backwards-compatible with legacy `cube2` CSV.
 - **Soft-lock rule:** Both ends of `cooling_flue` (`R7 ↔ R8` and `R3 ↔ R8`) stay gated on `Some(1)` until **Kiln Warden** falls and unlocks **Frost Spikes**.
 
 ## Core Physics & Visual Rules

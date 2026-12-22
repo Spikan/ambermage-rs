@@ -104,7 +104,7 @@ fn entity_def_json(
     )
 }
 
-/// Export all 25 Act I rooms into a schema-complete LDtk 1.5.3 project JSON file (`levels/act1.ldtk`).
+/// Export all 10 Act I rooms into a schema-complete LDtk 1.5.3 project JSON file (`levels/act1.ldtk`).
 pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
     let mut out = String::with_capacity(128 * 1024);
     out.push_str("{\n");
@@ -207,8 +207,9 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
             crate::rooms::RoomKind::Shop => "Shop",
             crate::rooms::RoomKind::Boss => "Boss",
         };
+        let bid = r.boss_id.map(|v| v as i32).unwrap_or(-1);
         let lv_fields = format!(
-            "{{ \"__identifier\": \"biome\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 40, \"realEditorValues\": [] }}, {{ \"__identifier\": \"room_kind\", \"__type\": \"String\", \"__value\": \"{kind_str}\", \"__tile\": null, \"defUid\": 41, \"realEditorValues\": [] }}",
+            "\n        {{ \"__identifier\": \"biome\", \"__type\": \"Int\", \"__value\": {}, \"__tile\": null, \"defUid\": 40, \"realEditorValues\": [] }},\n        {{ \"__identifier\": \"room_kind\", \"__type\": \"String\", \"__value\": \"{kind_str}\", \"__tile\": null, \"defUid\": 41, \"realEditorValues\": [] }},\n        {{ \"__identifier\": \"boss_id\", \"__type\": \"Int\", \"__value\": {bid}, \"__tile\": null, \"defUid\": 45, \"realEditorValues\": [] }}\n      ",
             r.biome
         );
 
@@ -316,6 +317,9 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
             if ti > 0 {
                 out.push(',');
             }
+            if ti % r.w == 0 {
+                out.push_str("\n          ");
+            }
             let v = match t {
                 RoomTile::Air => '0',
                 RoomTile::Solid => '1',
@@ -328,7 +332,7 @@ pub fn export_act1_ldtk(rooms: &[WorldRoom]) -> String {
             };
             out.push(v);
         }
-        out.push_str("] }\n");
+        out.push_str("\n        ] }\n");
         out.push_str("      ]\n");
         out.push_str(if idx + 1 < rooms.len() { "    },\n" } else { "    }\n" });
     }
@@ -488,6 +492,11 @@ pub fn apply_ldtk_overrides(rooms: &mut [WorldRoom], json: &str) -> Result<usize
                                 "Boss" => crate::rooms::RoomKind::Boss,
                                 _ => crate::rooms::RoomKind::Combat,
                             };
+                        }
+                    }
+                    "boss_id" => {
+                        if let Some(b) = json_int_field(fi, "__value") {
+                            room.boss_id = if b >= 0 { Some(b as u8) } else { None };
                         }
                     }
                     _ => {}

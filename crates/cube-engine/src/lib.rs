@@ -241,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    fn shield_acolyte_flank_physical_cube_relics_and_cube2_save_round_trip() {
+    fn shield_acolyte_flank_physical_cube_relics_and_cube3_save_round_trip() {
         let mut g = CubeGame::new(48_000, 0);
         g.restart(0, true);
         g.world.fx.fade_dir = 0;
@@ -585,6 +585,7 @@ mod tests {
         assert_eq!(g.world.rooms[3].ashton, rooms[3].ashton);
         assert_eq!(g.world.rooms[7].spawns.len(), rooms[7].spawns.len());
         for (i, r) in rooms.iter().enumerate() {
+            assert_eq!(g.world.rooms[i].boss_id, r.boss_id, "R{i} boss_id mismatch");
             assert_eq!(g.world.rooms[i].pedestals.len(), r.pedestals.len(), "R{i} pedestals mismatch");
             assert_eq!(g.world.rooms[i].doors.len(), r.doors.len(), "R{i} doors mismatch");
             assert_eq!(g.world.rooms[i].tablets.len(), r.tablets.len(), "R{i} tablets mismatch");
@@ -735,7 +736,7 @@ mod tests {
     }
 
     #[test]
-    fn all_25_rooms_spawn_entities_in_air_not_entombed_in_solid_masonry() {
+    fn all_10_rooms_spawn_entities_in_air_not_entombed_in_solid_masonry() {
         let rooms = build_world();
         for r in &rooms {
             let tile_at = |x: f32, y: f32| {

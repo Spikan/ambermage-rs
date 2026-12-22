@@ -357,39 +357,8 @@ impl CubeGame {
         let in_boss = self.room_boss_locked();
 
         // Active dialogue box
-        if let Some(ref mut dlg) = self.world.dialogue {
-            self.world.tick = self.world.tick.wrapping_add(1);
-            let cur_speaker = dlg.current_speaker();
-            let is_stele_page = cur_speaker == Speaker::Tablet && dlg.page_idx == 0;
-            let full_len = dlg.current_text().chars().count();
-            if dlg.char_idx < full_len {
-                dlg.char_tick += 1;
-                if dlg.char_tick >= 2 {
-                    dlg.char_tick = 0;
-                    if let Some(ch) = dlg.current_text().chars().nth(dlg.char_idx) {
-                        if cur_speaker == Speaker::Cube && ch == '?' {
-                            self.audio.trigger_voice(true);
-                        } else if !is_stele_page && ch.is_alphanumeric() && dlg.char_idx % 2 == 0 {
-                            self.audio.trigger_voice(false);
-                        }
-                    }
-                    dlg.char_idx += 1;
-                }
-            }
-            if jump_edge || pause_edge || slide_edge {
-                if !dlg.is_page_done() {
-                    dlg.char_idx = full_len;
-                    self.audio.trigger(Sfx::UiMove);
-                } else if dlg.page_idx + 1 < dlg.pages.len() {
-                    dlg.page_idx += 1;
-                    dlg.char_idx = 0;
-                    self.audio.trigger(Sfx::UiConfirm);
-                } else {
-                    self.world.dialogue = None;
-                    self.audio.trigger(Sfx::UiConfirm);
-                }
-            }
-            return self.audio.step_frame_stereo_floor(true, in_boss, biome);
+        if let Some(audio) = self.step_active_dialogue(jump_edge, pause_edge, slide_edge, in_boss, biome) {
+            return audio;
         }
 
         // Menus
@@ -404,233 +373,22 @@ impl CubeGame {
         let menu_ok = jump_edge || pause_edge || m_confirm;
         let menu_back = slide_edge || cancel_edge || escape_edge || m_cancel;
 
-        match self.world.mode {
-            Mode::Title => {
-                self.world.tick = self.world.tick.wrapping_add(1);
-                if self.world.menu.show_controls {
-                    if jump_edge
-                        || slide_edge
-                        || cancel_edge
-                        || escape_edge
-                        || pause_edge
-                        || map_edge
-                        || up_edge
-                        || down_edge
-                        || m_confirm
-                        || m_cancel
-                    {
-                        self.world.menu.show_controls = false;
-                        self.audio.trigger(Sfx::UiCancel);
-                    }
-                    return self.audio.step_frame_stereo_floor(true, false, 1);
-                }
-                let item_count = if self.meta.has_save { 4u8 } else { 3u8 };
-                if self.world.menu.title_cursor >= item_count {
-                    self.world.menu.title_cursor = 0;
-                }
-                if up_edge {
-                    self.world.menu.title_cursor =
-                        (self.world.menu.title_cursor + item_count - 1) % item_count;
-                    self.audio.trigger(Sfx::UiMove);
-                } else if down_edge {
-                    self.world.menu.title_cursor = (self.world.menu.title_cursor + 1) % item_count;
-                    self.audio.trigger(Sfx::UiMove);
-                } else if menu_ok && self.world.fx.fade_dir == 0 {
-                    let choice = if self.meta.has_save {
-                        self.world.menu.title_cursor
-                    } else {
-                        self.world.menu.title_cursor + 1
-                    };
-                    match choice {
-                        0 => {
-                            self.world.menu.pending_continue = true;
-                            self.world.fx.fade_dir = 1;
-                            self.audio.trigger(Sfx::UiConfirm);
-                        }
-                        1 => {
-                            if self.meta.has_save {
-                                self.world.mode = Mode::ConfirmOverwrite;
-                                self.world.menu.overwrite_cursor = 1;
-                                self.audio.trigger(Sfx::UiConfirm);
-                            } else {
-                                self.world.menu.pending_start_new = true;
-                                self.world.fx.fade_dir = 1;
-                                self.audio.trigger(Sfx::UiConfirm);
-                            }
-                        }
-                        2 => {
-                            self.world.menu.show_controls = true;
-                            self.audio.trigger(Sfx::UiConfirm);
-                        }
-                        _ => {
-                            self.should_quit = true;
-                            self.audio.trigger(Sfx::UiCancel);
-                        }
-                    }
-                }
-                return self.audio.step_frame_stereo_floor(true, false, 1);
-            }
-            Mode::DashTutorial => {
-                self.world.tick = self.world.tick.wrapping_add(1);
-                self.world.menu.tutorial_tick = self.world.menu.tutorial_tick.saturating_add(1);
-                if (jump_edge || slide_edge || pause_edge || m_confirm) && self.world.menu.tutorial_tick > 18 {
-                    self.world.mode = Mode::Playing;
-                    self.world.progress.biomes_discovered = 1;
-                    self.world.fx.biome_card = Some((1, 165));
-                    self.world.fx.fade_alpha = 220;
-                    self.world.fx.fade_dir = -1;
-                    self.audio.trigger(Sfx::UiConfirm);
-                } else if self.world.menu.tutorial_tick >= 540 {
-                    self.world.menu.tutorial_tick = 0; // loop smoothly until player skips/begins
-                }
-                return self.audio.step_frame_stereo_floor(true, false, 1);
-            }
-            Mode::ConfirmOverwrite => {
-                self.world.tick = self.world.tick.wrapping_add(1);
-                if up_edge || down_edge {
-                    self.world.menu.overwrite_cursor ^= 1;
-                    self.audio.trigger(Sfx::UiMove);
-                } else if menu_back {
-                    self.world.mode = Mode::Title;
-                    self.audio.trigger(Sfx::UiCancel);
-                } else if menu_ok {
-                    if self.world.menu.overwrite_cursor == 0 {
-                        self.world.menu.pending_start_new = true;
-                        self.world.fx.fade_dir = 1;
-                        self.audio.trigger(Sfx::UiConfirm);
-                    } else {
-                        self.world.mode = Mode::Title;
-                        self.audio.trigger(Sfx::UiCancel);
-                    }
-                }
-                return self.audio.step_frame_stereo_floor(true, false, 1);
-            }
-            Mode::PauseMenu => {
-                self.world.tick = self.world.tick.wrapping_add(1);
-                if self.world.menu.show_controls {
-                    if menu_back || menu_ok {
-                        self.world.menu.show_controls = false;
-                        self.audio.trigger(Sfx::UiCancel);
-                    }
-                    return self.audio.step_frame_stereo_floor(false, false, biome);
-                }
-                const N: u8 = 7;
-                if menu_back {
-                    self.world.mode = Mode::Playing;
-                    self.audio.trigger(Sfx::UiCancel);
-                } else if map_edge {
-                    self.world.mode = Mode::Paused;
-                    self.audio.trigger(Sfx::UiConfirm);
-                } else if up_edge {
-                    self.world.menu.pause_cursor = (self.world.menu.pause_cursor + N - 1) % N;
-                    self.audio.trigger(Sfx::UiMove);
-                } else if down_edge {
-                    self.world.menu.pause_cursor = (self.world.menu.pause_cursor + 1) % N;
-                    self.audio.trigger(Sfx::UiMove);
-                } else if menu_ok {
-                    self.audio.trigger(Sfx::UiConfirm);
-                    match self.world.menu.pause_cursor {
-                        0 => self.world.mode = Mode::Playing,
-                        1 => self.world.mode = Mode::Paused,
-                        2 => self.world.mode = Mode::StatsView,
-                        3 => self.world.menu.show_controls = true,
-                        4 => self.audio.music_enabled = !self.audio.music_enabled,
-                        5 => {
-                            let sh = self.world.progress.shrine_room;
-                            let (sx, sy) = Self::shrine_spawn_in(&self.world.rooms, sh);
-                            self.world.mode = Mode::Playing;
-                            self.world.player.hp = self.world.progress.stats.max_hp;
-                            self.world.player.soul_hp = self
-                                .world
-                                .player
-                                .soul_hp
-                                .max(self.world.progress.stats.base_armor)
-                                .min(6);
-                            self.world.player.vx = 0.0;
-                            self.world.player.vy = 0.0;
-                            self.world.player.slide_timer = 0;
-                            self.world.player.clinging_wall = 0;
-                            self.reset_regular_enemies_on_rest();
-                            self.sync_save();
-                            self.enter_room(sh, sx, sy, None);
-                        }
-                        _ => {
-                            if self.meta.has_save {
-                                self.sync_save();
-                            }
-                            self.world.mode = Mode::Title;
-                            self.world.menu.title_cursor = 0;
-                        }
-                    }
-                }
-                return self.audio.step_frame_stereo_floor(false, false, biome);
-            }
-            Mode::StatsView => {
-                self.world.tick = self.world.tick.wrapping_add(1);
-                if menu_back || menu_ok {
-                    self.world.mode = Mode::PauseMenu;
-                    self.audio.trigger(Sfx::UiCancel);
-                } else if map_edge {
-                    self.world.mode = Mode::Paused;
-                    self.audio.trigger(Sfx::UiConfirm);
-                }
-                return self.audio.step_frame_stereo_floor(false, false, biome);
-            }
-            Mode::Paused => {
-                self.world.tick = self.world.tick.wrapping_add(1);
-                if map_edge {
-                    self.world.mode = Mode::Playing;
-                    self.audio.trigger(Sfx::UiCancel);
-                } else if menu_back || menu_ok {
-                    self.world.mode = Mode::PauseMenu;
-                    self.audio.trigger(Sfx::UiCancel);
-                }
-                return self.audio.step_frame_stereo_floor(false, false, biome);
-            }
-            Mode::Dead => {
-                self.world.tick = self.world.tick.wrapping_add(1);
-                self.update_particles();
-                if menu_ok {
-                    let sh = self.world.progress.shrine_room;
-                    let (sx, sy) = Self::shrine_spawn_in(&self.world.rooms, sh);
-                    self.world.mode = Mode::Playing;
-                    self.world.player.hp = self.world.progress.stats.max_hp;
-                    self.world.player.soul_hp = self.world.progress.stats.base_armor.min(6);
-                    self.world.player.hurt_timer = 45;
-                    self.world.fx.fade_alpha = 220;
-                    self.world.fx.fade_dir = -1;
-                    self.reset_regular_enemies_on_rest();
-                    self.enter_room(sh, sx, sy, None);
-                    self.audio.trigger(Sfx::UiConfirm);
-                }
-                return self.audio.step_frame_stereo_floor(false, false, biome);
-            }
-            Mode::Won => {
-                self.world.tick = self.world.tick.wrapping_add(1);
-                self.update_particles();
-                if up_edge {
-                    self.world.menu.pending_start_new = true;
-                    self.world.fx.fade_dir = 1;
-                    self.audio.trigger(Sfx::UiConfirm);
-                } else if menu_ok {
-                    self.world.mode = Mode::Playing;
-                    self.audio.trigger(Sfx::UiConfirm);
-                }
-                return self.audio.step_frame_stereo_floor(false, false, biome);
-            }
-            Mode::Playing => {
-                if pause_edge || escape_edge {
-                    self.world.mode = Mode::PauseMenu;
-                    self.world.menu.pause_cursor = 0;
-                    self.audio.trigger(Sfx::UiConfirm);
-                    return self.audio.step_frame_stereo_floor(false, false, biome);
-                }
-                if map_edge {
-                    self.world.mode = Mode::Paused;
-                    self.audio.trigger(Sfx::UiConfirm);
-                    return self.audio.step_frame_stereo_floor(false, false, biome);
-                }
-            }
+        if let Some(audio) = self.step_menu_mode(menus::MenuFrameInput {
+            up_edge,
+            down_edge,
+            jump_edge,
+            slide_edge,
+            pause_edge,
+            map_edge,
+            cancel_edge,
+            escape_edge,
+            m_confirm,
+            m_cancel,
+            menu_ok,
+            menu_back,
+            biome,
+        }) {
+            return audio;
         }
 
         // --- Playing Tick ---
@@ -732,107 +490,16 @@ impl CubeGame {
         self.update_double_tap_skate(left_edge, right_edge, left_now, right_now);
 
         // --- SINGLE-FACE TRIANGULAR FROST SPIKES ---
-        let was_spikes = self.world.player.spikes_out;
-        self.world.player.spikes_out = self.world.progress.spikes_unlocked && spikes_held;
-        if !self.world.player.spikes_out {
-            self.world.player.clinging_wall = 0;
-        } else {
-            self.world.player.spike_face =
-                self.compute_spike_face(left_now, right_now, up_now, down_now);
-        }
-        if self.world.player.spikes_out && !was_spikes {
-            self.world.player.shade_glint = 10;
-            self.spawn_burst(self.world.player.px, self.world.player.py - 12.0, 0xB8F8FF, 8);
-            self.audio.trigger(Sfx::SpikesOut);
-        } else if !self.world.player.spikes_out && was_spikes {
-            self.audio.trigger(Sfx::UiCancel);
-        }
-
-        // --- QUICK-TAP ICE TACKLE (< 8f) vs. HOLD BULLET-TIME AIMED LAUNCH (>= 8f) ---
-        let can_start_slide = self.world.player.on_ground
-            || self.world.player.clinging_wall != 0
-            || self.world.player.air_launches_left > 0;
-
-        if slide_edge
-            && self.world.player.slide_cd == 0
-            && !self.world.player.aiming
-            && self.world.player.hold_charge == 0
-            && can_start_slide
-        {
-            self.world.player.hold_charge = 1;
-            let (ax, ay) = Self::resolve_aim_dir(
-                self.world.input.analog_x,
-                self.world.input.analog_y,
-                left_now,
-                right_now,
-                up_now,
-                down_now,
-                self.world.player.facing_right,
-            );
-            self.world.player.aim_dx = ax;
-            self.world.player.aim_dy = ay;
-        } else if self.world.player.hold_charge > 0 && !self.world.player.aiming {
-            if slide_now {
-                let (ax, ay) = Self::resolve_aim_dir(
-                    self.world.input.analog_x,
-                    self.world.input.analog_y,
-                    left_now,
-                    right_now,
-                    up_now,
-                    down_now,
-                    self.world.player.facing_right,
-                );
-                self.world.player.aim_dx = ax;
-                self.world.player.aim_dy = ay;
-                self.world.player.hold_charge += 1;
-                if self.world.player.hold_charge >= AIM_HOLD_THRESHOLD {
-                    self.world.player.hold_charge = 0;
-                    self.world.player.aiming = true;
-                    self.world.player.aim_ticks = 0;
-                    self.world.player.squash = -0.25;
-                    self.world.player.shade_glint = 6;
-                    self.audio.trigger(Sfx::UiMove);
-                }
-            } else {
-                self.world.player.hold_charge = 0;
-                self.fire_slide(false, left_now, right_now);
-            }
-        } else if self.world.player.aiming {
-            if cancel_edge {
-                self.world.player.aiming = false;
-                self.world.player.aim_ticks = 0;
-                self.audio.trigger(Sfx::UiCancel);
-            } else {
-                self.world.player.aim_ticks = self.world.player.aim_ticks.saturating_add(1);
-                if slide_now {
-                    let (ax, ay) = Self::resolve_aim_dir(
-                        self.world.input.analog_x,
-                        self.world.input.analog_y,
-                        left_now,
-                        right_now,
-                        up_now,
-                        down_now,
-                        self.world.player.facing_right,
-                    );
-                    self.world.player.aim_dx = ax;
-                    self.world.player.aim_dy = ay;
-                    if ax > 0.1 {
-                        self.world.player.facing_right = true;
-                    } else if ax < -0.1 {
-                        self.world.player.facing_right = false;
-                    }
-                }
-                if !slide_now || self.world.player.aim_ticks >= 96 {
-                    self.world.player.aiming = false;
-                    self.fire_slide(true, left_now, right_now);
-                }
-            }
-        }
-
-        if self.world.player.spikes_out {
-            self.world.player.spike_face =
-                self.compute_spike_face(left_now, right_now, up_now, down_now);
-        }
+        self.step_spikes_and_aim(
+            spikes_held,
+            slide_edge,
+            slide_now,
+            cancel_edge,
+            left_now,
+            right_now,
+            up_now,
+            down_now,
+        );
 
         let slow_step = !self.world.player.aiming || (self.world.tick % 4) == 0;
 
@@ -1080,6 +747,122 @@ impl CubeGame {
         self.check_room_clear_and_boss_unlock();
 
         self.audio.step_frame_stereo_floor(true, in_boss, biome)
+    }
+
+
+    #[allow(clippy::too_many_arguments)]
+    fn step_spikes_and_aim(
+        &mut self,
+        spikes_held: bool,
+        slide_edge: bool,
+        slide_now: bool,
+        cancel_edge: bool,
+        left_now: bool,
+        right_now: bool,
+        up_now: bool,
+        down_now: bool,
+    ) {
+        let was_spikes = self.world.player.spikes_out;
+        self.world.player.spikes_out = self.world.progress.spikes_unlocked && spikes_held;
+        if !self.world.player.spikes_out {
+            self.world.player.clinging_wall = 0;
+        } else {
+            self.world.player.spike_face =
+                self.compute_spike_face(left_now, right_now, up_now, down_now);
+        }
+        if self.world.player.spikes_out && !was_spikes {
+            self.world.player.shade_glint = 10;
+            self.spawn_burst(self.world.player.px, self.world.player.py - 12.0, 0xB8F8FF, 8);
+            self.audio.trigger(Sfx::SpikesOut);
+        } else if !self.world.player.spikes_out && was_spikes {
+            self.audio.trigger(Sfx::UiCancel);
+        }
+
+        // --- QUICK-TAP ICE TACKLE (< 8f) vs. HOLD BULLET-TIME AIMED LAUNCH (>= 8f) ---
+        let can_start_slide = self.world.player.on_ground
+            || self.world.player.clinging_wall != 0
+            || self.world.player.air_launches_left > 0;
+
+        if slide_edge
+            && self.world.player.slide_cd == 0
+            && !self.world.player.aiming
+            && self.world.player.hold_charge == 0
+            && can_start_slide
+        {
+            self.world.player.hold_charge = 1;
+            let (ax, ay) = Self::resolve_aim_dir(
+                self.world.input.analog_x,
+                self.world.input.analog_y,
+                left_now,
+                right_now,
+                up_now,
+                down_now,
+                self.world.player.facing_right,
+            );
+            self.world.player.aim_dx = ax;
+            self.world.player.aim_dy = ay;
+        } else if self.world.player.hold_charge > 0 && !self.world.player.aiming {
+            if slide_now {
+                let (ax, ay) = Self::resolve_aim_dir(
+                    self.world.input.analog_x,
+                    self.world.input.analog_y,
+                    left_now,
+                    right_now,
+                    up_now,
+                    down_now,
+                    self.world.player.facing_right,
+                );
+                self.world.player.aim_dx = ax;
+                self.world.player.aim_dy = ay;
+                self.world.player.hold_charge += 1;
+                if self.world.player.hold_charge >= AIM_HOLD_THRESHOLD {
+                    self.world.player.hold_charge = 0;
+                    self.world.player.aiming = true;
+                    self.world.player.aim_ticks = 0;
+                    self.world.player.squash = -0.25;
+                    self.world.player.shade_glint = 6;
+                    self.audio.trigger(Sfx::UiMove);
+                }
+            } else {
+                self.world.player.hold_charge = 0;
+                self.fire_slide(false, left_now, right_now);
+            }
+        } else if self.world.player.aiming {
+            if cancel_edge {
+                self.world.player.aiming = false;
+                self.world.player.aim_ticks = 0;
+                self.audio.trigger(Sfx::UiCancel);
+            } else {
+                self.world.player.aim_ticks = self.world.player.aim_ticks.saturating_add(1);
+                if slide_now {
+                    let (ax, ay) = Self::resolve_aim_dir(
+                        self.world.input.analog_x,
+                        self.world.input.analog_y,
+                        left_now,
+                        right_now,
+                        up_now,
+                        down_now,
+                        self.world.player.facing_right,
+                    );
+                    self.world.player.aim_dx = ax;
+                    self.world.player.aim_dy = ay;
+                    if ax > 0.1 {
+                        self.world.player.facing_right = true;
+                    } else if ax < -0.1 {
+                        self.world.player.facing_right = false;
+                    }
+                }
+                if !slide_now || self.world.player.aim_ticks >= 96 {
+                    self.world.player.aiming = false;
+                    self.fire_slide(true, left_now, right_now);
+                }
+            }
+        }
+
+        if self.world.player.spikes_out {
+            self.world.player.spike_face =
+                self.compute_spike_face(left_now, right_now, up_now, down_now);
+        }
     }
 
     fn update_double_tap_skate(&mut self, left_edge: bool, right_edge: bool, left_now: bool, right_now: bool) {
