@@ -1097,7 +1097,7 @@ mod tests {
         g.restart(0, true);
         g.world.fx.fade_alpha = 0;
         g.world.fx.fade_dir = 0;
-        g.world.player.px = 420.0;
+        g.world.player.px = 436.0;
         g.world.player.py = 240.0;
         g.world.player.on_ground = true;
         g.world.player.aim_dx = 1.0;
